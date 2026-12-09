@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Face, Mode, Project, Session, Shape};
+use tms_core::{Mode, Project, Session, Shape};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -28,6 +28,8 @@ pub enum Action {
     CreateGroup,
     ResetProjector,
     SetView(View),
+    /// Přepne aktivní materiál podle pořadí (klávesy 1–9 v Monster módu).
+    SelectMaterial(usize),
     Undo,
     Redo,
     AddObject(Shape),
@@ -72,7 +74,6 @@ pub enum Tab {
 pub struct MaterialPanel {
     /// Materiál, který se právě upravuje a hraje v Monster módu.
     pub active: Option<String>,
-    pub face: Option<Face>,
     /// Materiál, u kterého se čeká na potvrzení smazání.
     pub confirm_delete: Option<String>,
 }
@@ -274,6 +275,11 @@ impl Editor {
                     self.flying = false;
                 }
                 self.view = view;
+            }
+            Action::SelectMaterial(index) => {
+                if let Some(material) = self.session.project.materials.get(index) {
+                    self.materials.active = Some(material.id.clone());
+                }
             }
             Action::Undo => {
                 if !self.session.undo() {

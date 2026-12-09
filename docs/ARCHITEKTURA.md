@@ -54,6 +54,8 @@ Stěna bez efektu se vykreslí jako v M1 (bílá, osvětlená). Stěna s efektem
 
 Změna zdrojového kódu shaderu vyžaduje nové sestavení.
 
+**Přiřazení.** `Session::set_surface_material` a `set_selection_face` nastaví materiál celého povrchu, resp. jedné stěny, všem označeným objektům (koule stěny ignoruje). Nové materiály berou barvu z `material::PALETTE`, aby se hned lišily. `ParamDef::step` určuje krok šipek, takže ho další efekt dostane s definicí parametrů.
+
 ## Skupiny a společná úprava
 
 Skupina (`Group`) je jen pojmenovaný seznam ID objektů; nemá vlastní transformaci ani entitu. Společná úprava (`Session::set_group_delta`) si při prvním pohybu zapamatuje výchozí hodnoty označených objektů a každou další hodnotu počítá z nich (`GroupDelta::apply`: posun a rotace se přičtou, měřítko se vynásobí `1 + procenta/100`). Výsledek se zapisuje běžnou cestou `set_values`, tedy do základu, nebo do klíčů. Zapamatovaný stav platí, jen dokud sedí výběr, režim, čas a hodnoty objektů.

@@ -925,3 +925,59 @@ fn picking_a_sphere_ignores_the_corners_of_its_box() {
     assert!(ray_object(ray(0.45), Shape::Cube, &pose).is_some());
     assert!(ray_object(ray(0.45), Shape::Sphere, &pose).is_none());
 }
+
+#[test]
+fn every_face_can_have_its_own_material_and_new_materials_differ() {
+    let dir = TempDir::new("faces");
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    let ids: Vec<String> = (0..6).map(|_| s.add_material().unwrap()).collect();
+    let colors: std::collections::HashSet<_> = ids
+        .iter()
+        .map(|id| s.project.material(id).unwrap().color)
+        .collect();
+    assert_eq!(colors.len(), 6);
+
+    for (face, id) in Face::ALL.into_iter().zip(&ids) {
+        s.set_selection_face(face, Some(id));
+    }
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    for (face, id) in Face::ALL.into_iter().zip(&ids) {
+        assert_eq!(object.face_material(face), Some(id.as_str()));
+    }
+
+    // Uložení a načtení zachová všech šest.
+    let path = dir.path("steny.tms.json");
+    s.save_as(&path).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(
+        reopened
+            .project
+            .object(TOP_RIGHT)
+            .unwrap()
+            .face_materials
+            .len(),
+        6
+    );
+
+    // Celý povrch platí pro stěny bez přepsání; odebrání přepsání ho vrátí.
+    s.set_surface_material(Some(&ids[0]));
+    s.set_selection_face(Face::Top, None);
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    assert_eq!(object.face_material(Face::Top), Some(ids[0].as_str()));
+    assert_eq!(object.face_material(Face::Front), Some(ids[0].as_str()));
+    s.set_surface_material(None);
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().material, None);
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().face_materials.len(), 5);
+    // Neexistující materiál se ignoruje.
+    s.set_surface_material(Some("neexistuje"));
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().material, None);
+}
+
+#[test]
+fn parameter_steps_stay_inside_their_ranges() {
+    for def in tms_core::Effect::Stripes.params() {
+        assert!(def.step > 0.0 && def.step < (def.max - def.min) / 2.0);
+    }
+}

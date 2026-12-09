@@ -57,7 +57,7 @@ pub fn draw(
 
     if editor.view == View::Monster {
         Panel::bottom("monster")
-            .exact_size(250.0)
+            .exact_size(300.0)
             .show(&mut root, |ui| monster_panel(ui, editor));
         egui::CentralPanel::default().show(&mut root, |ui| {
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
@@ -151,6 +151,22 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
         // Při hraní jen zkratky, které nemohou omylem upravit scénu ani klíče.
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             editor.queue.push(Action::SetView(View::Work));
+        }
+        let digits = [
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+            Key::Num8,
+            Key::Num9,
+        ];
+        for (index, key) in digits.into_iter().enumerate() {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                editor.queue.push(Action::SelectMaterial(index));
+            }
         }
         for (modifiers, key, action) in [
             (Modifiers::COMMAND, Key::S, Action::Save),
@@ -570,7 +586,7 @@ fn parse_number(text: &str) -> Option<f64> {
 
 /// Nastavení řádku s posuvníkem.
 #[derive(Clone)]
-struct SliderSpec {
+pub(crate) struct SliderSpec {
     /// Rozsah samotného posuvníku.
     slider: std::ops::RangeInclusive<f32>,
     /// Meze hodnoty (pole a šipky).
@@ -583,7 +599,7 @@ struct SliderSpec {
 }
 
 impl SliderSpec {
-    fn new(
+    pub(crate) fn new(
         slider: std::ops::RangeInclusive<f32>,
         limits: std::ops::RangeInclusive<f32>,
         speed: f64,
@@ -607,7 +623,7 @@ fn stepped(value: f32, step: f32, limits: &std::ops::RangeInclusive<f32>) -> f32
 
 /// Řádek: šipka, posuvník, šipka a přesné číslo. Posuvník má užší rozsah než
 /// pole; hodnotu mimo svůj rozsah nemění, dokud ho uživatel nepohne.
-fn slider_row(ui: &mut Ui, label: &str, value: &mut f32, spec: &SliderSpec) {
+pub(crate) fn slider_row(ui: &mut Ui, label: &str, value: &mut f32, spec: &SliderSpec) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.add_sized(vec2(26.0, 18.0), egui::Label::new(label));

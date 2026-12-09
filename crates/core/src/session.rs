@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::material::{Face, Material};
+use crate::material::{Face, Material, PALETTE};
 use crate::math::{Pose, Xform};
 use crate::project::{
     Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
@@ -640,7 +640,9 @@ impl Session {
     /// Vytvoří novou variantu efektu Pruhy a vrátí její ID.
     pub fn add_material(&mut self) -> Result<String, String> {
         let name = self.free_material_name("Pruhy");
-        self.push_material(Material::stripes(self.free_material_id(), name))
+        let mut material = Material::stripes(self.free_material_id(), name);
+        material.color = PALETTE[self.project.materials.len() % PALETTE.len()];
+        self.push_material(material)
     }
 
     /// Nezávislá kopie uložené podoby materiálu (bez přiřazení).
@@ -686,6 +688,27 @@ impl Session {
             if let Some(object) = self.project.object_mut(selected) {
                 object.material = Some(id.to_owned());
             }
+        }
+    }
+
+    /// Nastaví (`Some`) nebo odebere (`None`) materiál celého povrchu
+    /// označených objektů. Přepsání stěn zůstanou.
+    pub fn set_surface_material(&mut self, id: Option<&str>) {
+        if id.is_some_and(|id| self.project.material(id).is_none()) {
+            return;
+        }
+        for selected in self.selection.clone() {
+            if let Some(object) = self.project.object_mut(&selected) {
+                object.material = id.map(str::to_owned);
+            }
+        }
+    }
+
+    /// Nastaví (`Some`) nebo odebere (`None`) přepsání jedné stěny u všech
+    /// označených krychlí.
+    pub fn set_selection_face(&mut self, face: Face, id: Option<&str>) {
+        for selected in self.selection.clone() {
+            self.set_face_material(&selected, face, id);
         }
     }
 

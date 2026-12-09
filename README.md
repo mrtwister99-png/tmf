@@ -14,8 +14,8 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - „Vstup do kamery“: létání projektorem ve směru pohledu šipkami / WASD a myší, kolečkem výška.
 - Pracovní pohled s obletem, posunem a přiblížením a čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
-- Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
-- **Monster mód**: velký projekční obraz a tři živé posuvníky; živé změny se samy neukládají.
+- Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám (každá stěna může mít jiný materiál).
+- **Monster mód**: velký projekční obraz, přepínač materiálů a tři živé posuvníky se šipkami; živé změny se samy neukládají.
 
 Import modelů a shaderů, editor kódu shaderů, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 

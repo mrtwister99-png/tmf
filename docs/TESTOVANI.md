@@ -53,6 +53,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 | 7 | Uložit, Nový, Otevřít uložený soubor | stejné rozmístění, klíče, průběh, projektor i smyčka |
 | 8 | Otevřít soubor s obsahem `{ poskozeny` | červená chybová zpráva, projekt beze změny |
 | 9 | Nový, Animace, čas 5 s, Měřítko – Vše na 2, přehrát | klíče v 0 a 5 s, kostka se plynule zvětšuje |
+| 14 | Krychli v panelu Materiál dát každé stěně jiný materiál (i **+ Nové pruhy**), uložit a otevřít; v Monster módu přepínat materiály tlačítky a klávesami 1–9 a šipkami měnit hodnoty | stěny drží své materiály; živé hodnoty zůstávají u svých materiálů |
 | 12 | Přidat kouli, posunout šipkou ▶, `Ctrl+Z`, `Ctrl+Y`; duplikovat, přejmenovat dvojklikem, smazat a vrátit | každý krok se vrátí a zopakuje |
 | 13 | Přepínat záložky Pracovní pohled / Projekční výstup / Monster mód | vždy jedna scéna; Monster bez materiálu napíše, co chybí |
 | 11 | Horní levé dát měřítko 0,5; označit ji i Horní pravou, vytvořit skupinu, Velikost `100`, pak `0` | měřítka 1 a 2, po `0` zpět 0,5 a 1 |
@@ -62,7 +63,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (34 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (36 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -84,6 +85,10 @@ Po tomto ověření se už měnila jen dokumentace.
 Přidání koule, šipky u posuvníků objektu i projektoru, `Ctrl+Z` a `Ctrl+Y` po krocích, celé tažení posuvníku jako jeden krok, `Ctrl+D`, `Ctrl+G`, přejmenování skupiny tlačítkem a objektu dvojklikem, `Delete` a vrácení, všechny tři záložky, Monster bez materiálu, pruhy na kouli, vstup do kamery z projekčního výstupu. Automatické testy kryjí historii, přidání/duplikaci/mazání, validaci koulí a výběr koule paprskem.
 
 Po přidání záložek se znovu neprocházely kroky A–E převzetí M2.
+
+### Stěny a přepínání materiálů (stejným způsobem, viděl Claude)
+
+Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nové materiály přímo ze seznamů stěn; barvy se liší). Monster mód: přepínač materiálů tlačítkem a klávesami `1`/`2`, šipka ▶ posunula živou rychlost z 0,4 na 0,55 při nezměněné uložené hodnotě a živá hodnota přežila přepnutí na jiný materiál. Automatické testy kryjí šest různých stěn, uložení a načtení, přednost přepsání, odebrání přepsání a odlišné barvy nových materiálů. Klávesy `3`–`9` a ukládání takto nastavené krychle po restartu se v okně neprošly (ukládání kryje test).
 
 ### Létání v kameře projektoru (po M2, stejným způsobem)
 

@@ -14,6 +14,8 @@ pub struct ParamDef {
     pub min: f32,
     pub max: f32,
     pub default: f32,
+    /// O kolik posune hodnotu jedno kliknutí na šipku.
+    pub step: f32,
 }
 
 pub const SPEED: &str = "speed";
@@ -28,6 +30,7 @@ const STRIPES_PARAMS: &[ParamDef] = &[
         min: 0.0,
         max: 3.0,
         default: 0.4,
+        step: 0.05,
     },
     ParamDef {
         key: DENSITY,
@@ -36,6 +39,7 @@ const STRIPES_PARAMS: &[ParamDef] = &[
         min: 0.25,
         max: 6.0,
         default: 1.2,
+        step: 0.1,
     },
     ParamDef {
         key: WIDTH,
@@ -44,6 +48,7 @@ const STRIPES_PARAMS: &[ParamDef] = &[
         min: 0.05,
         max: 0.95,
         default: 0.4,
+        step: 0.05,
     },
 ];
 
@@ -111,6 +116,16 @@ pub struct Material {
     /// Uložené výchozí hodnoty živých parametrů efektu.
     pub params: BTreeMap<String, f32>,
 }
+
+/// Barvy pruhů pro nové materiály, aby se hned lišily.
+pub const PALETTE: [[u8; 3]; 6] = [
+    [30, 170, 255],
+    [255, 70, 40],
+    [60, 220, 110],
+    [255, 200, 30],
+    [200, 80, 255],
+    [255, 140, 0],
+];
 
 impl Material {
     pub fn stripes(id: String, name: String) -> Self {

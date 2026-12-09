@@ -1,9 +1,11 @@
 //! Panel materiálů a Monster mód. Nic zde nemění klíče ani transformace.
 
 use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
-use tms_core::{Face, Mapping, Session, Shape};
+use tms_core::material::ParamDef;
+use tms_core::{Face, Mapping, Object, Session, Shape};
 
 use crate::actions::{Action, Editor, View};
+use crate::ui::{SliderSpec, slider_row};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 
@@ -52,7 +54,7 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
     }
 
     ui.separator();
-    assignment(ui, editor, &id);
+    assignment(ui, editor);
     ui.separator();
     material_editor(ui, editor, &id);
 }
@@ -124,8 +126,71 @@ fn material_list(ui: &mut Ui, editor: &mut Editor) {
     });
 }
 
-/// Přiřazení celým kostkám a jednotlivé stěně.
-fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
+/// Co je v rozbalovacím seznamu zvoleno u více objektů.
+enum Current<'a> {
+    Same(Option<&'a str>),
+    Mixed,
+}
+
+fn current_of<'a>(values: impl Iterator<Item = Option<&'a str>>) -> Current<'a> {
+    let mut iter = values;
+    let Some(first) = iter.next() else {
+        return Current::Same(None);
+    };
+    if iter.all(|v| v == first) {
+        Current::Same(first)
+    } else {
+        Current::Mixed
+    }
+}
+
+/// Volba v seznamu materiálů.
+enum Chosen {
+    Nothing,
+    Material(String),
+    New,
+}
+
+/// Rozbalovací seznam materiálů. `none_label` je text volby „bez materiálu“.
+fn material_combo(
+    ui: &mut Ui,
+    salt: &str,
+    session: &Session,
+    current: &Current,
+    none_label: &str,
+) -> Option<Chosen> {
+    let text = match current {
+        Current::Mixed => "různé".to_owned(),
+        Current::Same(None) => none_label.to_owned(),
+        Current::Same(Some(id)) => material_name(session, id),
+    };
+    let mut result = None;
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(text)
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            let none_active = matches!(current, Current::Same(None));
+            if ui.selectable_label(none_active, none_label).clicked() {
+                result = Some(Chosen::Nothing);
+            }
+            for material in &session.project.materials {
+                let active = matches!(current, Current::Same(Some(id)) if *id == material.id);
+                let [r, g, b] = material.color;
+                let label = RichText::new(&material.name).color(Color32::from_rgb(r, g, b));
+                if ui.selectable_label(active, label).clicked() {
+                    result = Some(Chosen::Material(material.id.clone()));
+                }
+            }
+            ui.separator();
+            if ui.button("+ Nové pruhy").clicked() {
+                result = Some(Chosen::New);
+            }
+        });
+    result
+}
+
+/// Přiřazení materiálu celému povrchu a každé stěně zvlášť.
+fn assignment(ui: &mut Ui, editor: &mut Editor) {
     ui.strong("Přiřazení");
     let count = editor.session.selection().len();
     if count == 0 {
@@ -133,10 +198,76 @@ fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
         return;
     }
     ui.label(format!("Označeno objektů: {count}"));
-    let name = material_name(&editor.session, id);
-    if ui.button(format!("Přiřadit „{name}“ označeným")).clicked() {
-        editor.session.assign_material(id);
+    let session = &editor.session;
+    let selected: Vec<&Object> = session.selected_objects().collect();
+
+    // Změny se sbírají a provedou až po vykreslení.
+    let mut surface = None;
+    let mut faces: Vec<(Face, Chosen)> = Vec::new();
+
+    ui.horizontal(|ui| {
+        ui.add_sized(vec2(110.0, 20.0), egui::Label::new("Celý povrch"));
+        let current = current_of(selected.iter().map(|o| o.material.as_deref()));
+        if let Some(chosen) = material_combo(ui, "surface", session, &current, "bílá") {
+            surface = Some(chosen);
+        }
+    });
+
+    let cubes: Vec<&&Object> = selected.iter().filter(|o| o.shape == Shape::Cube).collect();
+    if cubes.is_empty() {
+        ui.weak("Koule nemá samostatné stěny; materiál platí pro celý povrch.");
+    } else {
+        ui.add_space(2.0);
+        ui.label("Stěny – každá může mít jiný materiál:");
+        for face in Face::ALL {
+            ui.horizontal(|ui| {
+                ui.add_sized(vec2(110.0, 20.0), egui::Label::new(face.label()));
+                let current = current_of(
+                    cubes
+                        .iter()
+                        .map(|o| o.face_materials.get(&face).map(String::as_str)),
+                );
+                let salt = format!("face-{}", face.shader_index());
+                if let Some(chosen) = material_combo(ui, &salt, session, &current, "jako povrch") {
+                    faces.push((face, chosen));
+                }
+            });
+        }
     }
+
+    let mut new_material = None;
+    let editor_session = &mut editor.session;
+    let mut resolve = |chosen: Chosen, session: &mut Session| -> Option<Option<String>> {
+        match chosen {
+            Chosen::Nothing => Some(None),
+            Chosen::Material(id) => Some(Some(id)),
+            Chosen::New => match session.add_material() {
+                Ok(id) => {
+                    new_material = Some(id.clone());
+                    Some(Some(id))
+                }
+                Err(message) => {
+                    warn_text(&message);
+                    None
+                }
+            },
+        }
+    };
+    if let Some(chosen) = surface
+        && let Some(id) = resolve(chosen, editor_session)
+    {
+        editor_session.set_surface_material(id.as_deref());
+    }
+    for (face, chosen) in faces {
+        if let Some(id) = resolve(chosen, editor_session) {
+            editor_session.set_selection_face(face, id.as_deref());
+        }
+    }
+    if let Some(id) = new_material {
+        editor.materials.active = Some(id);
+    }
+
+    ui.add_space(2.0);
     if ui
         .button("Bílý vzhled označeným")
         .on_hover_text("Odebere materiál kostky i všech stěn")
@@ -144,64 +275,14 @@ fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
     {
         editor.session.clear_materials();
     }
+}
 
-    let [object_id] = editor.session.selection() else {
-        ui.weak("Pro přepsání jedné stěny označ jen jednu krychli.");
-        return;
-    };
-    let object_id = object_id.clone();
-    let Some(object) = editor.session.project.object(&object_id) else {
-        return;
-    };
-    ui.add_space(4.0);
-    if object.shape == Shape::Sphere {
-        ui.weak("Koule nemá samostatné stěny; materiál platí pro celý povrch.");
-        return;
-    }
-    ui.label(format!("Stěny kostky „{}“:", object.name));
-    let mut picked = None;
-    for face in Face::ALL {
-        let current = object
-            .face_material(face)
-            .map_or_else(|| "bílá".into(), |m| material_name(&editor.session, m));
-        let note = if object.face_materials.contains_key(&face) {
-            " (přepsáno)"
-        } else {
-            ""
-        };
-        let selected = editor.materials.face == Some(face);
-        if ui
-            .selectable_label(selected, format!("{}: {current}{note}", face.label()))
-            .clicked()
-        {
-            picked = Some(face);
-        }
-    }
-    let overridden = editor
-        .materials
-        .face
-        .is_some_and(|f| object.face_materials.contains_key(&f));
-    if picked.is_some() {
-        editor.materials.face = picked;
-    }
-    let face = editor.materials.face;
-    ui.horizontal(|ui| {
-        if ui
-            .add_enabled(face.is_some(), egui::Button::new("Přepsat stěnu"))
-            .on_hover_text("Na zvolenou stěnu dá aktivní materiál")
-            .clicked()
-            && let Some(face) = face
-        {
-            editor.session.set_face_material(&object_id, face, Some(id));
-        }
-        if ui
-            .add_enabled(overridden, egui::Button::new("Odebrat přepsání"))
-            .clicked()
-            && let Some(face) = face
-        {
-            editor.session.set_face_material(&object_id, face, None);
-        }
-    });
+fn warn_text(message: &str) {
+    bevy::log::warn!("{message}");
+}
+
+fn param_spec(def: &ParamDef) -> SliderSpec {
+    SliderSpec::new(def.min..=def.max, def.min..=def.max, 0.01, def.step, 130.0)
 }
 
 fn live_buttons(ui: &mut Ui, session: &mut Session, id: &str) {
@@ -289,8 +370,7 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
         let mut value = material.default_value(def.key);
         let before = value;
         ui.label(format!("{} [{}]", def.label, def.unit));
-        ui.spacing_mut().slider_width = 190.0;
-        ui.add(Slider::new(&mut value, def.min..=def.max).max_decimals(2));
+        slider_row(ui, "", &mut value, &param_spec(def));
         if value != before {
             session.set_default_param(id, def.key, value);
         }
@@ -331,6 +411,36 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
         });
     });
 
+    // Přepínání mezi materiály; klávesy 1–9.
+    if session.project.materials.len() > 1 {
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for (index, other) in session.project.materials.iter().enumerate() {
+                let [r, g, b] = other.color;
+                let live = if session.has_live(&other.id) {
+                    " •"
+                } else {
+                    ""
+                };
+                let text = RichText::new(format!(" {}  {}{live} ", index + 1, other.name))
+                    .size(18.0)
+                    .color(Color32::from_rgb(r, g, b));
+                let active = other.id == id;
+                if ui
+                    .add_sized(vec2(0.0, 34.0), egui::Button::selectable(active, text))
+                    .on_hover_text("Přepnout na tento materiál")
+                    .clicked()
+                {
+                    chosen = Some(other.id.clone());
+                }
+            }
+        });
+        if let Some(chosen) = chosen {
+            editor.materials.active = Some(chosen);
+            return;
+        }
+    }
+
     ui.add_space(6.0);
     for def in effect.params() {
         let mut value = session.param(&id, def.key);
@@ -340,8 +450,12 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
                 vec2(150.0, 40.0),
                 egui::Label::new(RichText::new(def.label).size(20.0)),
             );
+            let arrow = |text: &str| egui::Button::new(RichText::new(text).size(20.0));
+            if ui.add_sized(vec2(40.0, 40.0), arrow("◀")).clicked() {
+                value = (((value - def.step) * 1000.0).round() / 1000.0).max(def.min);
+            }
             // Velký cíl pro rychlý zásah.
-            ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(200.0);
+            ui.spacing_mut().slider_width = (ui.available_width() - 260.0).max(200.0);
             ui.spacing_mut().interact_size.y = 40.0;
             ui.spacing_mut().slider_rail_height = 14.0;
             ui.add(
@@ -349,6 +463,9 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
                     .show_value(false)
                     .trailing_fill(true),
             );
+            if ui.add_sized(vec2(40.0, 40.0), arrow("▶")).clicked() {
+                value = (((value + def.step) * 1000.0).round() / 1000.0).min(def.max);
+            }
             ui.label(RichText::new(format!("{value:.2}")).size(20.0).monospace());
             ui.weak(def.unit);
         });

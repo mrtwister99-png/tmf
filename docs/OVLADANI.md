@@ -52,10 +52,10 @@ Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0`
 Vše je v záložce **Materiál** vpravo. Materiály ani živé zásahy nikdy nevytvářejí, neposouvají ani nemažou klíče.
 
 1. **+ Nové pruhy** vytvoří variantu. **Duplikovat** udělá nezávislou kopii (vypadá jako originál, ale není nikde přiřazená). **Smazat** se potvrzuje druhým klikem; plochy s materiálem ho ztratí.
-2. Označte kostky (jednu, více, nebo celou skupinu) a stiskněte **Přiřadit … označeným**. **Bílý vzhled označeným** odebere materiál kostky i všech stěn.
-3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu pruhu a pozadí a výchozí rychlost, hustotu a šířku. Úprava se projeví všude, kde je materiál použit.
+2. Označte objekty (jeden, více, nebo celou skupinu). V části **Přiřazení** vyberte v rozbalovacím seznamu **Celý povrch** materiál. **Bílý vzhled označeným** odebere materiál objektu i všech stěn.
+3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu pruhu a pozadí a výchozí rychlost, hustotu a šířku. U posuvníků jsou šipky **◀ ▶** (rychlost a šířka 0,05, hustota 0,1). Úprava se projeví všude, kde je materiál použit.
 
-**Jedna stěna:** označte právě jednu kostku, v seznamu **Stěny** vyberte stěnu a stiskněte **Přepsat stěnu** (použije se právě upravovaný materiál). **Odebrat přepsání** vrátí materiál kostky. Stěny jsou v osách kostky: „Čelo“ zůstane čelem té kostky i po otočení. Přiřazení materiálu celé kostce přepsání stěn zachová.
+**Každá stěna zvlášť:** u označené krychle (nebo více krychlí) je pod **Celý povrch** šest řádků – Čelo, Pravý bok, Levý bok, Horní, Zadní, Spodní – a každý má vlastní rozbalovací seznam. Vyberte materiál; **jako povrch** přepsání odebere a stěna znovu převezme **Celý povrch**. V seznamu je i **+ Nové pruhy**, který vytvoří další materiál (s jinou barvou) a rovnou ho dá na danou stěnu. Při více označených krychlích seznam ukáže „různé“, pokud se stěny liší, a volba se použije na všechny. Stěny jsou v osách krychle: „Čelo“ zůstane čelem i po otočení. Změna materiálu celého povrchu přepsání stěn zachová. Přiřazení se ukládá do projektu.
 
 **Mapování**
 
@@ -72,13 +72,15 @@ Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka 
 
 ## Monster mód
 
-Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, název materiálu a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**.
+Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, název materiálu, přepínač materiálů a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**, každý s velkými šipkami **◀ ▶**.
+
+- **Přepínání:** řada tlačítek s názvy materiálů (číslovaná, v barvě pruhu); klikněte, nebo stiskněte klávesu `1`–`9`. Tečka u názvu značí materiál s živými změnami. Živé hodnoty každého materiálu zůstávají, i když mezitím hrajete s jiným.
 
 - Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
 - **Posuvníky jsou dočasné.** Uložení projektu zapíše jen uložené výchozí hodnoty.
 - **Použít jako výchozí hodnoty materiálu** je přenese do projektu (pak ho uložte). **Vrátit živé změny** je zahodí.
 - Dočasné hodnoty platí i po návratu do editoru, dokud je nepotvrdíte nebo nevrátíte. Při novém/otevřeném projektu a po zavření aplikace zaniknou **bez dotazu**.
-- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
+- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `1`–`9` přepnou materiál, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
 
 ## Rozmístění a animace
 
@@ -164,5 +166,6 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Delete` | smazat objekty |
 | `F` | výchozí pracovní pohled |
 | `Esc` | opustit kameru projektoru nebo Monster mód |
+| `1`–`9` | v Monster módu přepnout materiál |
 
 Zkratky neplatí, když píšete do pole.
