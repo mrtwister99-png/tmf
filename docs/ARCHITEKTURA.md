@@ -1,11 +1,13 @@
-# Architektura (M1)
+# Architektura (M1 a M2)
 
 ## Dvě vrstvy
 
 ```
 crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
   project.rs  data + validace + I/O    main.rs      sestavení aplikace
-  timeline.rs klíče a interpolace      actions.rs   pojmenované akce, dialogy, přehrávání
+  material.rs efekty, materiály, stěny actions.rs   pojmenované akce, dialogy, přehrávání
+  timeline.rs klíče a interpolace      effect.rs    napojení materiálů na GPU
+  stripes.wesl (editor) shader         material_ui.rs panel Materiál a Monster mód
   session.rs  stav editace             scene.rs     entity, kamery, světla, pomůcky
   math.rs     transformace             ui.rs        panely egui
   camera.rs   orbit, projektor, paprsek
@@ -17,14 +19,32 @@ crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
 
 Jediný zdroj pravdy je `tms_core::Session`:
 
-- `session.project: Project` – všechno, co se ukládá, včetně skupin.
-- Stav editoru, který se **neukládá**: výběr (seznam ID), rozpracovaná skupinová úprava, režim, náhled zap/vyp, aktuální čas, přehrávání, cesta k souboru.
+- `session.project: Project` – všechno, co se ukládá, včetně skupin a materiálů.
+- Stav editoru, který se **neukládá**: výběr (seznam ID), rozpracovaná skupinová úprava, režim, náhled zap/vyp, aktuální čas, přehrávání, cesta k souboru, živé hodnoty parametrů a fáze efektů.
 
 Pracovní kamera (`Orbit`) a stavová zpráva jsou v editorovém resource `Editor`.
 
 Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každý snímek vytvoří/zruší entity podle `project.objects` a nastaví jim `Transform` z `Session::displayed_pose`. Z entit se nikdy nic nečte zpět. Vazbou je komponenta `SceneObject(String)` se stabilním ID z projektu; `Entity` ID enginu se nikam neukládá. Výběr kliknutím se počítá z dat (paprsek × orientovaný kvádr v `camera.rs`), ne z entit.
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
+
+## Materiály a efekt
+
+**Data (`core`).** `Material` = ID, název, efekt (`stripes`), mapování, dvě sRGB barvy a mapa výchozích hodnot parametrů. Objekt má volitelné `material` a mapu `face_materials`; `Object::face_material` dává přednost přepsání stěny. Efekt popisuje své živé parametry tabulkou `ParamDef` (klíč, popisek, jednotka, rozsah, výchozí hodnota) a Monster mód i editor materiálu se z ní skládají. Další efekt tak může vystavit jiné posuvníky.
+
+**Živý stav (`Session`).** `live` jsou dočasné hodnoty, `param()` vrací živou nebo uloženou. `phases` drží pro každý materiál polohu efektu v periodách. `tick_effects(dt)` ji každý snímek **přičítá** (`fáze = fáze + rychlost · dt mod 1`), proto změna rychlosti nezpůsobí skok. Nezávisí na animačním čase.
+
+**GPU (`editor`).** Každá kostka má vlastní asset `ExtendedMaterial<StandardMaterial, StripesExtension>` s uniformem pro šest stěn (barvy, hustota, šířka, fáze, mapování). Bevy 0.20 napojuje vlastní shadery na svou PBR pipeline přes **WESL** (WGSL s `import`), proto je soubor `stripes.wesl`; je zabalený v binárce (`embedded_asset!`).
+
+Mesh kostky nese v UV kanálech lokální pozici vrcholu. Shader z ní:
+
+- určí stěnu podle převládající osy (zkosená hrana se rozdělí napůl mezi sousední stěny, takže na ní nezůstane bílý šev),
+- v režimu *Na objektu* počítá pole z lokální pozice (před měřítkem), v režimu *Přes sestavu* ze světové pozice,
+- pole je `dot(pozice, směr) · hustota − fáze`, směr `(1, 0.8, −1)` normalizovaný; hrany pruhu vyhlazuje podle `fwidth`.
+
+Stěna bez efektu se vykreslí jako v M1 (bílá, osvětlená). Stěna s efektem vrací přímo lineární barvu; bez tónového mapování tak v obraze vyjde přesně zvolená sRGB barva. Obě kamery vidí tytéž entity a tentýž uniform, tedy stejný okamžik efektu.
+
+Změna zdrojového kódu shaderu vyžaduje nové sestavení.
 
 ## Skupiny a společná úprava
 
@@ -73,7 +93,7 @@ Scéna existuje jen jednou. Dívají se na ni dvě 3D kamery a každá kreslí d
 | projektor | jen 0 | textura v rozlišení projektu (1280×720) | černé (= projektor nesvítí) |
 | UI | žádná | okno | – |
 
-Vrstva 0 jsou kostky a světla, vrstva 1 pomůcky editoru (gizmos: mřížka, obrys výběru, jehlan projektoru). Pomůcky se tak do projekčního výstupu nemohou dostat. Panel projektoru zachovává poměr stran doplněním okrajů.
+Vrstva 0 jsou kostky a světla, vrstva 1 pomůcky editoru (gizmos: mřížka, obrys výběru, hrany kostek s efektem, jehlan projektoru). Pomůcky se tak do projekčního výstupu nemohou dostat. Panel projektoru zachovává poměr stran doplněním okrajů.
 
 Osvětlení je pouze pro čitelnost náhledu (několik směrových světel a ambient, bez tónového mapování, bez stínů). Kostky mají mírně zkosené hrany, aby byly vidět spáry mezi dotýkajícími se bílými tělesy. Zkosení je jen vizuální; výběr počítá s přesným kvádrem.
 
@@ -87,6 +107,6 @@ Ruční řízení projektoru (`camera::fly`, `camera::look`) mění přímo `pro
 
 ## Kam se připojí další etapy
 
-- **Materiály a shadery (M2/M3):** nové uložitelné kolekce v `Project` (materiály, přiřazení podle ID objektu), zvýšení verze formátu s migrací z verze 1. V `scene.rs` dnes všechny kostky sdílejí jeden `StandardMaterial` v `CubeAssets`; tam se bude vybírat materiál podle dat objektu. Společné mapování přes sestavu potřebuje v shaderu pozici ve světových souřadnicích, lokální mapování v souřadnicích objektu.
-- **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité parametry (živé ovládání) zatím žádnou akci nemají.
+- **Další efekty a vlastní shadery (M3):** přidat variantu `Effect` s tabulkou parametrů a větev ve vykreslení. Dnes umí uniform i shader jen Pruhy; import a editace shaderů za běhu s návratem k poslední funkční verzi budou potřebovat jiný způsob načítání.
+- **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité živé parametry se mění přes `Session::set_live`; gamepad je může volat stejně jako posuvníky.
 - **Výstup na druhý displej (M4):** projektorová kamera už kreslí do samostatné textury v daném rozlišení; přibude okno, které ji zobrazí na celou plochu.

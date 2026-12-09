@@ -1,12 +1,14 @@
-//! Stav editoru nad projektem: výběr, skupiny, režim, čas a přehrávání.
+//! Stav editoru nad projektem: výběr, skupiny, materiály, režim, čas a přehrávání.
 //! Do souboru se ukládá pouze [`Project`].
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::material::{Face, Material};
 use crate::math::{Pose, Xform};
 use crate::project::{
-    Group, MAX_DURATION_S, MAX_GROUPS, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
-    MIN_SCALE, Object, Project, ProjectError,
+    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE,
+    MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError,
 };
 use crate::timeline::{self, quantize, same_time};
 
@@ -77,6 +79,12 @@ pub struct Session {
     preview: bool,
     time_s: f64,
     playing: bool,
+    /// Dočasné živé hodnoty parametrů (materiál → parametr → hodnota).
+    /// Neukládají se.
+    live: BTreeMap<String, BTreeMap<String, f32>>,
+    /// Fáze efektu každého materiálu v periodách (0..1). Neukládá se a běží
+    /// nezávisle na animační ose.
+    phases: BTreeMap<String, f64>,
 }
 
 impl Default for Session {
@@ -97,6 +105,8 @@ impl Session {
             preview: true,
             time_s: 0.0,
             playing: false,
+            live: BTreeMap::new(),
+            phases: BTreeMap::new(),
         }
     }
 
@@ -134,9 +144,12 @@ impl Session {
         self.mode
     }
 
+    /// Přepnutí režimu zastaví přehrávání; volba stejného režimu nic nedělá.
     pub fn set_mode(&mut self, mode: Mode) {
-        self.pause();
-        self.mode = mode;
+        if mode != self.mode {
+            self.pause();
+            self.mode = mode;
+        }
     }
 
     pub fn preview(&self) -> bool {
@@ -407,6 +420,222 @@ impl Session {
             start,
             delta,
         });
+    }
+
+    // --- materiály --------------------------------------------------------
+
+    fn free_material_name(&self, wanted: &str) -> String {
+        let taken = |name: &str| self.project.materials.iter().any(|m| m.name == name);
+        if !taken(wanted) {
+            return wanted.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{wanted} {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    fn free_material_id(&self) -> String {
+        (1..)
+            .map(|n| format!("material-{n}"))
+            .find(|id| self.project.material(id).is_none())
+            .unwrap_or_default()
+    }
+
+    fn push_material(&mut self, material: Material) -> Result<String, String> {
+        if self.project.materials.len() >= MAX_MATERIALS {
+            return Err(format!("Materiálů může být nejvýše {MAX_MATERIALS}."));
+        }
+        let id = material.id.clone();
+        self.project.materials.push(material);
+        Ok(id)
+    }
+
+    /// Vytvoří novou variantu efektu Pruhy a vrátí její ID.
+    pub fn add_material(&mut self) -> Result<String, String> {
+        let name = self.free_material_name("Pruhy");
+        self.push_material(Material::stripes(self.free_material_id(), name))
+    }
+
+    /// Nezávislá kopie uložené podoby materiálu (bez přiřazení).
+    pub fn duplicate_material(&mut self, id: &str) -> Result<String, String> {
+        let mut copy = self
+            .project
+            .material(id)
+            .cloned()
+            .ok_or("Materiál neexistuje.")?;
+        copy.name = self.free_material_name(&format!("{} – kopie", copy.name));
+        copy.id = self.free_material_id();
+        // Kopie začne vypadat stejně jako originál právě teď.
+        for def in copy.effect.params() {
+            copy.params
+                .insert(def.key.to_owned(), self.param(id, def.key));
+        }
+        let phase = self.phase(id);
+        let new_id = self.push_material(copy)?;
+        self.phases.insert(new_id.clone(), phase);
+        Ok(new_id)
+    }
+
+    /// Smaže materiál a jeho přiřazení; dotčené plochy se vrátí k předchozí
+    /// vrstvě (materiál kostky, jinak bílá).
+    pub fn remove_material(&mut self, id: &str) {
+        self.project.materials.retain(|m| m.id != id);
+        for object in &mut self.project.objects {
+            if object.material.as_deref() == Some(id) {
+                object.material = None;
+            }
+            object.face_materials.retain(|_, m| m != id);
+        }
+        self.live.remove(id);
+        self.phases.remove(id);
+    }
+
+    /// Přiřadí materiál celým označeným kostkám. Přepsání stěn zůstanou.
+    pub fn assign_material(&mut self, id: &str) {
+        if self.project.material(id).is_none() {
+            return;
+        }
+        for selected in &self.selection {
+            if let Some(object) = self.project.object_mut(selected) {
+                object.material = Some(id.to_owned());
+            }
+        }
+    }
+
+    /// Vrátí označeným kostkám bílý vzhled včetně všech stěn.
+    pub fn clear_materials(&mut self) {
+        for selected in &self.selection {
+            if let Some(object) = self.project.object_mut(selected) {
+                object.material = None;
+                object.face_materials.clear();
+            }
+        }
+    }
+
+    /// Přepíše (`Some`) nebo odebere přepsání (`None`) jedné stěny.
+    pub fn set_face_material(&mut self, object_id: &str, face: Face, id: Option<&str>) {
+        if id.is_some_and(|id| self.project.material(id).is_none()) {
+            return;
+        }
+        let Some(object) = self.project.object_mut(object_id) else {
+            return;
+        };
+        match id {
+            Some(id) => object.face_materials.insert(face, id.to_owned()),
+            None => object.face_materials.remove(&face),
+        };
+    }
+
+    /// Kde je materiál použit: (název kostky, celá kostka, přepsané stěny).
+    pub fn material_usage(&self, id: &str) -> Vec<(String, bool, Vec<Face>)> {
+        self.project
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let whole = o.material.as_deref() == Some(id);
+                let faces: Vec<Face> = o
+                    .face_materials
+                    .iter()
+                    .filter(|(_, m)| *m == id)
+                    .map(|(f, _)| *f)
+                    .collect();
+                (whole || !faces.is_empty()).then(|| (o.name.clone(), whole, faces))
+            })
+            .collect()
+    }
+
+    // --- živé parametry a fáze efektů --------------------------------------
+
+    /// Právě platná hodnota parametru: živá, jinak uložená.
+    pub fn param(&self, id: &str, key: &str) -> f32 {
+        self.live
+            .get(id)
+            .and_then(|values| values.get(key))
+            .copied()
+            .or_else(|| self.project.material(id).map(|m| m.default_value(key)))
+            .unwrap_or(0.0)
+    }
+
+    /// Dočasný živý zásah; uložený materiál nemění.
+    pub fn set_live(&mut self, id: &str, key: &str, value: f32) {
+        let Some(material) = self.project.material(id) else {
+            return;
+        };
+        let Some(def) = material.effect.param(key) else {
+            return;
+        };
+        if !value.is_finite() {
+            return;
+        }
+        let value = value.clamp(def.min, def.max);
+        if value == material.default_value(key) {
+            self.drop_live(id, key);
+        } else {
+            self.live
+                .entry(id.to_owned())
+                .or_default()
+                .insert(key.to_owned(), value);
+        }
+    }
+
+    fn drop_live(&mut self, id: &str, key: &str) {
+        if let Some(values) = self.live.get_mut(id) {
+            values.remove(key);
+            if values.is_empty() {
+                self.live.remove(id);
+            }
+        }
+    }
+
+    pub fn has_live(&self, id: &str) -> bool {
+        self.live.contains_key(id)
+    }
+
+    /// Použije živé hodnoty jako nové uložené hodnoty materiálu.
+    pub fn apply_live(&mut self, id: &str) {
+        if let Some(values) = self.live.remove(id)
+            && let Some(material) = self.project.material_mut(id)
+        {
+            material.params.extend(values);
+        }
+    }
+
+    pub fn revert_live(&mut self, id: &str) {
+        self.live.remove(id);
+    }
+
+    /// Úprava uložené hodnoty v editoru materiálu; zruší živou hodnotu téhož
+    /// parametru, aby byla změna hned vidět.
+    pub fn set_default_param(&mut self, id: &str, key: &str, value: f32) {
+        let Some(material) = self.project.material_mut(id) else {
+            return;
+        };
+        if let Some(def) = material.effect.param(key)
+            && value.is_finite()
+        {
+            material
+                .params
+                .insert(key.to_owned(), value.clamp(def.min, def.max));
+            self.drop_live(id, key);
+        }
+    }
+
+    /// Posune fáze efektů. Volá se stále, i když animační osa stojí.
+    /// Fáze se přičítá po krocích, takže změna rychlosti nezpůsobí skok.
+    pub fn tick_effects(&mut self, dt: f64) {
+        if dt.is_nan() || dt <= 0.0 {
+            return;
+        }
+        for material in &self.project.materials {
+            let rate = f64::from(self.param(&material.id, material.effect.rate_param()));
+            let phase = self.phases.entry(material.id.clone()).or_insert(0.0);
+            *phase = (*phase + rate * dt).rem_euclid(1.0);
+        }
+    }
+
+    pub fn phase(&self, id: &str) -> f64 {
+        self.phases.get(id).copied().unwrap_or(0.0)
     }
 
     // --- pózy a klíče -----------------------------------------------------

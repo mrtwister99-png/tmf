@@ -8,7 +8,7 @@
 | Vlevo | seznam objektů a pod ním vlastnosti vybrané kostky |
 | Uprostřed | **Pracovní pohled** (mřížka, obrys výběru, jehlan projektoru) |
 | Vedle něj | **Projekční výstup** – jen to, co by vysílal projektor |
-| Vpravo | nastavení virtuálního projektoru |
+| Vpravo | záložky **Projektor** a **Materiál** |
 | Dole | časová osa (jen v režimu Animace) |
 
 Vlastnosti mají u každé osy posuvník i číselné pole. Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
@@ -30,6 +30,39 @@ Vlastnosti mají u každé osy posuvník i číselné pole. Posuvník má omezen
 | Otočit každou o [°] | každá se otočí kolem vlastního středu |
 
 Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** dostane klíč každá označená kostka; **+ Vložit klíč** a **Smazat klíč** platí také pro všechny označené.
+
+## Materiál „Pruhy“
+
+Vše je v záložce **Materiál** vpravo. Materiály ani živé zásahy nikdy nevytvářejí, neposouvají ani nemažou klíče.
+
+1. **+ Nové pruhy** vytvoří variantu. **Duplikovat** udělá nezávislou kopii (vypadá jako originál, ale není nikde přiřazená). **Smazat** se potvrzuje druhým klikem; plochy s materiálem ho ztratí.
+2. Označte kostky (jednu, více, nebo celou skupinu) a stiskněte **Přiřadit … označeným**. **Bílý vzhled označeným** odebere materiál kostky i všech stěn.
+3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu pruhu a pozadí a výchozí rychlost, hustotu a šířku. Úprava se projeví všude, kde je materiál použit.
+
+**Jedna stěna:** označte právě jednu kostku, v seznamu **Stěny** vyberte stěnu a stiskněte **Přepsat stěnu** (použije se právě upravovaný materiál). **Odebrat přepsání** vrátí materiál kostky. Stěny jsou v osách kostky: „Čelo“ zůstane čelem té kostky i po otočení. Přiřazení materiálu celé kostce přepsání stěn zachová.
+
+**Mapování**
+
+| Režim | Co uvidíte |
+|---|---|
+| **Na objektu** | vzor drží na kostce; posun a otočení ho nesou s sebou, přes hrany navazuje. Zvětšení kostky zvětší i vzor. |
+| **Přes sestavu** | všechny kostky řežou jedno pole v prostoru; pruh na sousední kostce pokračuje a posunutá kostka polem prochází. |
+
+Pruhy mají jeden pevný šikmý směr. Přes hranu čelo–pravý bok pokračují rovně (při pohledu zleva se na hraně čelo–levý bok lomí do tvaru V, ale také navazují). Mezi vedle sebe stojícími kostkami je 4cm mezera, ve které může být vidět boční stěna sousední kostky.
+
+Efekt svítí přímo zvolenými barvami, bez stínování. Aby byl v pracovním pohledu vidět tvar, kreslí se obrysy hran (zaškrtávátko **Hrany**); do projekčního výstupu se nedostanou.
+
+Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka klipu ho nerestartují.
+
+## Monster mód
+
+Zvolte materiál a stiskněte **▶ Monster mód**. Zůstane projekční obraz, název materiálu a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**.
+
+- Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
+- **Posuvníky jsou dočasné.** Uložení projektu zapíše jen uložené výchozí hodnoty.
+- **Použít jako výchozí hodnoty materiálu** je přenese do projektu (pak ho uložte). **Vrátit živé změny** je zahodí.
+- Dočasné hodnoty platí i po návratu do editoru, dokud je nepotvrdíte nebo nevrátíte. Při novém/otevřeném projektu a po zavření aplikace zaniknou **bez dotazu**.
+- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
 
 ## Rozmístění a animace
 
@@ -111,6 +144,6 @@ Pohyb vpřed je vodorovný i při pohledu nahoru či dolů. Změny se ukládají
 | `K` | vložit nebo nahradit klíč |
 | `Ctrl+G` | skupina z označených |
 | `F` | výchozí pracovní pohled |
-| `Esc` | opustit kameru projektoru |
+| `Esc` | opustit kameru projektoru nebo Monster mód |
 
 Zkratky neplatí, když píšete do pole. Funkce Zpět (undo) zatím není.

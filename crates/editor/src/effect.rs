@@ -1,0 +1,84 @@
+//! Napojení materiálů z projektu na GPU: rozšíření `StandardMaterial` o shader
+//! `stripes.wesl`. Každá kostka má vlastní asset s nastavením šesti stěn.
+
+use bevy::asset::embedded_asset;
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::shader::ShaderRef;
+use tms_core::material::{DENSITY, WIDTH};
+use tms_core::{Face, Mapping, Object, Session};
+
+/// Nastavení jedné stěny; rozložení odpovídá `FaceEffect` v shaderu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
+pub struct FaceEffect {
+    color: Vec4,
+    background: Vec4,
+    /// Hustota, šířka, fáze, mapování (0 žádné, 1 objekt, 2 sestava).
+    settings: Vec4,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
+pub struct StripesUniform {
+    faces: [FaceEffect; 6],
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug, Default)]
+pub struct StripesExtension {
+    #[uniform(100)]
+    pub stripes: StripesUniform,
+}
+
+impl MaterialExtension for StripesExtension {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://tms/stripes.wesl".into()
+    }
+
+    // Efekt nepotřebuje samostatný hloubkový průchod.
+    fn enable_prepass() -> bool {
+        false
+    }
+}
+
+pub type CubeMaterial = ExtendedMaterial<StandardMaterial, StripesExtension>;
+
+pub struct EffectPlugin;
+
+impl Plugin for EffectPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "stripes.wesl");
+        app.add_plugins(MaterialPlugin::<CubeMaterial>::default());
+    }
+}
+
+fn linear([r, g, b]: [u8; 3]) -> Vec4 {
+    Color::srgb_u8(r, g, b).to_linear().to_vec4()
+}
+
+/// Sestaví nastavení stěn kostky z projektu a živého stavu.
+pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
+    let mut uniform = StripesUniform::default();
+    for face in Face::ALL {
+        let Some(material) = object
+            .face_material(face)
+            .and_then(|id| session.project.material(id))
+        else {
+            continue;
+        };
+        let mapping = match material.mapping {
+            Mapping::Object => 1.0,
+            Mapping::Assembly => 2.0,
+        };
+        uniform.faces[face.shader_index()] = FaceEffect {
+            color: linear(material.color),
+            background: linear(material.background),
+            settings: Vec4::new(
+                session.param(&material.id, DENSITY),
+                session.param(&material.id, WIDTH),
+                session.phase(&material.id) as f32,
+                mapping,
+            ),
+        };
+    }
+    uniform
+}

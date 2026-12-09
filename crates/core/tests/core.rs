@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use glam::{Quat, Vec2, Vec3};
 use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
+use tms_core::material::{DENSITY, SPEED, WIDTH};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
-use tms_core::{GroupDelta, Keyframe, Mode, Project, ProjectError, Session, Xform};
+use tms_core::{Face, GroupDelta, Keyframe, Mapping, Mode, Project, ProjectError, Session, Xform};
 
 const TOP_RIGHT: &str = "cube-top-right";
 const TOP_LEFT: &str = "cube-top-left";
@@ -210,7 +211,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 2", "\"version\": 99"),
+            good.replace("\"version\": 3", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -534,6 +535,255 @@ fn version_1_files_still_open() {
         serde_json::from_str(&Project::default().to_json().unwrap()).unwrap();
     value["version"] = 1.into();
     value.as_object_mut().unwrap().remove("groups");
+    value.as_object_mut().unwrap().remove("materials");
     let project = Project::from_json(&value.to_string()).unwrap();
     assert_eq!(project, Project::default());
+}
+
+/// Starší projekt s klíči dvou objektů a skupinou, jak ho ukládala verze 2.
+fn version_2_json() -> String {
+    let mut p = Project::default();
+    p.objects[0].keys = vec![key(0.0, 0.0, 0.0), key(2.0, 1.0, 0.0)];
+    p.objects[1].keys = vec![key(0.0, 0.0, 0.0), key(3.0, 0.0, 45.0)];
+    p.groups.push(tms_core::Group {
+        id: "group-1".into(),
+        name: "Dvojice".into(),
+        members: vec![p.objects[0].id.clone(), p.objects[1].id.clone()],
+    });
+    let mut value: serde_json::Value = serde_json::from_str(&p.to_json().unwrap()).unwrap();
+    value["version"] = 2.into();
+    value.as_object_mut().unwrap().remove("materials");
+    value.to_string()
+}
+
+#[test]
+fn version_2_opens_white_and_survives_saving_as_3() {
+    let dir = TempDir::new("v2");
+    let old = dir.path("stary.tms.json");
+    let text = version_2_json();
+    std::fs::write(&old, &text).unwrap();
+    let mut s = Session::default();
+    s.open(&old).unwrap();
+    // Pouhé otevření soubor nemění a projekt nehlásí neuložené změny.
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), text);
+    assert!(!s.is_dirty());
+    assert!(s.project.materials.is_empty());
+    assert!(s.project.objects.iter().all(|o| o.material.is_none()));
+    assert_eq!(s.project.objects[0].keys.len(), 2);
+    assert_eq!(s.project.objects[1].keys.len(), 2);
+    assert_eq!(s.project.groups[0].members.len(), 2);
+
+    // Přiřazení materiálů a ovládání nesmí sahat na klíče.
+    let keys: Vec<_> = s.project.objects.iter().map(|o| o.keys.clone()).collect();
+    s.set_mode(Mode::Animation);
+    s.seek(1.0);
+    s.select_group("group-1");
+    let blue = s.add_material().unwrap();
+    s.assign_material(&blue);
+    s.project.material_mut(&blue).unwrap().mapping = Mapping::Object;
+    let red = s.duplicate_material(&blue).unwrap();
+    let first = s.project.objects[0].id.clone();
+    s.set_face_material(&first, Face::Right, Some(&red));
+    s.set_live(&blue, SPEED, 2.0);
+    s.apply_live(&blue);
+    s.tick_effects(0.5);
+    let after: Vec<_> = s.project.objects.iter().map(|o| o.keys.clone()).collect();
+    assert_eq!(after, keys);
+
+    let new = dir.path("novy.tms.json");
+    s.save_as(&new).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&new).unwrap();
+    assert_eq!(reopened.project, s.project);
+    assert_eq!(reopened.project.version, 3);
+    assert_eq!(
+        reopened
+            .project
+            .material(&blue)
+            .unwrap()
+            .default_value(SPEED),
+        2.0
+    );
+    // Fáze se neukládá.
+    assert_eq!(reopened.phase(&blue), 0.0);
+}
+
+fn four_with_material() -> (Session, String) {
+    let mut s = Session::default();
+    let ids: Vec<String> = s.project.objects.iter().map(|o| o.id.clone()).collect();
+    s.set_selection(ids);
+    let id = s.add_material().unwrap();
+    s.assign_material(&id);
+    (s, id)
+}
+
+#[test]
+fn material_assignment_and_face_override_priority() {
+    let (mut s, shared) = four_with_material();
+    assert!(
+        s.project
+            .objects
+            .iter()
+            .all(|o| o.material.as_deref() == Some(shared.as_str()))
+    );
+    assert_eq!(s.material_usage(&shared).len(), 4);
+
+    let other = s.duplicate_material(&shared).unwrap();
+    assert_ne!(other, shared);
+    s.set_face_material(TOP_RIGHT, Face::Front, Some(&other));
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    assert_eq!(object.face_material(Face::Front), Some(other.as_str()));
+    assert_eq!(object.face_material(Face::Right), Some(shared.as_str()));
+    s.set_face_material(TOP_RIGHT, Face::Front, None);
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    assert_eq!(object.face_material(Face::Front), Some(shared.as_str()));
+
+    // Bílý vzhled jen pro označené; smazání materiálu uklidí odkazy.
+    s.set_face_material(TOP_LEFT, Face::Top, Some(&other));
+    s.select_only(TOP_RIGHT);
+    s.clear_materials();
+    assert_eq!(
+        s.project
+            .object(TOP_RIGHT)
+            .unwrap()
+            .face_material(Face::Front),
+        None
+    );
+    assert!(s.project.object(TOP_LEFT).unwrap().material.is_some());
+    s.remove_material(&shared);
+    s.remove_material(&other);
+    assert!(s.project.validate().is_ok());
+}
+
+#[test]
+fn invalid_material_data_is_rejected() {
+    let dir = TempDir::new("bad-material");
+    let (s, id) = four_with_material();
+    let invalid = |change: &dyn Fn(&mut Project)| {
+        let mut p = s.project.clone();
+        change(&mut p);
+        assert!(p.validate().is_err());
+    };
+    invalid(&|p| p.objects[0].material = Some("neexistuje".into()));
+    invalid(&|p| {
+        p.objects[0]
+            .face_materials
+            .insert(Face::Top, "neexistuje".into());
+    });
+    invalid(&|p| {
+        p.materials[0].params.insert(SPEED.into(), -1.0);
+    });
+    invalid(&|p| {
+        p.materials[0].params.insert(DENSITY.into(), f32::NAN);
+    });
+    invalid(&|p| {
+        p.materials[0].params.remove(WIDTH);
+    });
+    invalid(&|p| {
+        p.materials[0].params.insert("cizi".into(), 1.0);
+    });
+    invalid(&|p| p.materials[0].name = " ".into());
+    invalid(&|p| {
+        let copy = p.materials[0].clone();
+        p.materials.push(copy);
+    });
+
+    // Vadný soubor nenahradí otevřenou scénu.
+    let bad = dir.path("odkaz.json");
+    let text = s.project.to_json().unwrap().replace(
+        &format!("\"material\": \"{id}\""),
+        "\"material\": \"neexistuje\"",
+    );
+    std::fs::write(&bad, text).unwrap();
+    let mut open = Session::default();
+    let error = open.open(&bad).unwrap_err().to_string();
+    assert!(error.contains("neexistující materiál"), "{error}");
+    assert_eq!(open.project, Project::default());
+}
+
+#[test]
+fn live_changes_do_not_overwrite_saved_material() {
+    let dir = TempDir::new("live");
+    let (mut s, id) = four_with_material();
+    let path = dir.path("live.tms.json");
+    s.save_as(&path).unwrap();
+    let saved = s.project.material(&id).unwrap().default_value(SPEED);
+    s.set_live(&id, SPEED, 2.5);
+    assert!(s.has_live(&id));
+    assert_eq!(s.param(&id, SPEED), 2.5);
+    assert_eq!(s.project.material(&id).unwrap().default_value(SPEED), saved);
+    assert!(!s.is_dirty());
+    s.save_as(&path).unwrap();
+    assert_eq!(
+        Project::load(&path)
+            .unwrap()
+            .material(&id)
+            .unwrap()
+            .default_value(SPEED),
+        saved
+    );
+
+    s.revert_live(&id);
+    assert_eq!(s.param(&id, SPEED), saved);
+    // Mimo rozsah se ořízne; potvrzení teprve změní projekt.
+    s.set_live(&id, SPEED, 100.0);
+    assert_eq!(s.param(&id, SPEED), 3.0);
+    s.apply_live(&id);
+    assert!(!s.has_live(&id));
+    assert!(s.is_dirty());
+    assert_eq!(s.project.material(&id).unwrap().default_value(SPEED), 3.0);
+}
+
+#[test]
+fn changing_speed_never_jumps_the_phase() {
+    let (mut s, id) = four_with_material();
+    s.set_live(&id, SPEED, 0.5);
+    s.tick_effects(0.5);
+    assert!((s.phase(&id) - 0.25).abs() < 1e-9);
+    // Zastavení: pruh zůstane, kde je.
+    s.set_live(&id, SPEED, 0.0);
+    assert!((s.phase(&id) - 0.25).abs() < 1e-9);
+    s.tick_effects(10.0);
+    assert!((s.phase(&id) - 0.25).abs() < 1e-9);
+    // Rozběh ze stejného místa, i po dlouhé době.
+    s.set_live(&id, SPEED, 2.0);
+    assert!((s.phase(&id) - 0.25).abs() < 1e-9);
+    s.tick_effects(0.01);
+    assert!((s.phase(&id) - 0.27).abs() < 1e-9);
+    // Přetáčení a pauza animační osy fázi neovlivní a efekt běží dál.
+    s.set_mode(Mode::Animation);
+    s.seek(3.0);
+    s.rewind();
+    assert!((s.phase(&id) - 0.27).abs() < 1e-9);
+    assert!(!s.is_playing());
+    s.tick_effects(0.1);
+    assert!((s.phase(&id) - 0.47).abs() < 1e-9);
+}
+
+#[test]
+fn examples_stay_compatible() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let old = Project::load(&examples.join("ukazka.tms.json")).unwrap();
+    assert!(old.materials.is_empty());
+    let demo = Project::load(&examples.join("m2-pruhy.tms.json")).unwrap();
+    assert_eq!(demo.objects.len(), 4);
+    assert_eq!(demo.materials.len(), 1);
+    assert_eq!(demo.materials[0].mapping, Mapping::Assembly);
+    assert!(
+        demo.objects
+            .iter()
+            .all(|o| o.material.as_deref() == Some(demo.materials[0].id.as_str()))
+    );
+    assert_eq!(demo.projector, Project::default().projector);
+}
+
+#[test]
+fn staying_in_animation_mode_keeps_playing() {
+    let mut s = Session::default();
+    s.set_mode(Mode::Animation);
+    s.play();
+    // Vstup do Monster módu znovu volí režim Animace.
+    s.set_mode(Mode::Animation);
+    s.set_preview(true);
+    assert!(s.is_playing());
 }

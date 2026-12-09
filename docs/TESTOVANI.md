@@ -18,11 +18,29 @@ cargo test
 cargo clippy --all-targets
 ```
 
-Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Pokrývají: interpolaci, rotaci po kratší cestě, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, automatický klíč včetně klíče v 0 s, skupiny a společnou úpravu (procenta, posun, klíče, uložení, validace), otevření souboru verze 1, řízení projektoru, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
+Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Kromě M2 (viz níže) pokrývají: interpolaci, rotaci po kratší cestě, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, automatický klíč včetně klíče v 0 s, skupiny a společnou úpravu (procenta, posun, klíče, uložení, validace), otevření souboru verze 1, řízení projektoru, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
 
 Vrstva Bevy/egui (`crates/editor`) má jediný test – čtení čísel s desetinnou čárkou. Samotné rozhraní a vykreslování **automatické testy nemají**.
 
-## Ruční akceptační scénář
+## Uživatelské ověření M1 (potvrdil uživatel 9. 12. 2026)
+
+Uživatel osobně provedl tento test: na dvou objektech nastavil každému zvlášť klíče (v čase 0 výchozí a v dalším, u každého jiném čase změněnou velikost a posunutí), přehrál – v pořádku; projekt uložil, aplikaci zavřel, znovu spustil, soubor otevřel a animace se správně přehrála.
+
+Tím jsou potvrzené jen tyto kroky. Ostatní scénáře v tomto dokumentu člověk takto neověřil.
+
+## Ruční převzetí M2
+
+| # | Postup | Očekávaný výsledek |
+|---|---|---|
+| A | Otevřít starší projekt s animací dvou objektů, přehrát | bílé kostky, původní pohyb |
+| B | Označit oba, záložka Materiál, **+ Nové pruhy**, **Přiřadit**, mapování Přes sestavu; obletět pracovní kamerou | pruh pokračuje z čela přes hranu na bok; projekce se nemění a vzor po povrchu neklouže |
+| C | Přehrát (se Smyčkou), **Monster mód**, Rychlost na 0 a zpět | pruhy se zastaví a rozběhnou bez skoku, kostky se hýbou dál |
+| D | Zpět, označit jednu kostku, **Duplikovat**, změnit barvu, vybrat stěnu, **Přepsat stěnu**, pak **Odebrat přepsání** | změní se jen ta stěna; po odebrání původní vzhled |
+| E | V Monster módu změnit hodnotu, **Použít jako výchozí**, **Uložit jako** nový soubor, zavřít, otevřít | stejné animace, materiály, stěna i pohled projektoru |
+
+Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí poloha projektoru** – mění projekt) nebo hotová ukázka `examples/m2-pruhy.tms.json`.
+
+## Ruční akceptační scénář M1
 
 | # | Postup | Očekávaný výsledek |
 |---|---|---|
@@ -40,16 +58,34 @@ Vrstva Bevy/egui (`crates/editor`) má jediný test – čtení čísel s deseti
 
 ## Co skutečně proběhlo (9. 12. 2026, Windows 11, RTX 4080 Laptop, Vulkan)
 
-**Automaticky:** `cargo fmt --check`, `cargo check`, `cargo test` (22 testů), `cargo clippy --all-targets` – bez chyb a varování.
+### Automatické testy
 
-**GUI, první vydání:** kroky 1–8 (tehdy ještě s ručním vkládáním každého klíče) prošly v běžícím okně. Nešlo o fyzickou myš a klávesnici: dočasný testovací kód (není v repozitáři) vkládal události přímo do egui a ukládal snímky okna. Ukládání a otevírání se volalo mimo nativní dialog.
+`cargo fmt --check`, `cargo check`, `cargo test` (29 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
-**GUI po úpravě panelů, klíčování a kamery** (stejným způsobem): kroky 9 a 10; pouhé kliknutí do číselného pole klíč nevytvoří; rozepsaná hodnota se zapíše do původního času, i když následuje klik na osu; úkrok `Q`/`E` a `Shift` se v okně nezkoušely; tlačítko výchozí polohy projektoru funguje. Kroky 1–8 se v okně znovu neprocházely, jejich logiku (2–7) kryje automatický test. Po zkoušce se změnil už jen text nápovědy ke kameře.
+K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
-**GUI skupin** (stejným způsobem): krok 11, zaškrtávátka, `Ctrl`+klik v pohledu, `Ctrl+G`, animace celé skupiny posuvníkem a přehrání, přejmenování, rozdělení, otevření staršího souboru verze 1. `Shift`+klik a `Ctrl`+klik v seznamu se v okně nezkoušely.
+### M2 v běžícím okně (viděl Claude na snímcích, nikoli člověk)
+
+Ovládání nebylo fyzickou myší: dočasný kód (není v repozitáři) vkládal události do egui a ukládal snímky okna. Nativní souborové dialogy se obcházely.
+
+- Shader se přeložil a vykreslil, v logu bez varování a chyb.
+- Ukázka: pruh pokračuje z čela na pravý bok, bez bílého švu na zkosené hraně. Barvy pixelů odpovídají zadaným hodnotám přesně.
+- Body A–E na uživatelově starším souboru verze 2 (jen čten, nezměněn): označení dvou kostek, přiřazení, Monster mód, rychlost 0 (fáze stála, kostky se hýbaly) a zpět, duplikace, změna barvy výběrem, přepsání a odebrání stěny, potvrzení hodnot, uložení, restart a otevření.
+- Porovnání pixelů: oblet pracovní kamerou nezměnil projekci; po návratu pracovní kamery byl obraz totožný; po odebrání přepsání stěny také.
+- Otočení kostky o −90° přeneslo přepsané čelo na levý bok.
+- Posun kostky spolu s projektorem: v režimu *Na objektu* se vzor nezměnil (12 z 1938 pixelů, vyhlazené hrany), v režimu *Přes sestavu* ano (1246 pixelů).
+
+Po tomto ověření se už měnila jen dokumentace.
+
+### Starší ověření (stejným způsobem)
+
+M1 kroky 1–8 (v první verzi), automatické klíčování a řízení kamery projektoru (kroky 9 a 10), skupiny (krok 11). Po přidání M2 se v okně znovu neprocházely.
 
 ## Zbývá ověřit člověkem
 
+- [ ] Body A–E převzetí M2 skutečnou myší a vlastním okem: plynulost pruhů a zastavení/rozběh v Monster módu.
+- [ ] Čitelnost efektu na skutečných krabicích s projektorem (zatím žádný projektor).
+- [ ] Výkon na slabší grafické kartě.
 - [ ] Výběr souboru a potvrzení v nativních dialozích Otevřít a Uložit jako, včetně Zrušit a přepsání existujícího souboru.
 - [ ] Volby „Uložit a pokračovat“ a „Zahodit změny“; zavření okna křížkem s neuloženými změnami.
 - [ ] Pocit z ovládání skutečnou myší a touchpadem (citlivost obletu, posunu, zoomu).

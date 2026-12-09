@@ -4,6 +4,8 @@ Etapy vycházejí z [VIZE.md](../VIZE.md).
 
 ## M1 – Scéna bez projektoru: implementováno
 
+Cestu „klíče na dvou objektech → uložit → zavřít → otevřít → přehrát“ potvrdil uživatel.
+
 Čtyři editovatelné kostky, vlastní animace klíči, dvě nezávislé kamery, čistý projekční náhled, uložení a načtení. Co ještě musí potvrdit člověk, je v [TESTOVANI.md](TESTOVANI.md).
 
 ### Známá omezení
@@ -25,11 +27,19 @@ Etapy vycházejí z [VIZE.md](../VIZE.md).
 - Pole rozhraní mají pevnou šířku panelů; malá okna nebyla zkoušena.
 - Není instalátor ani hotový spustitelný balíček.
 
-## M2 – První skutečný VJ efekt
+## M2 – První skutečný VJ efekt: implementováno
 
-Chybí: shader pruhů nebo vlny ve WGSL, materiál s parametry, přiřazení materiálu objektu či stěně, lokální a společné mapování, první Monster mód.
-Zkouška: jeden pruh plynule přejde přes viditelnou hranu a jeho rychlost lze měnit za běhu.
-Pozor: dnešní zkosené hrany a náhledové osvětlení bude potřeba u efektu přehodnotit.
+Pruhy, materiály s parametry, mapování na objektu a přes sestavu, přiřazení kostkám a stěnám, Monster mód. Ruční převzetí člověkem zbývá (viz [TESTOVANI.md](TESTOVANI.md)).
+
+### Omezení M2
+
+- Jediný efekt; směr pruhů je pevný (nelze natočit, posunout ani roztáhnout, jak popisuje VIZE).
+- Stěnu lze vybrat jen v seznamu, ne kliknutím na plochu.
+- Monster mód ovládá jeden materiál naráz; pro jiný se vraťte do editoru.
+- Živé změny nelze odeslat zpět jako novou kopii; jen potvrdit nebo zahodit. Zaniknou bez dotazu při zavření.
+- Chybí Blackout a živá změna barev.
+- Efekt nezohledňuje, co projektor skutečně vidí, nad rámec běžného zakrytí v jeho pohledu; jas a gama projektoru se neřeší.
+- Mezi sousedními kostkami je 4cm mezera s viditelnou boční stěnou.
 
 ## M3 – Příprava show
 

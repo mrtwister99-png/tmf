@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Mode, Project, Session};
+use tms_core::{Face, Mode, Project, Session};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -27,6 +27,26 @@ pub enum Action {
     ToggleProjectorControl,
     CreateGroup,
     ResetProjector,
+    EnterMonster,
+    ExitMonster,
+}
+
+/// Záložka pravého panelu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Projector,
+    Material,
+}
+
+/// Stav panelu materiálů; neukládá se do projektu.
+#[derive(Default)]
+pub struct MaterialPanel {
+    /// Materiál, který se právě upravuje a hraje v Monster módu.
+    pub active: Option<String>,
+    pub face: Option<Face>,
+    /// Materiál, u kterého se čeká na potvrzení smazání.
+    pub confirm_delete: Option<String>,
 }
 
 pub struct Status {
@@ -41,6 +61,12 @@ pub struct Editor {
     pub orbit: Orbit,
     /// Ruční řízení kamery projektoru („vstup do kamery“).
     pub flying: bool,
+    pub tab: Tab,
+    pub materials: MaterialPanel,
+    /// Živé hraní: jen projekční obraz a živé parametry aktivního materiálu.
+    pub monster: bool,
+    /// Skrýt pomocné hrany kostek s efektem v pracovním pohledu.
+    pub hide_edges: bool,
     pub status: Option<Status>,
     pub queue: Vec<Action>,
     /// Akce čekající na rozhodnutí o neuložených změnách.
@@ -75,12 +101,23 @@ impl Editor {
 
     pub fn open(&mut self, path: &Path) {
         match self.session.open(path) {
-            Ok(()) => self.info(format!("Otevřeno: {}", path.display())),
+            Ok(()) => {
+                self.reset_panels();
+                self.info(format!("Otevřeno: {}", path.display()));
+            }
             Err(e) => self.error(format!(
                 "Soubor „{}“ se nepodařilo otevřít. {e} Aktuální projekt zůstal beze změny.",
                 path.display()
             )),
         }
+    }
+
+    /// Po výměně projektu zapomene odkazy na jeho obsah.
+    fn reset_panels(&mut self) {
+        self.monster = false;
+        self.flying = false;
+        self.materials = MaterialPanel::default();
+        self.materials.active = self.session.project.materials.first().map(|m| m.id.clone());
     }
 
     /// Uloží do známé cesty, jinak se zeptá. Vrací `true` při úspěchu.
@@ -122,6 +159,7 @@ impl Editor {
             Action::NewProject => {
                 self.session.new_project();
                 self.orbit = Orbit::default();
+                self.reset_panels();
                 self.info("Nový projekt.");
             }
             Action::OpenProject => {
@@ -182,6 +220,17 @@ impl Editor {
                 Ok(name) => self.info(format!("Vytvořena {name}.")),
                 Err(message) => self.error(message),
             },
+            Action::EnterMonster => {
+                if self.materials.active.is_some() {
+                    self.monster = true;
+                    self.flying = false;
+                    // Aby šla mezerníkem spustit animace kostek.
+                    self.session.set_mode(Mode::Animation);
+                    self.session.set_preview(true);
+                    self.status = None;
+                }
+            }
+            Action::ExitMonster => self.monster = false,
             Action::ResetProjector => {
                 self.session.project.projector = Project::default().projector;
             }
@@ -250,6 +299,10 @@ pub fn run(
 }
 
 pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
+    // Efekty běží i při pozastavené animační ose.
+    if !editor.session.project.materials.is_empty() {
+        editor.session.tick_effects(time.delta_secs_f64());
+    }
     if editor.session.is_playing() {
         editor.session.tick(time.delta_secs_f64());
     }

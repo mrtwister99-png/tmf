@@ -11,8 +11,10 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
 use tms_core::camera::WORK_FOV_Y_DEG;
 use tms_core::math::quat_from_deg;
+use tms_core::{Object, Session};
 
 use crate::actions::Editor;
+use crate::effect::{CubeMaterial, StripesExtension, uniform_for};
 
 /// Vrstva scény (vidí obě kamery).
 const SCENE_LAYER: usize = 0;
@@ -40,7 +42,6 @@ pub struct Views {
 #[derive(Resource)]
 pub struct CubeAssets {
     mesh: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
 }
 
 fn target_image(size: UVec2) -> Image {
@@ -51,7 +52,6 @@ pub fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     mut gizmos: ResMut<GizmoConfigStore>,
     mut egui_settings: ResMut<EguiGlobalSettings>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -64,12 +64,6 @@ pub fn setup(
 
     commands.insert_resource(CubeAssets {
         mesh: meshes.add(beveled_cube(0.012)),
-        material: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 1.0,
-            reflectance: 0.0,
-            ..default()
-        }),
     });
 
     let views = Views {
@@ -135,16 +129,38 @@ pub fn setup(
     commands.insert_resource(views);
 }
 
-/// Vytvoří/zruší entity podle projektu a nastaví jim právě zobrazovanou pózu.
+/// Asset materiálu pro jednu kostku: bílý základ a nastavení efektů stěn.
+fn cube_material(session: &Session, object: &Object) -> CubeMaterial {
+    CubeMaterial {
+        base: StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        },
+        extension: StripesExtension {
+            stripes: uniform_for(session, object),
+        },
+    }
+}
+
+/// Vytvoří/zruší entity podle projektu, nastaví jim právě zobrazovanou pózu
+/// a efekty stěn. Obě kamery vidí tytéž entity, tedy i tentýž okamžik efektu.
 pub fn sync_objects(
     mut commands: Commands,
     editor: Res<Editor>,
     assets: Res<CubeAssets>,
-    mut objects: Query<(Entity, &SceneObject, &mut Transform)>,
+    mut materials: ResMut<Assets<CubeMaterial>>,
+    mut objects: Query<(
+        Entity,
+        &SceneObject,
+        &mut Transform,
+        &MeshMaterial3d<CubeMaterial>,
+    )>,
 ) {
     let session = &editor.session;
     let mut present = Vec::new();
-    for (entity, id, mut transform) in &mut objects {
+    for (entity, id, mut transform, material) in &mut objects {
         match session.project.object(&id.0) {
             Some(object) => {
                 let pose = session.displayed_pose(object);
@@ -153,6 +169,14 @@ pub fn sync_objects(
                     rotation: pose.rotation,
                     scale: pose.scale,
                 });
+                let wanted = uniform_for(session, object);
+                // Přepisovat jen při změně, ať se zbytečně nenahrává na GPU.
+                let differs = materials
+                    .get(&material.0)
+                    .is_some_and(|m| m.extension.stripes != wanted);
+                if differs && let Some(mut asset) = materials.get_mut(&material.0) {
+                    asset.extension.stripes = wanted;
+                }
                 present.push(id.0.as_str());
             }
             None => commands.entity(entity).despawn(),
@@ -164,7 +188,7 @@ pub fn sync_objects(
             commands.spawn((
                 SceneObject(object.id.clone()),
                 Mesh3d(assets.mesh.clone()),
-                MeshMaterial3d(assets.material.clone()),
+                MeshMaterial3d(materials.add(cube_material(session, object))),
                 Transform {
                     translation: pose.position,
                     rotation: pose.rotation,
@@ -248,6 +272,23 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     );
 
     let session = &editor.session;
+    // Nestínované barvy efektu schovají tvar, proto obrysy hran kostek.
+    if !editor.hide_edges {
+        for object in &session.project.objects {
+            let has_effect = object.material.is_some() || !object.face_materials.is_empty();
+            if has_effect && !session.is_selected(&object.id) {
+                let pose = session.displayed_pose(object);
+                gizmos.cube(
+                    Transform {
+                        translation: pose.position,
+                        rotation: pose.rotation,
+                        scale: pose.scale * 1.003,
+                    },
+                    Color::srgba(1.0, 1.0, 1.0, 0.45),
+                );
+            }
+        }
+    }
     for object in session.selected_objects() {
         let pose = session.displayed_pose(object);
         gizmos.cube(
@@ -355,10 +396,16 @@ fn beveled_cube(bevel: f32) -> Mesh {
         }
     }
 
+    // Lokální pozice i pro shader efektu: x, y do UV0 a z do UV1.
+    let uv_xy: Vec<[f32; 2]> = positions.iter().map(|p| [p[0], p[1]]).collect();
+    let uv_z: Vec<[f32; 2]> = positions.iter().map(|p| [p[2], 0.0]).collect();
+
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv_xy)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_z)
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_indices(Indices::U32(indices))

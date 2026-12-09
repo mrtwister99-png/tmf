@@ -1,6 +1,6 @@
 //! Uložitelný projekt: datový model, validace a práce se souborem.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::Write;
@@ -8,12 +8,14 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::material::{Face, Material};
 use crate::math::Xform;
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
-/// Verze 2 přidala skupiny. Soubory verze 1 se otevřou a uloží jako verze 2.
-pub const FORMAT_VERSION: u32 = 2;
+/// Verze 2 přidala skupiny, verze 3 materiály. Starší soubory se otevřou a uloží
+/// jako aktuální verze.
+pub const FORMAT_VERSION: u32 = 3;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -28,6 +30,7 @@ pub const MAX_FOV_DEG: f32 = 150.0;
 pub const MAX_OBJECTS: usize = 256;
 pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
 pub const MAX_GROUPS: usize = 256;
+pub const MAX_MATERIALS: usize = 256;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -41,6 +44,8 @@ pub struct Project {
     /// Pojmenované skupiny objektů; objekt je nejvýše v jedné.
     #[serde(default)]
     pub groups: Vec<Group>,
+    #[serde(default)]
+    pub materials: Vec<Material>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -89,6 +94,23 @@ pub struct Object {
     pub base: Xform,
     /// Klíče s pózou relativní k `base`, seřazené podle času.
     pub keys: Vec<Keyframe>,
+    /// ID materiálu celé kostky; bez něj je kostka bílá.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    /// Přepsání materiálu jednotlivých stěn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub face_materials: BTreeMap<Face, String>,
+}
+
+impl Object {
+    /// ID materiálu, který se má na stěně zobrazit: přepsání stěny má
+    /// přednost před materiálem kostky.
+    pub fn face_material(&self, face: Face) -> Option<&str> {
+        self.face_materials
+            .get(&face)
+            .or(self.material.as_ref())
+            .map(String::as_str)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -136,6 +158,8 @@ impl Default for Project {
             shape: Shape::Cube,
             base: Xform::at(x, y, 0.0),
             keys: Vec::new(),
+            material: None,
+            face_materials: BTreeMap::new(),
         };
         Self {
             format: FORMAT_NAME.into(),
@@ -157,6 +181,7 @@ impl Default for Project {
                 cube("cube-top-right", "Horní pravá", 0.52, 1.5),
             ],
             groups: Vec::new(),
+            materials: Vec::new(),
         }
     }
 }
@@ -168,6 +193,14 @@ impl Project {
 
     pub fn object_mut(&mut self, id: &str) -> Option<&mut Object> {
         self.objects.iter_mut().find(|o| o.id == id)
+    }
+
+    pub fn material(&self, id: &str) -> Option<&Material> {
+        self.materials.iter().find(|m| m.id == id)
+    }
+
+    pub fn material_mut(&mut self, id: &str) -> Option<&mut Material> {
+        self.materials.iter_mut().find(|m| m.id == id)
     }
 
     pub fn validate(&self) -> Result<(), ProjectError> {
@@ -248,6 +281,49 @@ impl Project {
                 check_xform(&format!("{} / klíč {t} s", object.name), &key.offset)?;
             }
         }
+        check(self.materials.len() <= MAX_MATERIALS, || {
+            format!("materiálů může být nejvýše {MAX_MATERIALS}.")
+        })?;
+        let mut material_ids = HashSet::new();
+        for material in &self.materials {
+            check(
+                !material.id.trim().is_empty() && material_ids.insert(material.id.as_str()),
+                || format!("ID materiálu „{}“ je prázdné nebo se opakuje.", material.id),
+            )?;
+            check(!material.name.trim().is_empty(), || {
+                format!("materiál „{}“ má prázdný název.", material.id)
+            })?;
+            for key in material.params.keys() {
+                check(material.effect.param(key).is_some(), || {
+                    format!("materiál „{}“ má neznámý parametr „{key}“.", material.name)
+                })?;
+            }
+            for def in material.effect.params() {
+                check(
+                    material
+                        .params
+                        .get(def.key)
+                        .is_some_and(|v| v.is_finite() && (def.min..=def.max).contains(v)),
+                    || {
+                        format!(
+                            "materiál „{}“: parametr „{}“ chybí nebo není v rozsahu {}–{}.",
+                            material.name, def.key, def.min, def.max
+                        )
+                    },
+                )?;
+            }
+        }
+        for object in &self.objects {
+            for id in object.material.iter().chain(object.face_materials.values()) {
+                check(material_ids.contains(id.as_str()), || {
+                    format!(
+                        "objekt „{}“ odkazuje na neexistující materiál „{id}“.",
+                        object.name
+                    )
+                })?;
+            }
+        }
+
         check(self.groups.len() <= MAX_GROUPS, || {
             format!("skupin může být nejvýše {MAX_GROUPS}.")
         })?;
@@ -293,8 +369,16 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
-            check(project.groups.is_empty(), || {
+            check(project.version >= 2 || project.groups.is_empty(), || {
                 "verze 1 skupiny neobsahuje.".into()
+            })?;
+            let no_materials = project.materials.is_empty()
+                && project
+                    .objects
+                    .iter()
+                    .all(|o| o.material.is_none() && o.face_materials.is_empty());
+            check(no_materials, || {
+                "verze starší než 3 materiály neobsahují.".into()
             })?;
             project.version = FORMAT_VERSION;
         }

@@ -1,6 +1,6 @@
-# Formát projektu, verze 2
+# Formát projektu, verze 3
 
-Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečný příklad: [examples/ukazka.tms.json](../examples/ukazka.tms.json) (automatický test ověřuje, že se načte).
+Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
 ## Jednotky a osy
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 2,
+  "version": 3,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -35,14 +35,27 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
   ],
   "groups": [
     { "id": "group-1", "name": "Skupina 1", "members": ["cube-top-right"] }
+  ],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Modré pruhy",
+      "effect": "stripes",
+      "mapping": "assembly",
+      "color": [30, 170, 255],
+      "background": [12, 14, 40],
+      "params": { "density": 1.2, "speed": 0.4, "width": 0.4 }
+    }
   ]
 }
 ```
 
+Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "front": "material-2" }`.
+
 | Pole | Význam | Platné hodnoty |
 |---|---|---|
 | `format` | identifikace souboru | přesně `tms-project` |
-| `version` | verze formátu | `2` (čte se i `1`) |
+| `version` | verze formátu | `3` (čtou se i `1` a `2`) |
 | `clip.duration_s` | délka klipu | 0,1 až 3600 |
 | `clip.loop` | přehrávat ve smyčce | `true` / `false` |
 | `projector.position` | poloha virtuálního projektoru | −1000 až 1000 |
@@ -67,13 +80,29 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 
 Skupina nemá vlastní transformaci. Společná úprava přepíše hodnoty (nebo klíče) jednotlivých objektů.
 
+| Pole materiálů | Význam | Platné hodnoty |
+|---|---|---|
+| `materials` | varianty efektů (nepovinné) | nejvýše 256 |
+| `materials[].id` | stabilní identifikátor | neprázdný, jedinečný |
+| `materials[].name` | název | neprázdný |
+| `materials[].effect` | efekt | `stripes` |
+| `materials[].mapping` | ukotvení vzoru | `object`, `assembly` |
+| `materials[].color`, `background` | barva pruhu a pozadí, sRGB | tři celá čísla 0–255 |
+| `materials[].params.speed` | rychlost v periodách za sekundu | 0 až 3 |
+| `materials[].params.density` | pruhů na metr podél směru pruhů | 0,25 až 6 |
+| `materials[].params.width` | šířka pruhu jako podíl periody | 0,05 až 0,95 |
+| `objects[].material` | materiál celé kostky; bez něj bílá | ID existujícího materiálu |
+| `objects[].face_materials` | přepsání stěn | klíče `front` (+Z), `back` (−Z), `right` (+X), `left` (−X), `top` (+Y), `bottom` (−Y) → ID materiálu |
+
+Všechny tři parametry efektu jsou povinné, neznámý parametr se odmítne. Prázdné `material` a `face_materials` se do souboru nezapisují.
+
 Neutrální `offset` je `position [0,0,0]`, `rotation_deg [0,0,0]`, `scale [1,1,1]`.
 
 Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = base × offset` po složkách. Podrobnosti v [ARCHITEKTURA.md](ARCHITEKTURA.md).
 
 ## Co se neukládá
 
-Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu a režim ovládání kamery projektoru.
+Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu, režim ovládání kamery projektoru, Monster mód, **dočasné živé hodnoty** a fáze efektů.
 
 ## Validace a chyby
 
@@ -82,7 +111,8 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 nebo 2,
+- jiná `version` než 1, 2 nebo 3,
+- odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
 
@@ -92,7 +122,8 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 
 ## Verze
 
-- **1** – první vydání, bez skupin. Aplikace takový soubor otevře a při uložení z něj udělá verzi 2. Samotné otevření soubor nemění.
+- **1** – bez skupin a materiálů.
 - **2** – přidává `groups`.
+- **3** – přidává `materials`, `objects[].material` a `objects[].face_materials`.
 
-Starší sestavení aplikace soubor verze 2 neotevře. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 3 vznikne až uložením. Sestavení starší než M2 soubor verze 3 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

@@ -1,6 +1,8 @@
 //! Desktopový editor TMS (tomo mefekr studio).
 
 mod actions;
+mod effect;
+mod material_ui;
 mod scene;
 mod ui;
 
@@ -31,6 +33,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
+        .add_plugins(effect::EffectPlugin)
         .insert_resource(editor)
         .add_systems(Startup, scene::setup)
         .add_systems(

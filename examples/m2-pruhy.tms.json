@@ -1,0 +1,158 @@
+{
+  "format": "tms-project",
+  "version": 3,
+  "clip": {
+    "duration_s": 5.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      3.2,
+      1.9,
+      5.0
+    ],
+    "rotation_deg": [
+      -8.5,
+      32.6,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-bottom-left",
+      "name": "Dolní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.52,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-bottom-right",
+      "name": "Dolní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.52,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-left",
+      "name": "Horní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.52,
+          1.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-right",
+      "name": "Horní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.52,
+          1.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    }
+  ],
+  "groups": [
+    {
+      "id": "group-1",
+      "name": "Celá sestava",
+      "members": [
+        "cube-bottom-left",
+        "cube-bottom-right",
+        "cube-top-left",
+        "cube-top-right"
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Modré pruhy",
+      "effect": "stripes",
+      "mapping": "assembly",
+      "color": [
+        30,
+        170,
+        255
+      ],
+      "background": [
+        12,
+        14,
+        40
+      ],
+      "params": {
+        "density": 1.2,
+        "speed": 0.4,
+        "width": 0.4
+      }
+    }
+  ]
+}

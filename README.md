@@ -1,6 +1,6 @@
 # tomo mefekr studio – TMS
 
-Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Toto je **první vydání (M1): scéna bez projektoru**.
+Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Hotové jsou etapy **M1 (scéna bez projektoru)** a **M2 (první VJ efekt)**.
 
 ## Co aplikace umí
 
@@ -12,8 +12,10 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - „Vstup do kamery“: ruční řízení projektoru šipkami / WASD a myší.
 - Pracovní pohled s obletem, posunem a přiblížením a vedle něj čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
+- Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
+- **Monster mód**: velký projekční obraz a tři živé posuvníky; živé změny se samy neukládají.
 
-Shadery, materiály, Monster mód, cue, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
+Import modelů a shaderů, editor kódu shaderů, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ## Požadavky
 
@@ -40,9 +42,17 @@ První sestavení trvá několik minut (Bevy), další jsou rychlé. Plynulejš�
 cargo run --release
 ```
 
-## Ukázkový projekt
+## Ukázka efektu (M2)
 
-[examples/ukazka.tms.json](examples/ukazka.tms.json) – čtyři kostky a čtyřsekundová smyčka horní pravé. Otevřete ho tlačítkem **Otevřít…** (dialog začíná ve složce `examples`) a přepněte na režim **Animace**, nebo přímo:
+```powershell
+cargo run -- examples/m2-pruhy.tms.json
+```
+
+Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** vpravo záložka **Materiál** → **▶ Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
+
+## Ukázkový projekt s animací
+
+[examples/ukazka.tms.json](examples/ukazka.tms.json) (formát verze 2, bez materiálů) – čtyři kostky a čtyřsekundová smyčka horní pravé. Otevřete ho tlačítkem **Otevřít…** (dialog začíná ve složce `examples`) a přepněte na režim **Animace**, nebo přímo:
 
 ```powershell
 cargo run -- examples/ukazka.tms.json
@@ -70,7 +80,7 @@ cargo clippy --all-targets
 
 | Cesta | Obsah |
 |---|---|
-| `crates/core` | data projektu, časová osa, stav editace, soubor, výběr paprskem – bez GPU |
-| `crates/editor` | desktopová aplikace (Bevy + egui) |
-| `examples` | ukázkový projekt |
+| `crates/core` | data projektu, materiály, časová osa, stav editace, soubor, výběr paprskem – bez GPU |
+| `crates/editor` | desktopová aplikace (Bevy + egui) a shader `stripes.wesl` |
+| `examples` | ukázkové projekty |
 | `docs` | [ovládání](docs/OVLADANI.md), [architektura](docs/ARCHITEKTURA.md), [formát projektu](docs/FORMAT_PROJEKTU.md), [testování](docs/TESTOVANI.md), [roadmapa](docs/ROADMAP.md) |

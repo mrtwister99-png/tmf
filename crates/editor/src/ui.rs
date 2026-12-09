@@ -14,7 +14,8 @@ use tms_core::project::{
 };
 use tms_core::{Mode, Object, Session};
 
-use crate::actions::{Action, Editor};
+use crate::actions::{Action, Editor, Tab};
+use crate::material_ui::{material_tab, monster_panel};
 use crate::scene::Views;
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
@@ -46,6 +47,21 @@ pub fn draw(
             .max_rect(ctx.viewport_rect()),
     );
 
+    let resolution = images
+        .get(&views.projector)
+        .map_or(UVec2::ONE, |i| i.size());
+
+    if editor.monster {
+        Panel::bottom("monster")
+            .exact_size(250.0)
+            .show(&mut root, |ui| monster_panel(ui, editor));
+        egui::CentralPanel::default().show(&mut root, |ui| {
+            projector_image(ui, projector_texture, resolution, Sense::hover(), true);
+        });
+        confirm_dialog(ctx, editor);
+        return Ok(());
+    }
+
     // Pořadí je záměrné: vlastnosti se zpracují dřív než časová osa a výběr,
     // takže rozepsaná hodnota se potvrdí ještě pro původní objekt a čas.
     Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
@@ -68,14 +84,21 @@ pub fn draw(
     Panel::bottom("timeline")
         .exact_size(150.0)
         .show(&mut root, |ui| timeline(ui, editor));
-    Panel::right("projector_settings")
-        .exact_size(250.0)
+    Panel::right("settings")
+        .exact_size(300.0)
         .show(&mut root, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| projector_settings(ui, editor));
+            ui.horizontal(|ui| {
+                for (label, tab) in [("Projektor", Tab::Projector), ("Materiál", Tab::Material)] {
+                    let text = RichText::new(label).size(15.0).strong();
+                    ui.selectable_value(&mut editor.tab, tab, text);
+                }
+            });
+            ui.separator();
+            egui::ScrollArea::vertical().show(ui, |ui| match editor.tab {
+                Tab::Projector => projector_settings(ui, editor),
+                Tab::Material => material_tab(ui, editor),
+            });
         });
-    let resolution = images
-        .get(&views.projector)
-        .map_or(UVec2::ONE, |i| i.size());
     if editor.flying {
         egui::CentralPanel::default().show(&mut root, |ui| {
             fly_view(ui, editor, projector_texture, resolution);
@@ -88,7 +111,7 @@ pub fn draw(
             .show(&mut root, |ui| {
                 ui.strong("Projekční výstup");
                 ui.weak("Čistý obraz z virtuálního projektoru");
-                projector_image(ui, projector_texture, resolution, Sense::hover());
+                projector_image(ui, projector_texture, resolution, Sense::hover(), false);
             });
         egui::CentralPanel::default().show(&mut root, |ui| {
             work_view(ui, editor, &mut views, work_texture);
@@ -101,6 +124,22 @@ pub fn draw(
 
 fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     if ctx.text_edit_focused() || editor.confirm.is_some() {
+        return;
+    }
+    if editor.monster {
+        // Při hraní jen zkratky, které nemohou omylem upravit scénu ani klíče.
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            editor.queue.push(Action::ExitMonster);
+        }
+        for (modifiers, key, action) in [
+            (Modifiers::COMMAND, Key::S, Action::Save),
+            (Modifiers::NONE, Key::Space, Action::TogglePlay),
+            (Modifiers::NONE, Key::Home, Action::Rewind),
+        ] {
+            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key))) {
+                editor.queue.push(action);
+            }
+        }
         return;
     }
     let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
@@ -788,7 +827,17 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
 }
 
 fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: TextureId) {
-    ui.strong("Pracovní pohled");
+    ui.horizontal(|ui| {
+        ui.strong("Pracovní pohled");
+        let mut edges = !editor.hide_edges;
+        if ui
+            .checkbox(&mut edges, "Hrany")
+            .on_hover_text("Obrysy kostek s efektem; do projekce se nekreslí")
+            .changed()
+        {
+            editor.hide_edges = !edges;
+        }
+    });
     ui.weak("Klik: výběr (Ctrl přidá) · tažení levým: oblet · pravým/středním: posun · kolečko: přiblížení");
     let size = ui.available_size().max(vec2(32.0, 32.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
@@ -857,13 +906,19 @@ fn projector_image(
     texture: TextureId,
     resolution: UVec2,
     sense: Sense,
+    centered: bool,
 ) -> egui::Response {
     let available = ui.available_size().max(vec2(32.0, 32.0));
     let (area, _) = ui.allocate_exact_size(available, Sense::hover());
     // Zbytek plochy jsou okraje mimo výstup.
     let aspect = resolution.x as f32 / resolution.y.max(1) as f32;
     let width = area.width().min(area.height() * aspect);
-    let image = Rect::from_min_size(area.min, vec2(width, width / aspect));
+    let size = vec2(width, width / aspect);
+    let image = if centered {
+        Rect::from_center_size(area.center(), size)
+    } else {
+        Rect::from_min_size(area.min, size)
+    };
     let response = ui.interact(image, ui.id().with("projector_image"), sense);
     let painter = ui.painter();
     painter.image(
@@ -888,7 +943,7 @@ fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UV
         "Šipka nahoru/W vpřed · dolů/S vzad · vlevo/A a vpravo/D otáčení · Q/E úkrok · PageUp/PageDown výška · \
          Shift rychleji · tažení myší rozhlížení · obě tlačítka myši vpřed",
     );
-    let response = projector_image(ui, texture, resolution, Sense::click_and_drag());
+    let response = projector_image(ui, texture, resolution, Sense::click_and_drag(), false);
     let ctx = ui.ctx().clone();
     if editor.confirm.is_some() || ctx.text_edit_focused() {
         return;
