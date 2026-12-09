@@ -1,10 +1,13 @@
-//! Stav editoru nad projektem: výběr, režim, čas a přehrávání.
+//! Stav editoru nad projektem: výběr, skupiny, režim, čas a přehrávání.
 //! Do souboru se ukládá pouze [`Project`].
 
 use std::path::{Path, PathBuf};
 
 use crate::math::{Pose, Xform};
-use crate::project::{MAX_DURATION_S, MIN_DURATION_S, Object, Project, ProjectError};
+use crate::project::{
+    Group, MAX_DURATION_S, MAX_GROUPS, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
+    MIN_SCALE, Object, Project, ProjectError,
+};
 use crate::timeline::{self, quantize, same_time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,13 +18,60 @@ pub enum Mode {
     Animation,
 }
 
+/// Společná úprava více objektů vůči stavu, ve kterém se úprava začala.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GroupDelta {
+    /// Posun všech o stejný vektor.
+    pub position: [f32; 3],
+    /// Otočení každého kolem vlastního středu.
+    pub rotation_deg: [f32; 3],
+    /// Změna velikosti každého v procentech jeho vlastní velikosti
+    /// (0 = beze změny, 100 = dvojnásobek, −50 = polovina).
+    pub size_percent: f32,
+}
+
+impl GroupDelta {
+    pub fn apply(&self, start: &Xform) -> Xform {
+        let factor = 1.0 + self.size_percent / 100.0;
+        let add = |a: [f32; 3], b: [f32; 3], limit: f32| {
+            std::array::from_fn(|i| (a[i] + b[i]).clamp(-limit, limit))
+        };
+        Xform {
+            position: add(start.position, self.position, MAX_POSITION),
+            rotation_deg: add(start.rotation_deg, self.rotation_deg, MAX_ROTATION_DEG),
+            scale: start
+                .scale
+                .map(|s| (s * factor).clamp(MIN_SCALE, MAX_SCALE)),
+        }
+    }
+
+    fn approx_eq(&self, other: &GroupDelta) -> bool {
+        let close = |a: f32, b: f32| (a - b).abs() < 6e-4;
+        (0..3).all(|i| {
+            close(self.position[i], other.position[i])
+                && close(self.rotation_deg[i], other.rotation_deg[i])
+        }) && close(self.size_percent, other.size_percent)
+    }
+}
+
+/// Rozpracovaná skupinová úprava; neukládá se.
+#[derive(Debug)]
+struct GroupEdit {
+    mode: Mode,
+    time_s: f64,
+    start: Vec<(String, Xform)>,
+    delta: GroupDelta,
+}
+
 #[derive(Debug)]
 pub struct Session {
     pub project: Project,
     /// Stav naposledy uložený / otevřený, pro zjištění neuložených změn.
     saved: Project,
     path: Option<PathBuf>,
-    pub selected: Option<String>,
+    /// ID označených objektů v pořadí označení.
+    selection: Vec<String>,
+    group_edit: Option<GroupEdit>,
     mode: Mode,
     /// Zda se v režimu animace aplikuje animace na kostky.
     preview: bool,
@@ -41,7 +91,8 @@ impl Session {
             saved: project.clone(),
             project,
             path,
-            selected: None,
+            selection: Vec::new(),
+            group_edit: None,
             mode: Mode::Layout,
             preview: true,
             time_s: 0.0,
@@ -192,11 +243,173 @@ impl Session {
         Ok(())
     }
 
-    // --- pózy a klíče -----------------------------------------------------
+    // --- výběr a skupiny --------------------------------------------------
 
-    pub fn selected_object(&self) -> Option<&Object> {
-        self.project.object(self.selected.as_deref()?)
+    pub fn selection(&self) -> &[String] {
+        &self.selection
     }
+
+    pub fn is_selected(&self, id: &str) -> bool {
+        self.selection.iter().any(|s| s == id)
+    }
+
+    pub fn selected_objects(&self) -> impl Iterator<Item = &Object> {
+        self.selection
+            .iter()
+            .filter_map(|id| self.project.object(id))
+    }
+
+    /// Nahradí výběr; neznámá a opakovaná ID se přeskočí.
+    pub fn set_selection(&mut self, ids: impl IntoIterator<Item = String>) {
+        let mut selection: Vec<String> = Vec::new();
+        for id in ids {
+            if self.project.object(&id).is_some() && !selection.contains(&id) {
+                selection.push(id);
+            }
+        }
+        self.selection = selection;
+    }
+
+    pub fn select_only(&mut self, id: &str) {
+        self.set_selection([id.to_owned()]);
+    }
+
+    pub fn toggle_selected(&mut self, id: &str) {
+        if self.is_selected(id) {
+            self.selection.retain(|s| s != id);
+        } else if self.project.object(id).is_some() {
+            self.selection.push(id.to_owned());
+        }
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selection.clear();
+    }
+
+    /// Skupina, jejíž členové jsou přesně právě označené objekty.
+    pub fn selected_group(&self) -> Option<&Group> {
+        self.project.groups.iter().find(|g| {
+            g.members.len() == self.selection.len() && g.members.iter().all(|m| self.is_selected(m))
+        })
+    }
+
+    pub fn select_group(&mut self, group_id: &str) {
+        if let Some(group) = self.project.groups.iter().find(|g| g.id == group_id) {
+            let members = group.members.clone();
+            self.set_selection(members);
+        }
+    }
+
+    /// Vytvoří skupinu z označených objektů (aspoň dvou). Objekty se přesunou
+    /// z dosavadních skupin a vyprázdněné skupiny zaniknou.
+    pub fn create_group(&mut self) -> Result<String, String> {
+        if self.selection.len() < 2 {
+            return Err("Pro skupinu označ aspoň dva objekty.".into());
+        }
+        if let Some(group) = self.selected_group() {
+            return Err(format!("Tyto objekty už tvoří skupinu „{}“.", group.name));
+        }
+        // Pořadí členů podle pořadí objektů v projektu.
+        let members: Vec<String> = self
+            .project
+            .objects
+            .iter()
+            .filter(|o| self.is_selected(&o.id))
+            .map(|o| o.id.clone())
+            .collect();
+        for group in &mut self.project.groups {
+            group.members.retain(|m| !members.contains(m));
+        }
+        self.project.groups.retain(|g| !g.members.is_empty());
+        if self.project.groups.len() >= MAX_GROUPS {
+            return Err(format!("Skupin může být nejvýše {MAX_GROUPS}."));
+        }
+        let number = (1..)
+            .find(|n| {
+                let id = format!("group-{n}");
+                let name = format!("Skupina {n}");
+                self.project
+                    .groups
+                    .iter()
+                    .all(|g| g.id != id && g.name != name)
+            })
+            .unwrap_or_default();
+        let name = format!("Skupina {number}");
+        self.project.groups.push(Group {
+            id: format!("group-{number}"),
+            name: name.clone(),
+            members,
+        });
+        Ok(name)
+    }
+
+    /// Zruší skupinu; objekty zůstanou.
+    pub fn remove_group(&mut self, group_id: &str) {
+        self.project.groups.retain(|g| g.id != group_id);
+    }
+
+    /// Přejmenuje skupinu.
+    pub fn rename_group(&mut self, group_id: &str, name: String) {
+        if let Some(group) = self.project.groups.iter_mut().find(|g| g.id == group_id) {
+            group.name = name;
+        }
+    }
+
+    // --- skupinová úprava -------------------------------------------------
+
+    /// Platná rozpracovaná úprava: stejný výběr, režim i čas a objekty od té
+    /// doby nikdo jiný nezměnil.
+    fn current_group_edit(&self) -> Option<&GroupEdit> {
+        self.group_edit.as_ref().filter(|edit| {
+            edit.mode == self.mode
+                && same_time(edit.time_s, self.time_s)
+                && edit.start.len() == self.selection.len()
+                && edit
+                    .start
+                    .iter()
+                    .zip(&self.selection)
+                    .all(|((id, start), selected)| {
+                        id == selected
+                            && self
+                                .editable_values(id)
+                                .is_some_and(|now| now.approx_eq(&edit.delta.apply(start)))
+                    })
+        })
+    }
+
+    /// Hodnoty, které mají skupinové ovládací prvky právě ukazovat.
+    pub fn group_delta(&self) -> GroupDelta {
+        self.current_group_edit()
+            .map(|e| e.delta)
+            .unwrap_or_default()
+    }
+
+    /// Upraví všechny označené objekty. V rozmístění mění základ, v animaci
+    /// zapisuje klíče v aktuálním čase.
+    pub fn set_group_delta(&mut self, delta: GroupDelta) {
+        if !self.can_edit() || self.selection.is_empty() || delta.approx_eq(&self.group_delta()) {
+            return;
+        }
+        let start = match self.current_group_edit() {
+            Some(edit) => edit.start.clone(),
+            None => self
+                .selection
+                .iter()
+                .filter_map(|id| Some((id.clone(), self.editable_values(id)?)))
+                .collect(),
+        };
+        for (id, values) in &start {
+            self.set_values(id, delta.apply(values));
+        }
+        self.group_edit = Some(GroupEdit {
+            mode: self.mode,
+            time_s: self.time_s,
+            start,
+            delta,
+        });
+    }
+
+    // --- pózy a klíče -----------------------------------------------------
 
     /// Transformace, se kterou se má objekt právě vykreslit v obou pohledech.
     pub fn displayed_pose(&self, object: &Object) -> Pose {
@@ -264,30 +477,50 @@ impl Session {
             .is_some_and(|o| o.keys.iter().any(|k| same_time(k.time_s, self.time_s)))
     }
 
-    /// Vloží (nebo nahradí) klíč vybraného objektu v aktuálním čase s právě
-    /// zobrazenou pózou. Vrací `Some(true)`, pokud nahradil existující klíč.
+    /// Zda má v aktuálním čase klíč aspoň jeden označený objekt.
+    pub fn selection_has_key_here(&self) -> bool {
+        self.selection.iter().any(|id| self.has_key_here(id))
+    }
+
+    /// Časy klíčů všech označených objektů, vzestupně a bez opakování.
+    pub fn selection_key_times(&self) -> Vec<f64> {
+        let mut times: Vec<f64> = self
+            .selected_objects()
+            .flat_map(|o| o.keys.iter().map(|k| k.time_s))
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup_by(|a, b| same_time(*a, *b));
+        times
+    }
+
+    /// Vloží (nebo nahradí) klíče všech označených objektů v aktuálním čase
+    /// s právě zobrazenou pózou. Vrací `Some(true)`, pokud některý nahradil.
     pub fn insert_key(&mut self) -> Option<bool> {
-        if self.mode != Mode::Animation || !self.preview {
+        if self.mode != Mode::Animation || !self.preview || self.selection.is_empty() {
             return None;
         }
         self.pause();
-        let id = self.selected.clone()?;
-        let values = self.editable_values(&id)?;
-        self.write_key(&id, values)
+        let mut replaced = false;
+        for id in self.selection.clone() {
+            let values = self.editable_values(&id)?;
+            replaced |= self.write_key(&id, values)?;
+        }
+        Some(replaced)
     }
 
-    /// Smaže klíč vybraného objektu v aktuálním čase.
+    /// Smaže klíče všech označených objektů v aktuálním čase.
     pub fn delete_key(&mut self) -> bool {
         if self.mode != Mode::Animation {
             return false;
         }
         self.pause();
         let time = self.time_s;
-        let Some(id) = self.selected.as_deref() else {
-            return false;
-        };
-        self.project
-            .object_mut(id)
-            .is_some_and(|object| timeline::remove(&mut object.keys, time))
+        let mut removed = false;
+        for id in &self.selection {
+            if let Some(object) = self.project.object_mut(id) {
+                removed |= timeline::remove(&mut object.keys, time);
+            }
+        }
+        removed
     }
 }

@@ -15,6 +15,22 @@ Vlastnosti mají u každé osy posuvník i číselné pole. Posuvník má omezen
 
 Číselná pole: klikněte, napište hodnotu a potvrďte Enterem (nebo klikněte jinam), případně hodnotu měňte tažením myší do stran. Desetinný oddělovač je tečka nebo čárka.
 
+## Více objektů a skupiny
+
+**Označení:** zaškrtněte políčka v seznamu, nebo klikejte na názvy či kostky v pracovním pohledu s `Ctrl` (nebo `Shift`). Klik bez klávesy označí jen jeden objekt.
+
+**Skupina:** označte aspoň dva objekty a stiskněte **Vytvořit skupinu z označených** (`Ctrl+G`). Klik na řádek **Skupina: …** označí všechny její členy. Ve vlastnostech lze skupinu přejmenovat nebo tlačítkem **Rozdělit** zrušit (objekty zůstanou). Objekt je nejvýše v jedné skupině; při zařazení do nové se z původní vyjme. Kliknutí na člena skupiny upravuje jen jeho.
+
+**Společná úprava** (jakmile je označeno víc objektů, i bez uložené skupiny):
+
+| Ovládání | Význam |
+|---|---|
+| Velikost – změna [%] | každá kostka se změní o procento **své vlastní** velikosti: `100` = dvojnásobek, `-50` = polovina. Kostky 0,5 a 2 se po `100` změní na 1 a 4. |
+| Posunout všechny o [m] | stejný posun pro všechny, vzájemné polohy zůstanou |
+| Otočit každou o [°] | každá se otočí kolem vlastního středu |
+
+Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** dostane klíč každá označená kostka; **+ Vložit klíč** a **Smazat klíč** platí také pro všechny označené.
+
 ## Rozmístění a animace
 
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
@@ -39,7 +55,7 @@ Zvětšování: v čase `5` posuňte **Měřítko – Vše** na `2` a přehrajte
 
 - Klik nebo tažení po ose nastaví čas (po 0,01 s; v blízkosti klíče vybrané kostky se přichytí na klíč).
 - Pole **Čas** přijímá přesnou hodnotu s rozlišením 1 ms.
-- Žluté kosočtverce jsou klíče vybrané kostky; pod osou jsou i jako tlačítka s časem.
+- Žluté kosočtverce jsou klíče označených kostek; pod osou jsou i jako tlačítka s časem.
 - **+ Vložit klíč** zapíše právě zobrazenou pózu i beze změny (hodí se, když má kostka chvíli stát). **Nahradit klíč** se zobrazí, když v aktuálním čase klíč už je. **Smazat klíč** ho odstraní.
 - **◀ Předchozí / Další ▶** skáčou po klíčích.
 - **Náhled animace** vypnutý = obě kamery ukazují čisté rozmístění a pózu nelze upravovat. Přehrávání náhled zase zapne.
@@ -53,7 +69,7 @@ Pracovní pohled:
 
 | Akce | Ovládání |
 |---|---|
-| Výběr kostky | klik levým (klik do prázdna výběr zruší) |
+| Výběr kostky | klik levým (s `Ctrl` přidá/odebere; klik do prázdna výběr zruší) |
 | Oblet | tažení levým |
 | Posun | tažení pravým nebo středním |
 | Přiblížení | kolečko |
@@ -93,6 +109,7 @@ Pohyb vpřed je vodorovný i při pohledu nahoru či dolů. Změny se ukládají
 | `Mezerník` | přehrát / pauza (v režimu Animace) |
 | `Home` | na začátek |
 | `K` | vložit nebo nahradit klíč |
+| `Ctrl+G` | skupina z označených |
 | `F` | výchozí pracovní pohled |
 | `Esc` | opustit kameru projektoru |
 

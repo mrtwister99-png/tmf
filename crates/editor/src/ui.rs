@@ -12,7 +12,7 @@ use tms_core::project::{
     MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
     MIN_FOV_DEG, MIN_SCALE,
 };
-use tms_core::{Mode, Session};
+use tms_core::{Mode, Object, Session};
 
 use crate::actions::{Action, Editor};
 use crate::scene::Views;
@@ -54,11 +54,14 @@ pub fn draw(
         .show(&mut root, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 // Nový výběr se uplatní až po zpracování polí vlastností.
-                let clicked = object_list(ui, &editor.session);
+                let clicked = object_list(ui, editor);
                 ui.separator();
                 inspector(ui, editor);
-                if clicked.is_some() {
-                    editor.session.selected = clicked;
+                match clicked {
+                    Some(Pick::Only(id)) => editor.session.select_only(&id),
+                    Some(Pick::Toggle(id)) => editor.session.toggle_selected(&id),
+                    Some(Pick::Group(id)) => editor.session.select_group(&id),
+                    None => {}
                 }
             });
         });
@@ -105,6 +108,7 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     let table = [
         (command_shift, Key::S, Action::SaveAs),
         (Modifiers::COMMAND, Key::S, Action::Save),
+        (Modifiers::COMMAND, Key::G, Action::CreateGroup),
         (Modifiers::COMMAND, Key::O, Action::OpenProject),
         (Modifiers::COMMAND, Key::N, Action::NewProject),
         (Modifiers::NONE, Key::Space, Action::TogglePlay),
@@ -175,11 +179,22 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(2.0);
 }
 
-fn object_list(ui: &mut Ui, session: &Session) -> Option<String> {
-    ui.heading("Objekty");
-    let mut clicked = None;
-    for object in &session.project.objects {
-        let selected = session.selected.as_deref() == Some(object.id.as_str());
+/// Co uživatel v seznamu objektů právě zvolil.
+enum Pick {
+    Only(String),
+    Toggle(String),
+    Group(String),
+}
+
+/// Řádek objektu: zaškrtávátko přidává do výběru, klik na název vybere jen
+/// tento objekt (s Ctrl nebo Shift také přidává).
+fn object_row(ui: &mut Ui, session: &Session, object: &Object, pick: &mut Option<Pick>) {
+    ui.horizontal(|ui| {
+        let selected = session.is_selected(&object.id);
+        let mut checked = selected;
+        if ui.checkbox(&mut checked, "").changed() {
+            *pick = Some(Pick::Toggle(object.id.clone()));
+        }
         let keys = object.keys.len();
         let label = if keys == 0 {
             object.name.clone()
@@ -191,10 +206,63 @@ fn object_list(ui: &mut Ui, session: &Session) -> Option<String> {
             .on_hover_text(format!("ID: {}", object.id))
             .clicked()
         {
-            clicked = Some(object.id.clone());
+            let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+            *pick = Some(if add {
+                Pick::Toggle(object.id.clone())
+            } else {
+                Pick::Only(object.id.clone())
+            });
+        }
+    });
+}
+
+fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
+    ui.heading("Objekty");
+    ui.weak("Zaškrtnutím nebo Ctrl+klik označíš víc objektů.");
+    let session = &editor.session;
+    let mut pick = None;
+    let active = session.selected_group().map(|g| g.id.as_str());
+    for group in &session.project.groups {
+        let title = RichText::new(format!("Skupina: {}", group.name)).strong();
+        if ui
+            .selectable_label(active == Some(group.id.as_str()), title)
+            .on_hover_text("Označit celou skupinu")
+            .clicked()
+        {
+            pick = Some(Pick::Group(group.id.clone()));
+        }
+        ui.indent(&group.id, |ui| {
+            for object in group
+                .members
+                .iter()
+                .filter_map(|id| session.project.object(id))
+            {
+                object_row(ui, session, object, &mut pick);
+            }
+        });
+    }
+    for object in &session.project.objects {
+        let grouped = session
+            .project
+            .groups
+            .iter()
+            .any(|g| g.members.contains(&object.id));
+        if !grouped {
+            object_row(ui, session, object, &mut pick);
         }
     }
-    clicked
+    let can_group = session.selection().len() >= 2 && active.is_none();
+    if ui
+        .add_enabled(
+            can_group,
+            egui::Button::new("Vytvořit skupinu z označených"),
+        )
+        .on_hover_text("Ctrl+G")
+        .clicked()
+    {
+        editor.queue.push(Action::CreateGroup);
+    }
+    pick
 }
 
 fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
@@ -338,19 +406,33 @@ fn axis_sliders(
     }
 }
 
-fn inspector(ui: &mut Ui, editor: &mut Editor) {
-    ui.heading("Vlastnosti");
-    let session = &mut editor.session;
-    let Some(id) = session.selected.clone() else {
-        ui.label("Vyber kostku v seznamu nebo kliknutím v pracovním pohledu.");
+/// Název a zrušení skupiny, pokud výběr odpovídá skupině.
+fn group_header(ui: &mut Ui, session: &mut Session) {
+    let Some(group) = session.selected_group() else {
         return;
     };
-    let Some(mut values) = session.editable_values(&id) else {
-        return;
-    };
-    if let Some(object) = session.project.object(&id) {
-        ui.label(RichText::new(&object.name).size(16.0).color(ACCENT));
-    }
+    let (id, mut name) = (group.id.clone(), group.name.clone());
+    ui.horizontal(|ui| {
+        ui.label("Skupina");
+        let response = ui.add(egui::TextEdit::singleline(&mut name).desired_width(150.0));
+        if response.changed() {
+            session.rename_group(&id, name.clone());
+        }
+        // Prázdný název by nešel uložit.
+        if response.lost_focus() && name.trim().is_empty() {
+            session.rename_group(&id, "Bez názvu".into());
+        }
+        if ui
+            .button("Rozdělit")
+            .on_hover_text("Zruší skupinu, objekty zůstanou")
+            .clicked()
+        {
+            session.remove_group(&id);
+        }
+    });
+}
+
+fn mode_note(ui: &mut Ui, session: &Session) {
     match session.mode() {
         Mode::Layout => {
             ui.strong("ROZMÍSTĚNÍ – základní poloha");
@@ -358,10 +440,6 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
         }
         Mode::Animation => {
             ui.strong("ANIMACE – póza vůči základu");
-            ui.weak(
-                "0 / 0 / měřítko 1 = základní poloha. Posun je v osách scény, \
-                 rotace v osách kostky.",
-            );
             ui.colored_label(
                 KEY_COLOR,
                 "Každá změna se hned uloží do klíče v aktuálním čase.",
@@ -372,6 +450,98 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
                 ui.weak("Během přehrávání pózu nelze upravit.");
             }
         }
+    }
+}
+
+/// Společná úprava více označených objektů.
+fn multi_inspector(ui: &mut Ui, session: &mut Session) {
+    let title = format!("Označeno objektů: {}", session.selection().len());
+    ui.label(RichText::new(title).size(16.0).color(ACCENT));
+    group_header(ui, session);
+    mode_note(ui, session);
+    ui.weak("Hodnoty jsou změna oproti stavu při označení; 0 = beze změny.");
+    ui.add_space(4.0);
+
+    let mut delta = session.group_delta();
+    let before = delta;
+    ui.add_enabled_ui(session.can_edit(), |ui| {
+        ui.push_id(("group", session.selection().join("|")), |ui| {
+            ui.label("Velikost – změna [%]");
+            slider_row(
+                ui,
+                "%",
+                &mut delta.size_percent,
+                -90.0..=300.0,
+                -99.0..=9900.0,
+                1.0,
+            );
+            ui.weak("+100 % = každá kostka dvakrát větší než byla, −50 % = poloviční.");
+            ui.label("Posunout všechny o [m]");
+            axis_sliders(
+                ui,
+                &mut delta.position,
+                -5.0..=5.0,
+                -MAX_POSITION..=MAX_POSITION,
+                0.01,
+            );
+            ui.label("Otočit každou o [°]");
+            axis_sliders(
+                ui,
+                &mut delta.rotation_deg,
+                -180.0..=180.0,
+                -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
+                0.5,
+            );
+        });
+    });
+    if delta != before {
+        session.set_group_delta(delta);
+    }
+
+    ui.add_space(4.0);
+    ui.weak(match session.mode() {
+        Mode::Layout => "Aktuální měřítko:",
+        Mode::Animation => "Aktuální měřítko vůči základu:",
+    });
+    for id in session.selection() {
+        if let (Some(object), Some(values)) =
+            (session.project.object(id), session.editable_values(id))
+        {
+            let [x, y, z] = values.scale;
+            ui.weak(format!("{}: {x:.2} × {y:.2} × {z:.2}", object.name));
+        }
+    }
+    if session.mode() == Mode::Animation && session.selection_has_key_here() {
+        ui.colored_label(KEY_COLOR, "V tomto čase je klíč.");
+    }
+}
+
+fn inspector(ui: &mut Ui, editor: &mut Editor) {
+    ui.heading("Vlastnosti");
+    let session = &mut editor.session;
+    let id = match session.selection() {
+        [] => {
+            ui.label("Vyber kostku v seznamu nebo kliknutím v pracovním pohledu.");
+            return;
+        }
+        [id] => id.clone(),
+        _ => {
+            multi_inspector(ui, session);
+            return;
+        }
+    };
+    let Some(mut values) = session.editable_values(&id) else {
+        return;
+    };
+    if let Some(object) = session.project.object(&id) {
+        ui.label(RichText::new(&object.name).size(16.0).color(ACCENT));
+    }
+    group_header(ui, session);
+    mode_note(ui, session);
+    if session.mode() == Mode::Animation {
+        ui.weak(
+            "0 / 0 / měřítko 1 = základní poloha. Posun je v osách scény, rotace v osách kostky.",
+        );
     }
     ui.add_space(4.0);
 
@@ -489,13 +659,12 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
     ruler(ui, &mut editor.session);
 
     let session = &mut editor.session;
-    let selected = session.selected.clone();
     ui.horizontal(|ui| {
-        let Some(id) = selected else {
+        if session.selection().is_empty() {
             ui.weak("Pro vkládání klíčů vyber kostku.");
             return;
-        };
-        let here = session.has_key_here(&id);
+        }
+        let here = session.selection_has_key_here();
         let label = if here {
             "Nahradit klíč"
         } else {
@@ -521,12 +690,9 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
             editor.queue.push(Action::NextKey);
         }
         ui.separator();
-        let times: Vec<f64> = session
-            .selected_object()
-            .map(|o| o.keys.iter().map(|k| k.time_s).collect())
-            .unwrap_or_default();
+        let times = session.selection_key_times();
         if times.is_empty() {
-            ui.weak("Vybraná kostka zatím nemá klíče.");
+            ui.weak("Označené kostky zatím nemají klíče.");
             return;
         }
         ui.label("Klíče:");
@@ -548,7 +714,7 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
 }
 
 /// Grafická časová osa: klik/tažení nastaví čas, kosočtverce jsou klíče
-/// vybrané kostky.
+/// označených kostek.
 fn ruler(ui: &mut Ui, session: &mut Session) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click_and_drag());
@@ -562,13 +728,9 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
         let raw = f64::from((pointer.x - inner.left()) / inner.width()) * duration;
         // Přichytí na klíč do 6 bodů, jinak na setiny sekundy.
         let snapped = session
-            .selected_object()
-            .and_then(|o| {
-                o.keys
-                    .iter()
-                    .map(|k| k.time_s)
-                    .find(|t| (x_of(*t) - pointer.x).abs() <= 6.0)
-            })
+            .selection_key_times()
+            .into_iter()
+            .find(|t| (x_of(*t) - pointer.x).abs() <= 6.0)
             .unwrap_or_else(|| (raw * 100.0).round() / 100.0);
         session.pause();
         session.seek(snapped);
@@ -603,21 +765,19 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
         );
     }
 
-    if let Some(object) = session.selected_object() {
-        for key in &object.keys {
-            let center = Pos2::new(x_of(key.time_s), rect.bottom() - 11.0);
-            let r = 7.0;
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    center + vec2(0.0, -r),
-                    center + vec2(r, 0.0),
-                    center + vec2(0.0, r),
-                    center + vec2(-r, 0.0),
-                ],
-                KEY_COLOR,
-                Stroke::new(1.0, Color32::BLACK),
-            ));
-        }
+    for time in session.selection_key_times() {
+        let center = Pos2::new(x_of(time), rect.bottom() - 11.0);
+        let r = 7.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                center + vec2(0.0, -r),
+                center + vec2(r, 0.0),
+                center + vec2(0.0, r),
+                center + vec2(-r, 0.0),
+            ],
+            KEY_COLOR,
+            Stroke::new(1.0, Color32::BLACK),
+        ));
     }
 
     let x = x_of(session.time());
@@ -629,7 +789,7 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
 
 fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: TextureId) {
     ui.strong("Pracovní pohled");
-    ui.weak("Klik: výběr · tažení levým: oblet · pravým/středním: posun · kolečko: přiblížení");
+    ui.weak("Klik: výběr (Ctrl přidá) · tažení levým: oblet · pravým/středním: posun · kolečko: přiblížení");
     let size = ui.available_size().max(vec2(32.0, 32.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let pixels = size * ui.ctx().pixels_per_point();
@@ -674,13 +834,20 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             ndc,
         );
         let session = &mut editor.session;
-        session.selected = session
+        let hit = session
             .project
             .objects
             .iter()
             .filter_map(|o| ray_cube(ray, &session.displayed_pose(o)).map(|t| (t, &o.id)))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id)| id.clone());
+        let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+        match hit {
+            Some(id) if add => session.toggle_selected(&id),
+            Some(id) => session.select_only(&id),
+            None if !add => session.clear_selection(),
+            None => {}
+        }
     }
 }
 

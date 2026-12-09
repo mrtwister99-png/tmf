@@ -25,6 +25,7 @@ pub enum Action {
     NextKey,
     ResetWorkView,
     ToggleProjectorControl,
+    CreateGroup,
     ResetProjector,
 }
 
@@ -162,7 +163,7 @@ impl Editor {
                         self.info(format!("Klíč vložen v čase {time:.3} s."));
                     }
                     None => self.error(
-                        "Klíč nelze vložit: vyber kostku, přepni na „Animace“ a zapni náhled animace.",
+                        "Klíč nelze vložit: označ kostku, přepni na „Animace“ a zapni náhled animace.",
                     ),
                 }
             }
@@ -170,13 +171,17 @@ impl Editor {
                 if self.session.delete_key() {
                     self.info("Klíč smazán.");
                 } else {
-                    self.error("V aktuálním čase nemá vybraná kostka žádný klíč.");
+                    self.error("V aktuálním čase nemají označené kostky žádný klíč.");
                 }
             }
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
             Action::ToggleProjectorControl => self.flying = !self.flying,
+            Action::CreateGroup => match self.session.create_group() {
+                Ok(name) => self.info(format!("Vytvořena {name}.")),
+                Err(message) => self.error(message),
+            },
             Action::ResetProjector => {
                 self.session.project.projector = Project::default().projector;
             }
@@ -186,10 +191,7 @@ impl Editor {
 
     fn jump_to_key(&mut self, forward: bool) {
         let now = self.session.time();
-        let Some(object) = self.session.selected_object() else {
-            return;
-        };
-        let mut times = object.keys.iter().map(|k| k.time_s);
+        let mut times = self.session.selection_key_times().into_iter();
         let target = if forward {
             times.find(|t| *t > now + 0.0005)
         } else {

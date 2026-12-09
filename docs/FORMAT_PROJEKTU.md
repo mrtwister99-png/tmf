@@ -1,4 +1,4 @@
-# Formát projektu, verze 1
+# Formát projektu, verze 2
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečný příklad: [examples/ukazka.tms.json](../examples/ukazka.tms.json) (automatický test ověřuje, že se načte).
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 1,
+  "version": 2,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -32,6 +32,9 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
         { "time_s": 0.0, "offset": { "position": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] } }
       ]
     }
+  ],
+  "groups": [
+    { "id": "group-1", "name": "Skupina 1", "members": ["cube-top-right"] }
   ]
 }
 ```
@@ -39,7 +42,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 | Pole | Význam | Platné hodnoty |
 |---|---|---|
 | `format` | identifikace souboru | přesně `tms-project` |
-| `version` | verze formátu | `1` |
+| `version` | verze formátu | `2` (čte se i `1`) |
 | `clip.duration_s` | délka klipu | 0,1 až 3600 |
 | `clip.loop` | přehrávat ve smyčce | `true` / `false` |
 | `projector.position` | poloha virtuálního projektoru | −1000 až 1000 |
@@ -54,6 +57,15 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 | `objects[].keys` | klíče animace | nejvýše 10 000 |
 | `keys[].time_s` | čas klíče | 0 až `duration_s`, celé milisekundy, vzestupně bez opakování |
 | `keys[].offset` | póza **relativní k `base`** | stejné rozsahy jako `base` |
+
+| Pole skupin | Význam | Platné hodnoty |
+|---|---|---|
+| `groups` | skupiny objektů (nepovinné) | nejvýše 256 |
+| `groups[].id` | identifikátor skupiny | neprázdný, jedinečný |
+| `groups[].name` | název | neprázdný |
+| `groups[].members` | ID členů | neprázdný seznam existujících objektů; objekt nejvýše v jedné skupině |
+
+Skupina nemá vlastní transformaci. Společná úprava přepíše hodnoty (nebo klíče) jednotlivých objektů.
 
 Neutrální `offset` je `position [0,0,0]`, `rotation_deg [0,0,0]`, `scale [1,1,1]`.
 
@@ -70,7 +82,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1,
+- jiná `version` než 1 nebo 2,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
 
@@ -78,6 +90,9 @@ Technická část hlášky o syntaxi pochází z knihovny a je anglicky.
 
 Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec přejmenuje na cílový, takže přerušený zápis nepoškodí předchozí verzi. Stejnou validací prochází i data před uložením.
 
-## Budoucí verze
+## Verze
 
-Novější formát musí zvýšit `version`. Tato aplikace takový soubor odmítne s vysvětlením; migrace zatím neexistuje, protože existuje jen verze 1.
+- **1** – první vydání, bez skupin. Aplikace takový soubor otevře a při uložení z něj udělá verzi 2. Samotné otevření soubor nemění.
+- **2** – přidává `groups`.
+
+Starší sestavení aplikace soubor verze 2 neotevře. Novější formát musí opět zvýšit `version`.

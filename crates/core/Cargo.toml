@@ -9,3 +9,6 @@ publish.workspace = true
 glam = "0.33.2"
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

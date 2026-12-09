@@ -4,9 +4,10 @@ use glam::{Quat, Vec2, Vec3};
 use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
-use tms_core::{Keyframe, Mode, Project, ProjectError, Session, Xform};
+use tms_core::{GroupDelta, Keyframe, Mode, Project, ProjectError, Session, Xform};
 
 const TOP_RIGHT: &str = "cube-top-right";
+const TOP_LEFT: &str = "cube-top-left";
 
 fn key(time_s: f64, x: f32, yaw: f32) -> Keyframe {
     Keyframe {
@@ -135,7 +136,7 @@ fn acceptance_scenario_without_gui() {
     let mut s = Session::default();
 
     // 2: posunout dozadu a pootočit horní pravou.
-    s.selected = Some(TOP_RIGHT.into());
+    s.select_only(TOP_RIGHT);
     let mut base = s.editable_values(TOP_RIGHT).unwrap();
     base.position[2] = -0.4;
     base.rotation_deg[1] = 20.0;
@@ -209,7 +210,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 1", "\"version\": 99"),
+            good.replace("\"version\": 2", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -260,7 +261,7 @@ fn validation_rejects_bad_values() {
 fn shortening_clip_never_drops_keys() {
     let mut s = Session::default();
     s.set_mode(Mode::Animation);
-    s.selected = Some(TOP_RIGHT.into());
+    s.select_only(TOP_RIGHT);
     s.seek(4.5);
     s.insert_key().unwrap();
     let message = s.set_duration(4.0).unwrap_err();
@@ -284,7 +285,7 @@ fn playback_without_loop_stops_at_end_and_delete_works() {
     s.play();
     assert_eq!(s.time(), 0.0);
     s.pause();
-    s.selected = Some(TOP_RIGHT.into());
+    s.select_only(TOP_RIGHT);
     s.insert_key().unwrap();
     assert!(s.delete_key());
     assert!(!s.delete_key());
@@ -294,7 +295,7 @@ fn playback_without_loop_stops_at_end_and_delete_works() {
 #[test]
 fn editing_in_animation_creates_keys_including_start() {
     let mut s = Session::default();
-    s.selected = Some(TOP_RIGHT.into());
+    s.select_only(TOP_RIGHT);
     s.set_mode(Mode::Animation);
     let base = s.project.object(TOP_RIGHT).unwrap().base;
     s.seek(5.0);
@@ -317,7 +318,7 @@ fn editing_in_animation_creates_keys_including_start() {
 #[test]
 fn rounding_from_number_fields_does_not_create_keys() {
     let mut s = Session::default();
-    s.selected = Some(TOP_RIGHT.into());
+    s.select_only(TOP_RIGHT);
     s.set_mode(Mode::Animation);
     s.seek(2.0);
     let mut values = s.editable_values(TOP_RIGHT).unwrap();
@@ -412,4 +413,127 @@ fn example_project_is_valid_and_animates_one_cube() {
         project
     );
     assert!(Project::default().objects.iter().all(|o| o.keys.is_empty()));
+}
+
+fn two_selected() -> Session {
+    let mut s = Session::default();
+    s.set_selection([TOP_LEFT.into(), TOP_RIGHT.into()]);
+    s
+}
+
+fn base_scale(s: &Session, id: &str) -> [f32; 3] {
+    s.project.object(id).unwrap().base.scale
+}
+
+#[test]
+fn group_size_changes_each_object_by_its_own_percent() {
+    let mut s = two_selected();
+    s.project.object_mut(TOP_LEFT).unwrap().base.scale = [0.5; 3];
+    s.project.object_mut(TOP_RIGHT).unwrap().base.scale = [2.0, 1.0, 1.0];
+    let others = s.project.objects[0].clone();
+    let double = GroupDelta {
+        size_percent: 100.0,
+        ..GroupDelta::default()
+    };
+    s.set_group_delta(double);
+    assert_eq!(base_scale(&s, TOP_LEFT), [1.0; 3]);
+    assert_eq!(base_scale(&s, TOP_RIGHT), [4.0, 2.0, 2.0]);
+    assert_eq!(s.project.objects[0], others);
+    // Další hodnota se počítá z výchozího stavu, ne z už zvětšeného.
+    s.set_group_delta(GroupDelta {
+        size_percent: 50.0,
+        ..double
+    });
+    assert_eq!(base_scale(&s, TOP_LEFT), [0.75; 3]);
+    assert_eq!(s.group_delta().size_percent, 50.0);
+    s.set_group_delta(GroupDelta::default());
+    assert_eq!(base_scale(&s, TOP_LEFT), [0.5; 3]);
+    assert_eq!(base_scale(&s, TOP_RIGHT), [2.0, 1.0, 1.0]);
+}
+
+#[test]
+fn group_move_keeps_relative_positions_and_resets_after_other_changes() {
+    let mut s = two_selected();
+    s.set_group_delta(GroupDelta {
+        position: [0.0, 0.0, -1.0],
+        ..GroupDelta::default()
+    });
+    let position = |s: &Session, id: &str| s.project.object(id).unwrap().base.position;
+    assert_eq!(position(&s, TOP_LEFT), [-0.52, 1.5, -1.0]);
+    assert_eq!(position(&s, TOP_RIGHT), [0.52, 1.5, -1.0]);
+    // Úprava jednoho objektu zvlášť ukončí rozpracovanou skupinovou úpravu.
+    s.set_values(TOP_LEFT, Xform::at(3.0, 0.0, 0.0));
+    assert_eq!(s.group_delta(), GroupDelta::default());
+}
+
+#[test]
+fn group_edit_in_animation_keys_every_member() {
+    let mut s = two_selected();
+    s.set_mode(Mode::Animation);
+    s.seek(4.0);
+    s.set_group_delta(GroupDelta {
+        size_percent: 100.0,
+        ..GroupDelta::default()
+    });
+    for id in [TOP_LEFT, TOP_RIGHT] {
+        let object = s.project.object(id).unwrap();
+        assert_eq!(object.base.scale, [1.0; 3]);
+        let keys: Vec<_> = object
+            .keys
+            .iter()
+            .map(|k| (k.time_s, k.offset.scale))
+            .collect();
+        assert_eq!(keys, [(0.0, [1.0; 3]), (4.0, [2.0; 3])]);
+    }
+    assert_eq!(s.selection_key_times(), [0.0, 4.0]);
+    s.seek(2.0);
+    assert_eq!(s.group_delta(), GroupDelta::default());
+    assert_eq!(s.insert_key(), Some(false));
+    assert!(s.delete_key());
+    assert_eq!(s.selection_key_times(), [0.0, 4.0]);
+}
+
+#[test]
+fn groups_are_created_saved_and_validated() {
+    let dir = TempDir::new("groups");
+    let mut s = Session::default();
+    s.select_only(TOP_LEFT);
+    assert!(s.create_group().is_err());
+    s.toggle_selected(TOP_RIGHT);
+    assert_eq!(s.create_group().unwrap(), "Skupina 1");
+    assert!(s.create_group().is_err());
+    // Objekt je nejvýše v jedné skupině.
+    s.set_selection([TOP_RIGHT.into(), "cube-bottom-right".into()]);
+    s.create_group().unwrap();
+    assert_eq!(s.project.groups[0].members, [TOP_LEFT]);
+    assert_eq!(s.project.groups[1].members.len(), 2);
+
+    let path = dir.path("skupiny.tms.json");
+    s.save_as(&path).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(reopened.project, s.project);
+    let id = reopened.project.groups[1].id.clone();
+    reopened.select_group(&id);
+    assert_eq!(reopened.selection().len(), 2);
+    assert_eq!(reopened.selected_group().unwrap().id, id);
+    reopened.remove_group(&id);
+    assert_eq!(reopened.project.objects.len(), 4);
+
+    let mut bad = s.project.clone();
+    bad.groups[0].members = vec!["neexistuje".into()];
+    assert!(bad.validate().is_err());
+    let mut twice = s.project.clone();
+    twice.groups[0].members = vec![TOP_RIGHT.into()];
+    assert!(twice.validate().is_err());
+}
+
+#[test]
+fn version_1_files_still_open() {
+    let mut value: serde_json::Value =
+        serde_json::from_str(&Project::default().to_json().unwrap()).unwrap();
+    value["version"] = 1.into();
+    value.as_object_mut().unwrap().remove("groups");
+    let project = Project::from_json(&value.to_string()).unwrap();
+    assert_eq!(project, Project::default());
 }

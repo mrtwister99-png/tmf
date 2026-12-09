@@ -12,7 +12,9 @@ use crate::math::Xform;
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
-pub const FORMAT_VERSION: u32 = 1;
+/// Verze 2 přidala skupiny. Soubory verze 1 se otevřou a uloží jako verze 2.
+pub const FORMAT_VERSION: u32 = 2;
+const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
 pub const MIN_DURATION_S: f64 = 0.1;
@@ -25,6 +27,7 @@ pub const MIN_FOV_DEG: f32 = 5.0;
 pub const MAX_FOV_DEG: f32 = 150.0;
 pub const MAX_OBJECTS: usize = 256;
 pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
+pub const MAX_GROUPS: usize = 256;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,6 +38,18 @@ pub struct Project {
     pub clip: Clip,
     pub projector: Projector,
     pub objects: Vec<Object>,
+    /// Pojmenované skupiny objektů; objekt je nejvýše v jedné.
+    #[serde(default)]
+    pub groups: Vec<Group>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    /// ID objektů.
+    pub members: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,7 +118,7 @@ impl fmt::Display for ProjectError {
             ),
             Self::UnsupportedVersion(v) => write!(
                 f,
-                "Nepodporovaná verze formátu {v}. Tato aplikace umí verzi {FORMAT_VERSION}."
+                "Nepodporovaná verze formátu {v}. Tato aplikace umí verze {OLDEST_VERSION}–{FORMAT_VERSION}."
             ),
             Self::Invalid(e) => write!(f, "Neplatná data v projektu: {e}"),
         }
@@ -141,6 +156,7 @@ impl Default for Project {
                 cube("cube-top-left", "Horní levá", -0.52, 1.5),
                 cube("cube-top-right", "Horní pravá", 0.52, 1.5),
             ],
+            groups: Vec::new(),
         }
     }
 }
@@ -232,6 +248,34 @@ impl Project {
                 check_xform(&format!("{} / klíč {t} s", object.name), &key.offset)?;
             }
         }
+        check(self.groups.len() <= MAX_GROUPS, || {
+            format!("skupin může být nejvýše {MAX_GROUPS}.")
+        })?;
+        let mut group_ids = HashSet::new();
+        let mut grouped = HashSet::new();
+        for group in &self.groups {
+            check(
+                !group.id.trim().is_empty() && group_ids.insert(group.id.as_str()),
+                || format!("ID skupiny „{}“ je prázdné nebo se opakuje.", group.id),
+            )?;
+            check(!group.name.trim().is_empty(), || {
+                format!("skupina „{}“ má prázdný název.", group.id)
+            })?;
+            check(!group.members.is_empty(), || {
+                format!("skupina „{}“ je prázdná.", group.name)
+            })?;
+            for member in &group.members {
+                check(ids.contains(member.as_str()), || {
+                    format!(
+                        "skupina „{}“ odkazuje na neznámý objekt „{member}“.",
+                        group.name
+                    )
+                })?;
+                check(grouped.insert(member.as_str()), || {
+                    format!("objekt „{member}“ je ve skupinách víckrát.")
+                })?;
+            }
+        }
         Ok(())
     }
 
@@ -243,11 +287,17 @@ impl Project {
             return Err(ProjectError::NotTms);
         }
         match header.get("version").and_then(|v| v.as_u64()) {
-            Some(v) if v == u64::from(FORMAT_VERSION) => {}
+            Some(v) if (u64::from(OLDEST_VERSION)..=u64::from(FORMAT_VERSION)).contains(&v) => {}
             Some(v) => return Err(ProjectError::UnsupportedVersion(v)),
             None => return Err(ProjectError::Invalid("chybí číslo verze.".into())),
         }
-        let project: Project = serde_json::from_str(text).map_err(syntax_error)?;
+        let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
+        if project.version < FORMAT_VERSION {
+            check(project.groups.is_empty(), || {
+                "verze 1 skupiny neobsahuje.".into()
+            })?;
+            project.version = FORMAT_VERSION;
+        }
         project.validate()?;
         Ok(project)
     }

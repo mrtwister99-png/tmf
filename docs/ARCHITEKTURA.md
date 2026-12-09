@@ -17,14 +17,18 @@ crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
 
 Jediný zdroj pravdy je `tms_core::Session`:
 
-- `session.project: Project` – všechno, co se ukládá.
-- Stav editoru, který se **neukládá**: výběr, režim, náhled zap/vyp, aktuální čas, přehrávání, cesta k souboru.
+- `session.project: Project` – všechno, co se ukládá, včetně skupin.
+- Stav editoru, který se **neukládá**: výběr (seznam ID), rozpracovaná skupinová úprava, režim, náhled zap/vyp, aktuální čas, přehrávání, cesta k souboru.
 
 Pracovní kamera (`Orbit`) a stavová zpráva jsou v editorovém resource `Editor`.
 
 Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každý snímek vytvoří/zruší entity podle `project.objects` a nastaví jim `Transform` z `Session::displayed_pose`. Z entit se nikdy nic nečte zpět. Vazbou je komponenta `SceneObject(String)` se stabilním ID z projektu; `Entity` ID enginu se nikam neukládá. Výběr kliknutím se počítá z dat (paprsek × orientovaný kvádr v `camera.rs`), ne z entit.
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
+
+## Skupiny a společná úprava
+
+Skupina (`Group`) je jen pojmenovaný seznam ID objektů; nemá vlastní transformaci ani entitu. Společná úprava (`Session::set_group_delta`) si při prvním pohybu zapamatuje výchozí hodnoty označených objektů a každou další hodnotu počítá z nich (`GroupDelta::apply`: posun a rotace se přičtou, měřítko se vynásobí `1 + procenta/100`). Výsledek se zapisuje běžnou cestou `set_values`, tedy do základu, nebo do klíčů. Zapamatovaný stav platí, jen dokud sedí výběr, režim, čas a hodnoty objektů.
 
 ## Transformace
 

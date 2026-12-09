@@ -248,7 +248,7 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     );
 
     let session = &editor.session;
-    if let Some(object) = session.selected_object() {
+    for object in session.selected_objects() {
         let pose = session.displayed_pose(object);
         gizmos.cube(
             Transform {

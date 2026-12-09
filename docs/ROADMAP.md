@@ -9,7 +9,9 @@ Etapy vycházejí z [VIZE.md](../VIZE.md).
 ### Známá omezení
 
 - Není Zpět/Znovu (undo/redo).
-- Kostky nelze přidávat, mazat ani přejmenovat v aplikaci.
+- Kostky nelze přidávat, mazat ani přejmenovat v aplikaci (přejmenovat lze skupiny).
+- Skupina nemá vlastní střed ani animaci: otáčí a zvětšuje se každý člen kolem svého středu; nelze otočit či zvětšit sestavu jako celek.
+- Skupiny nelze vnořovat a do existující skupiny nelze objekt jen přidat (vytvoří se nová).
 - Chybí manipulátor v prostoru; transformace se zadávají posuvníky a čísly.
 - V režimu Animace nelze kostku „jen zkusit“ posunout bez zapsání klíče.
 - Pohyb projektoru nelze animovat klíči.
