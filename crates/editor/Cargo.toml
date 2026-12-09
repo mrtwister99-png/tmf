@@ -1,0 +1,37 @@
+[package]
+name = "tms-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tms"
+path = "src/main.rs"
+
+[dependencies]
+tms-core = { path = "../core" }
+bevy = { version = "=0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_window",
+    "bevy_winit",
+    "bevy_camera",
+    "bevy_mesh",
+    "bevy_light",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_gizmos",
+    "bevy_gizmos_render",
+    "png",
+] }
+bevy_egui = { version = "=0.43.1", default-features = false, features = [
+    "render",
+    "default_fonts",
+    "manage_clipboard",
+] }
+rfd = "0.18"

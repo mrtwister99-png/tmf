@@ -1,0 +1,365 @@
+//! 3D scéna: jedna sada entit, dvě kamery renderující do textur.
+//! Entity jsou jen obraz dat v [`tms_core::Session`]; nic se z nich nečte zpět.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::{RenderTarget, visibility::RenderLayers};
+use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::light::GlobalAmbientLight;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureFormat};
+use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
+use tms_core::camera::WORK_FOV_Y_DEG;
+use tms_core::math::quat_from_deg;
+
+use crate::actions::Editor;
+
+/// Vrstva scény (vidí obě kamery).
+const SCENE_LAYER: usize = 0;
+/// Vrstva pomůcek editoru (vidí jen pracovní kamera).
+const HELPER_LAYER: usize = 1;
+
+/// Vazba entity na uložitelný identifikátor objektu.
+#[derive(Component)]
+pub struct SceneObject(pub String);
+
+#[derive(Component)]
+pub struct WorkCamera;
+
+#[derive(Component)]
+pub struct ProjectorCamera;
+
+#[derive(Resource)]
+pub struct Views {
+    pub work: Handle<Image>,
+    pub projector: Handle<Image>,
+    /// Požadovaná velikost pracovního pohledu v pixelech (nastavuje UI).
+    pub work_size: UVec2,
+}
+
+#[derive(Resource)]
+pub struct CubeAssets {
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+}
+
+fn target_image(size: UVec2) -> Image {
+    Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None)
+}
+
+pub fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut gizmos: ResMut<GizmoConfigStore>,
+    mut egui_settings: ResMut<EguiGlobalSettings>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+) {
+    egui_settings.auto_create_primary_context = false;
+
+    let (config, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
+    config.render_layers = RenderLayers::layer(HELPER_LAYER);
+    config.line.width = 2.0;
+
+    commands.insert_resource(CubeAssets {
+        mesh: meshes.add(beveled_cube(0.012)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        }),
+    });
+
+    let views = Views {
+        work: images.add(target_image(UVec2::new(800, 600))),
+        projector: images.add(target_image(UVec2::new(1280, 720))),
+        work_size: UVec2::new(800, 600),
+    };
+
+    commands.spawn((
+        WorkCamera,
+        Camera3d::default(),
+        Camera {
+            order: -2,
+            clear_color: ClearColorConfig::Custom(Color::srgb(0.12, 0.13, 0.16)),
+            ..default()
+        },
+        RenderTarget::Image(views.work.clone().into()),
+        Projection::Perspective(PerspectiveProjection {
+            fov: WORK_FOV_Y_DEG.to_radians(),
+            near: 0.05,
+            ..default()
+        }),
+        Tonemapping::None,
+        DebandDither::Disabled,
+        RenderLayers::from_layers(&[SCENE_LAYER, HELPER_LAYER]),
+    ));
+    commands.spawn((
+        ProjectorCamera,
+        Camera3d::default(),
+        Camera {
+            order: -1,
+            // Černá = projektor na tomto místě nesvítí.
+            clear_color: ClearColorConfig::Custom(Color::BLACK),
+            ..default()
+        },
+        RenderTarget::Image(views.projector.clone().into()),
+        Tonemapping::None,
+        DebandDither::Disabled,
+        RenderLayers::layer(SCENE_LAYER),
+    ));
+    // Kamera okna, která kreslí jen uživatelské rozhraní.
+    commands.spawn((PrimaryEguiContext, Camera2d, RenderLayers::none()));
+
+    // Osvětlení náhledu: hlavní světlo shora zleva zepředu a slabší zprava,
+    // aby měly viditelné stěny bílých kostek různý jas.
+    ambient.brightness = 180.0;
+    for (direction, illuminance) in [
+        (Vec3::new(-0.35, 0.75, 0.55), 2600.0),
+        (Vec3::new(0.9, 0.2, 0.35), 800.0),
+        // Přesně zezadu, jen pro čitelnost při obletu; čela, boky ani horní
+        // stěny neosvětluje.
+        (Vec3::NEG_Z, 1000.0),
+    ] {
+        commands.spawn((
+            DirectionalLight {
+                illuminance,
+                ..default()
+            },
+            Transform::from_translation(direction).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+    }
+
+    commands.insert_resource(views);
+}
+
+/// Vytvoří/zruší entity podle projektu a nastaví jim právě zobrazovanou pózu.
+pub fn sync_objects(
+    mut commands: Commands,
+    editor: Res<Editor>,
+    assets: Res<CubeAssets>,
+    mut objects: Query<(Entity, &SceneObject, &mut Transform)>,
+) {
+    let session = &editor.session;
+    let mut present = Vec::new();
+    for (entity, id, mut transform) in &mut objects {
+        match session.project.object(&id.0) {
+            Some(object) => {
+                let pose = session.displayed_pose(object);
+                transform.set_if_neq(Transform {
+                    translation: pose.position,
+                    rotation: pose.rotation,
+                    scale: pose.scale,
+                });
+                present.push(id.0.as_str());
+            }
+            None => commands.entity(entity).despawn(),
+        }
+    }
+    for object in &session.project.objects {
+        if !present.contains(&object.id.as_str()) {
+            let pose = session.displayed_pose(object);
+            commands.spawn((
+                SceneObject(object.id.clone()),
+                Mesh3d(assets.mesh.clone()),
+                MeshMaterial3d(assets.material.clone()),
+                Transform {
+                    translation: pose.position,
+                    rotation: pose.rotation,
+                    scale: pose.scale,
+                },
+                RenderLayers::layer(SCENE_LAYER),
+            ));
+        }
+    }
+}
+
+type ProjectorQuery<'w, 's> = Single<
+    'w,
+    's,
+    (&'static mut Transform, &'static mut Projection),
+    (With<ProjectorCamera>, Without<WorkCamera>),
+>;
+
+pub fn sync_cameras(
+    editor: Res<Editor>,
+    views: Res<Views>,
+    mut images: ResMut<Assets<Image>>,
+    mut work: Single<&mut Transform, (With<WorkCamera>, Without<ProjectorCamera>)>,
+    projector: ProjectorQuery,
+) {
+    work.set_if_neq(Transform {
+        translation: editor.orbit.position(),
+        rotation: editor.orbit.rotation(),
+        scale: Vec3::ONE,
+    });
+
+    let settings = &editor.session.project.projector;
+    let (mut transform, mut projection) = projector.into_inner();
+    transform.set_if_neq(Transform {
+        translation: Vec3::from_array(settings.position),
+        rotation: quat_from_deg(settings.rotation_deg),
+        scale: Vec3::ONE,
+    });
+    let fov = settings.fov_y_deg.to_radians();
+    if !matches!(&*projection, Projection::Perspective(p) if p.fov == fov) {
+        *projection = Projection::Perspective(PerspectiveProjection {
+            fov,
+            near: 0.05,
+            ..default()
+        });
+    }
+
+    let [w, h] = settings.resolution;
+    for (handle, wanted) in [
+        (&views.work, views.work_size),
+        (&views.projector, UVec2::new(w, h)),
+    ] {
+        let differs = images.get(handle).is_some_and(|i| i.size() != wanted);
+        if differs && let Some(mut image) = images.get_mut(handle) {
+            image.resize(Extent3d {
+                width: wanted.x,
+                height: wanted.y,
+                depth_or_array_layers: 1,
+            });
+        }
+    }
+}
+
+/// Mřížka, obrys výběru a znázornění projektoru – pouze pracovní pohled.
+pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
+    let grid = Color::srgb(0.28, 0.3, 0.35);
+    for i in -5..=5 {
+        let i = i as f32;
+        gizmos.line(Vec3::new(i, 0.0, -5.0), Vec3::new(i, 0.0, 5.0), grid);
+        gizmos.line(Vec3::new(-5.0, 0.0, i), Vec3::new(5.0, 0.0, i), grid);
+    }
+    gizmos.line(
+        Vec3::ZERO,
+        Vec3::new(5.0, 0.0, 0.0),
+        Color::srgb(0.8, 0.25, 0.25),
+    );
+    gizmos.line(
+        Vec3::ZERO,
+        Vec3::new(0.0, 0.0, 5.0),
+        Color::srgb(0.3, 0.45, 0.9),
+    );
+
+    let session = &editor.session;
+    if let Some(object) = session.selected_object() {
+        let pose = session.displayed_pose(object);
+        gizmos.cube(
+            Transform {
+                translation: pose.position,
+                rotation: pose.rotation,
+                scale: pose.scale * 1.03,
+            },
+            Color::srgb(1.0, 0.55, 0.0),
+        );
+    }
+
+    // Projektor: poloha a obrys zorného jehlanu.
+    let p = &session.project.projector;
+    let origin = Vec3::from_array(p.position);
+    let rotation = quat_from_deg(p.rotation_deg);
+    let half_h = (p.fov_y_deg.to_radians() * 0.5).tan();
+    let half_w = half_h * p.resolution[0] as f32 / p.resolution[1] as f32;
+    let depth = 1.2;
+    let corners = [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
+        .map(|(x, y)| origin + rotation * (Vec3::new(x * half_w, y * half_h, -1.0) * depth));
+    let color = Color::srgb(0.2, 0.75, 0.8);
+    for (i, corner) in corners.iter().enumerate() {
+        gizmos.line(origin, *corner, color);
+        gizmos.line(*corner, corners[(i + 1) % 4], color);
+    }
+}
+
+/// Krychle o hraně 1 se zkosenými hranami. Zkosení zachytí světlo, takže jsou
+/// vidět i spáry mezi dotýkajícími se bílými kostkami.
+fn beveled_cube(bevel: f32) -> Mesh {
+    const H: f32 = 0.5;
+    let inner = H - bevel;
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut normals: Vec<[f32; 3]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+
+    // Konvexní plocha; pořadí vrcholů se otočí tak, aby mířila ven.
+    let mut face = |points: &[Vec3]| {
+        let center = points.iter().sum::<Vec3>() / points.len() as f32;
+        let mut points = points.to_vec();
+        let mut normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize();
+        if normal.dot(center) < 0.0 {
+            points.reverse();
+            normal = -normal;
+        }
+        let first = positions.len() as u32;
+        for p in &points {
+            positions.push(p.to_array());
+            normals.push(normal.to_array());
+        }
+        for i in 1..points.len() as u32 - 1 {
+            indices.extend([first, first + i, first + i + 1]);
+        }
+    };
+
+    // Bod u rohu `s` (znaménka os), který leží na stěně kolmé k ose `axis`.
+    let corner = |s: Vec3, axis: usize| {
+        let mut p = s * inner;
+        p[axis] = s[axis] * H;
+        p
+    };
+    let signs = [-1.0_f32, 1.0];
+    for axis in 0..3 {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        // Stěny.
+        for side in signs {
+            let quad = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(a, b)| {
+                let mut s = Vec3::ZERO;
+                s[axis] = side;
+                s[u] = a;
+                s[v] = b;
+                corner(s, axis)
+            });
+            face(&quad);
+        }
+        // Hrany rovnoběžné s osou `axis`.
+        for a in signs {
+            for b in signs {
+                let end = |t: f32| {
+                    let mut s = Vec3::ZERO;
+                    s[axis] = t;
+                    s[u] = a;
+                    s[v] = b;
+                    s
+                };
+                face(&[
+                    corner(end(-1.0), u),
+                    corner(end(1.0), u),
+                    corner(end(1.0), v),
+                    corner(end(-1.0), v),
+                ]);
+            }
+        }
+    }
+    // Rohy.
+    for x in signs {
+        for y in signs {
+            for z in signs {
+                let s = Vec3::new(x, y, z);
+                face(&[corner(s, 0), corner(s, 1), corner(s, 2)]);
+            }
+        }
+    }
+
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_indices(Indices::U32(indices))
+}

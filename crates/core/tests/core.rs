@@ -1,0 +1,352 @@
+use std::path::{Path, PathBuf};
+
+use glam::{Quat, Vec2, Vec3};
+use tms_core::camera::{Orbit, WORK_FOV_Y_DEG, ray_cube, view_ray};
+use tms_core::math::{Pose, quat_from_deg};
+use tms_core::timeline::{evaluate, evaluate_xform, insert};
+use tms_core::{Keyframe, Mode, Project, ProjectError, Session, Xform};
+
+const TOP_RIGHT: &str = "cube-top-right";
+
+fn key(time_s: f64, x: f32, yaw: f32) -> Keyframe {
+    Keyframe {
+        time_s,
+        offset: Xform {
+            position: [x, 0.0, 0.0],
+            rotation_deg: [0.0, yaw, 0.0],
+            scale: [1.0; 3],
+        },
+    }
+}
+
+fn close(a: Vec3, b: Vec3) -> bool {
+    a.abs_diff_eq(b, 1e-4)
+}
+
+fn same_rotation(a: Quat, b: Quat) -> bool {
+    a.dot(b).abs() > 1.0 - 1e-5
+}
+
+/// Dočasný adresář, který se po testu smaže.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("tms-test-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+    fn path(&self, file: &str) -> PathBuf {
+        self.0.join(file)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn interpolates_between_keys() {
+    let mut a = key(1.0, 0.0, 0.0);
+    let mut b = key(3.0, 2.0, 90.0);
+    a.offset.scale = [1.0; 3];
+    b.offset.scale = [3.0; 3];
+    let pose = evaluate(&[a, b], 2.0);
+    assert!(close(pose.position, Vec3::new(1.0, 0.0, 0.0)));
+    assert!(close(pose.scale, Vec3::splat(2.0)));
+    assert!(same_rotation(
+        pose.rotation,
+        quat_from_deg([0.0, 45.0, 0.0])
+    ));
+}
+
+#[test]
+fn rotation_takes_the_shorter_way() {
+    let keys = [key(0.0, 0.0, 170.0), key(2.0, 0.0, -170.0)];
+    let pose = evaluate(&keys, 1.0);
+    assert!(same_rotation(
+        pose.rotation,
+        quat_from_deg([0.0, 180.0, 0.0])
+    ));
+}
+
+#[test]
+fn holds_edge_poses_outside_keys() {
+    let keys = [key(1.0, 1.0, 10.0), key(2.0, 5.0, 20.0)];
+    assert_eq!(evaluate_xform(&keys, 0.0), keys[0].offset);
+    assert_eq!(evaluate_xform(&keys, 1.0), keys[0].offset);
+    assert_eq!(evaluate_xform(&keys, 2.0), keys[1].offset);
+    assert_eq!(evaluate_xform(&keys, 100.0), keys[1].offset);
+}
+
+#[test]
+fn object_without_keys_stays_at_base() {
+    assert_eq!(evaluate(&[], 1.5), Pose::IDENTITY);
+    let mut s = Session::default();
+    s.set_mode(Mode::Animation);
+    s.seek(2.0);
+    for object in &s.project.objects {
+        assert_eq!(s.displayed_pose(object), object.base.pose());
+    }
+}
+
+#[test]
+fn key_at_same_time_is_replaced() {
+    let mut keys = Vec::new();
+    assert!(!insert(&mut keys, 2.0, Xform::at(1.0, 0.0, 0.0)));
+    assert!(!insert(&mut keys, 1.0, Xform::IDENTITY));
+    assert!(insert(&mut keys, 2.0000004, Xform::at(7.0, 0.0, 0.0)));
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0].time_s, 1.0);
+    assert_eq!(keys[1].offset, Xform::at(7.0, 0.0, 0.0));
+}
+
+#[test]
+fn composes_base_and_animation() {
+    let base = Xform {
+        position: [1.0, 2.0, 3.0],
+        rotation_deg: [0.0, 90.0, 0.0],
+        scale: [2.0, 1.0, 1.0],
+    };
+    let offset = Xform {
+        position: [1.0, 0.0, 0.0],
+        rotation_deg: [30.0, 0.0, 0.0],
+        scale: [0.5, 3.0, 1.0],
+    };
+    let result = Pose::compose(&base.pose(), &offset.pose());
+    // Posun v osách scény, nezávisle na natočení základu.
+    assert!(close(result.position, Vec3::new(2.0, 2.0, 3.0)));
+    assert!(close(result.scale, Vec3::new(1.0, 3.0, 1.0)));
+    let expected = quat_from_deg([0.0, 90.0, 0.0]) * quat_from_deg([30.0, 0.0, 0.0]);
+    assert!(same_rotation(result.rotation, expected));
+    // Neutrální póza základ nemění.
+    let same = Pose::compose(&base.pose(), &Pose::IDENTITY);
+    assert!(close(same.position, base.pose().position));
+    assert!(same_rotation(same.rotation, base.pose().rotation));
+}
+
+/// Kroky 2–7 akceptačního scénáře nad stavem editoru (bez GUI).
+#[test]
+fn acceptance_scenario_without_gui() {
+    let dir = TempDir::new("scenario");
+    let factory = Project::default();
+    let mut s = Session::default();
+
+    // 2: posunout dozadu a pootočit horní pravou.
+    s.selected = Some(TOP_RIGHT.into());
+    let mut base = s.editable_values(TOP_RIGHT).unwrap();
+    base.position[2] = -0.4;
+    base.rotation_deg[1] = 20.0;
+    s.set_values(TOP_RIGHT, base);
+    for object in &s.project.objects {
+        if object.id != TOP_RIGHT {
+            assert_eq!(Some(object), factory.object(&object.id));
+        }
+    }
+
+    // 3: klip 4 s a tři klíče.
+    s.set_mode(Mode::Animation);
+    s.set_duration(4.0).unwrap();
+    assert_eq!(s.insert_key(), Some(false));
+    s.seek(2.0);
+    let moved = key(2.0, 1.0, 45.0).offset;
+    s.set_values(TOP_RIGHT, moved);
+    assert!(s.has_draft(TOP_RIGHT));
+    assert_eq!(s.insert_key(), Some(false));
+    s.seek(4.0);
+    s.set_values(TOP_RIGHT, Xform::IDENTITY);
+    assert_eq!(s.insert_key(), Some(false));
+    // Klíčování nepřepsalo rozmístění.
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().base, base);
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 3);
+
+    // 4: mezilehlá póza a smyčka bez skoku.
+    let pose_at = |s: &Session| s.displayed_pose(s.project.object(TOP_RIGHT).unwrap());
+    s.seek(1.0);
+    let mid = pose_at(&s);
+    assert!((mid.position.x - (base.position[0] + 0.5)).abs() < 1e-5);
+    assert!(same_rotation(mid.rotation, quat_from_deg([0.0, 42.5, 0.0])));
+    s.project.clip.looping = true;
+    s.seek(3.99);
+    let before_wrap = pose_at(&s);
+    s.play();
+    s.tick(0.02);
+    assert!(s.is_playing());
+    assert!((s.time() - 0.01).abs() < 1e-9);
+    assert!((pose_at(&s).position - before_wrap.position).length() < 0.02);
+    s.pause();
+
+    // 6: vypnutý náhled = čisté rozmístění z kroku 2.
+    s.seek(2.0);
+    s.set_preview(false);
+    assert_eq!(pose_at(&s), base.pose());
+
+    // 7: uložit a otevřít.
+    let path = dir.path("scena.tms.json");
+    s.project.projector.position = [2.0, 2.5, 4.5];
+    assert!(s.is_dirty());
+    s.save_as(&path).unwrap();
+    assert!(!s.is_dirty());
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(reopened.project, s.project);
+    assert!(!reopened.is_dirty());
+}
+
+#[test]
+fn failed_open_keeps_current_project() {
+    let dir = TempDir::new("broken");
+    let mut s = Session::default();
+    s.project.objects[0].name = "Moje kostka".into();
+    let before = s.project.clone();
+
+    let good = Project::default().to_json().unwrap();
+    let cases: &[(&str, String)] = &[
+        ("neni-json", "{ tohle není json".into()),
+        ("useknuty", good[..good.len() / 2].to_owned()),
+        ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
+        (
+            "nova-verze",
+            good.replace("\"version\": 1", "\"version\": 99"),
+        ),
+        (
+            "zaporna-delka",
+            good.replace("\"duration_s\": 5.0", "\"duration_s\": -1.0"),
+        ),
+        (
+            "duplicitni-id",
+            good.replace("cube-top-left", "cube-top-right"),
+        ),
+        (
+            "nezname-pole",
+            good.replace("\"loop\"", "\"extra\": 1, \"loop\""),
+        ),
+    ];
+    for (name, text) in cases {
+        let path = dir.path(name);
+        std::fs::write(&path, text).unwrap();
+        let error = s.open(&path).expect_err(name);
+        assert!(!error.to_string().is_empty());
+        assert_eq!(s.project, before, "{name}");
+    }
+    assert!(matches!(
+        s.open(Path::new("neexistuje.json")),
+        Err(ProjectError::Io(_))
+    ));
+    assert_eq!(s.project, before);
+}
+
+#[test]
+fn validation_rejects_bad_values() {
+    let invalid = |change: fn(&mut Project)| {
+        let mut p = Project::default();
+        change(&mut p);
+        assert!(p.validate().is_err());
+        assert!(p.to_json().is_err());
+    };
+    invalid(|p| p.objects[0].base.scale = [0.0, 1.0, 1.0]);
+    invalid(|p| p.objects[0].base.position[0] = f32::NAN);
+    invalid(|p| p.projector.fov_y_deg = 180.0);
+    invalid(|p| p.projector.resolution = [0, 720]);
+    invalid(|p| p.objects.clear());
+    invalid(|p| p.objects[0].keys = vec![key(9.0, 0.0, 0.0)]);
+    invalid(|p| p.objects[0].keys = vec![key(2.0, 0.0, 0.0), key(1.0, 0.0, 0.0)]);
+    invalid(|p| p.objects[0].keys = vec![key(1.0, 0.0, 0.0), key(1.0, 1.0, 0.0)]);
+}
+
+#[test]
+fn shortening_clip_never_drops_keys() {
+    let mut s = Session::default();
+    s.set_mode(Mode::Animation);
+    s.selected = Some(TOP_RIGHT.into());
+    s.seek(4.5);
+    s.insert_key().unwrap();
+    let message = s.set_duration(4.0).unwrap_err();
+    assert!(message.contains("4.5"));
+    assert_eq!(s.project.clip.duration_s, 5.0);
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 1);
+    s.set_duration(4.5).unwrap();
+    assert!(s.set_duration(0.0).is_err());
+    assert!(s.set_duration(f64::NAN).is_err());
+}
+
+#[test]
+fn playback_without_loop_stops_at_end_and_delete_works() {
+    let mut s = Session::default();
+    s.set_mode(Mode::Animation);
+    s.play();
+    s.tick(100.0);
+    assert!(!s.is_playing());
+    assert_eq!(s.time(), 5.0);
+    s.play();
+    assert_eq!(s.time(), 0.0);
+    s.pause();
+    s.selected = Some(TOP_RIGHT.into());
+    s.insert_key().unwrap();
+    assert!(s.delete_key());
+    assert!(!s.delete_key());
+}
+
+#[test]
+fn unkeyed_pose_is_discarded_on_seek_and_layout_is_untouched() {
+    let mut s = Session::default();
+    s.selected = Some(TOP_RIGHT.into());
+    s.set_mode(Mode::Animation);
+    let base = s.project.object(TOP_RIGHT).unwrap().base;
+    s.set_values(TOP_RIGHT, Xform::at(3.0, 0.0, 0.0));
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().base, base);
+    assert!(!s.is_dirty());
+    s.seek(1.0);
+    assert!(!s.has_drafts());
+}
+
+#[test]
+fn picking_hits_the_cube_in_front() {
+    let project = Project::default();
+    let orbit = Orbit::default();
+    // Paprsek středem pohledu mířený na horní pravou kostku.
+    let target = project.object(TOP_RIGHT).unwrap().base.pose();
+    let aimed = Orbit {
+        target: target.position,
+        ..orbit
+    };
+    let ray = view_ray(
+        aimed.position(),
+        aimed.rotation(),
+        WORK_FOV_Y_DEG,
+        1.5,
+        Vec2::ZERO,
+    );
+    assert!(ray_cube(ray, &target).is_some());
+    let miss = view_ray(
+        aimed.position(),
+        aimed.rotation(),
+        WORK_FOV_Y_DEG,
+        1.5,
+        Vec2::new(0.99, 0.99),
+    );
+    assert!(ray_cube(miss, &target).is_none());
+}
+
+#[test]
+fn example_project_is_valid_and_animates_one_cube() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ukazka.tms.json");
+    let project = Project::load(&path).unwrap();
+    assert_eq!(project.objects.len(), 4);
+    assert_eq!(
+        project
+            .objects
+            .iter()
+            .filter(|o| !o.keys.is_empty())
+            .count(),
+        1
+    );
+    // Uložení a načtení nemění význam dat.
+    assert_eq!(
+        Project::from_json(&project.to_json().unwrap()).unwrap(),
+        project
+    );
+    assert!(Project::default().objects.iter().all(|o| o.keys.is_empty()));
+}

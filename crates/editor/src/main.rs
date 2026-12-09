@@ -1,0 +1,51 @@
+//! Desktopový editor TMS (tomo mefekr studio).
+
+mod actions;
+mod scene;
+mod ui;
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use bevy::window::{WindowPlugin, WindowResolution};
+use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+
+use crate::actions::Editor;
+
+fn main() {
+    // Volitelný argument: projekt, který se má po spuštění otevřít.
+    let mut editor = Editor::default();
+    if let Some(path) = std::env::args_os().nth(1) {
+        editor.open(&PathBuf::from(path));
+    }
+
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "TMS – tomo mefekr studio".into(),
+                resolution: WindowResolution::new(1600, 900),
+                ..default()
+            }),
+            // Zavření okna řeší editor sám kvůli neuloženým změnám.
+            close_when_requested: false,
+            ..default()
+        }))
+        .add_plugins(EguiPlugin::default())
+        .insert_resource(editor)
+        .add_systems(Startup, scene::setup)
+        .add_systems(
+            Update,
+            (actions::close_requests, actions::run, actions::playback).chain(),
+        )
+        .add_systems(EguiPrimaryContextPass, ui::draw)
+        .add_systems(
+            PostUpdate,
+            (
+                scene::sync_objects,
+                scene::sync_cameras,
+                scene::draw_helpers,
+            )
+                .before(TransformSystems::Propagate),
+        )
+        .run();
+}

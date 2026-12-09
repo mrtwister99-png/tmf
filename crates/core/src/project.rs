@@ -1,0 +1,332 @@
+//! Uložitelný projekt: datový model, validace a práce se souborem.
+
+use std::collections::HashSet;
+use std::fmt;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::math::Xform;
+use crate::timeline::quantize;
+
+pub const FORMAT_NAME: &str = "tms-project";
+pub const FORMAT_VERSION: u32 = 1;
+pub const FILE_EXTENSION: &str = "json";
+
+pub const MIN_DURATION_S: f64 = 0.1;
+pub const MAX_DURATION_S: f64 = 3600.0;
+pub const MIN_SCALE: f32 = 0.01;
+pub const MAX_SCALE: f32 = 100.0;
+pub const MAX_POSITION: f32 = 1000.0;
+pub const MAX_ROTATION_DEG: f32 = 36000.0;
+pub const MIN_FOV_DEG: f32 = 5.0;
+pub const MAX_FOV_DEG: f32 = 150.0;
+pub const MAX_OBJECTS: usize = 256;
+pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
+const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    pub format: String,
+    pub version: u32,
+    pub clip: Clip,
+    pub projector: Projector,
+    pub objects: Vec<Object>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clip {
+    pub duration_s: f64,
+    #[serde(rename = "loop")]
+    pub looping: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Projector {
+    pub position: [f32; 3],
+    pub rotation_deg: [f32; 3],
+    /// Svislý zorný úhel.
+    pub fov_y_deg: f32,
+    /// Rozlišení výstupu v pixelech; určuje poměr stran.
+    pub resolution: [u32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shape {
+    /// Krychle o hraně 1 m se středem v počátku.
+    Cube,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Object {
+    /// Stabilní identifikátor nezávislý na entitách enginu.
+    pub id: String,
+    pub name: String,
+    pub shape: Shape,
+    /// Základní (fyzická) poloha.
+    pub base: Xform,
+    /// Klíče s pózou relativní k `base`, seřazené podle času.
+    pub keys: Vec<Keyframe>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Keyframe {
+    pub time_s: f64,
+    pub offset: Xform,
+}
+
+#[derive(Debug)]
+pub enum ProjectError {
+    Io(String),
+    Syntax(String),
+    NotTms,
+    UnsupportedVersion(u64),
+    Invalid(String),
+}
+
+impl fmt::Display for ProjectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "Chyba při práci se souborem: {e}"),
+            Self::Syntax(e) => write!(f, "Soubor je poškozený nebo má špatnou strukturu ({e})."),
+            Self::NotTms => write!(
+                f,
+                "Soubor není projekt TMS (chybí \"format\": \"tms-project\")."
+            ),
+            Self::UnsupportedVersion(v) => write!(
+                f,
+                "Nepodporovaná verze formátu {v}. Tato aplikace umí verzi {FORMAT_VERSION}."
+            ),
+            Self::Invalid(e) => write!(f, "Neplatná data v projektu: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ProjectError {}
+
+impl Default for Project {
+    /// Nový projekt: čtyři kostky bez klíčů.
+    fn default() -> Self {
+        let cube = |id: &str, name: &str, x: f32, y: f32| Object {
+            id: id.into(),
+            name: name.into(),
+            shape: Shape::Cube,
+            base: Xform::at(x, y, 0.0),
+            keys: Vec::new(),
+        };
+        Self {
+            format: FORMAT_NAME.into(),
+            version: FORMAT_VERSION,
+            clip: Clip {
+                duration_s: 5.0,
+                looping: false,
+            },
+            projector: Projector {
+                position: [3.2, 1.9, 5.0],
+                rotation_deg: [-8.5, 32.6, 0.0],
+                fov_y_deg: 32.0,
+                resolution: [1280, 720],
+            },
+            objects: vec![
+                cube("cube-bottom-left", "Dolní levá", -0.52, 0.5),
+                cube("cube-bottom-right", "Dolní pravá", 0.52, 0.5),
+                cube("cube-top-left", "Horní levá", -0.52, 1.5),
+                cube("cube-top-right", "Horní pravá", 0.52, 1.5),
+            ],
+        }
+    }
+}
+
+impl Project {
+    pub fn object(&self, id: &str) -> Option<&Object> {
+        self.objects.iter().find(|o| o.id == id)
+    }
+
+    pub fn object_mut(&mut self, id: &str) -> Option<&mut Object> {
+        self.objects.iter_mut().find(|o| o.id == id)
+    }
+
+    pub fn validate(&self) -> Result<(), ProjectError> {
+        if self.format != FORMAT_NAME {
+            return Err(ProjectError::NotTms);
+        }
+        if self.version != FORMAT_VERSION {
+            return Err(ProjectError::UnsupportedVersion(self.version.into()));
+        }
+        let duration = self.clip.duration_s;
+        check(
+            duration.is_finite() && (MIN_DURATION_S..=MAX_DURATION_S).contains(&duration),
+            || format!("délka klipu musí být {MIN_DURATION_S}–{MAX_DURATION_S} s."),
+        )?;
+
+        let p = &self.projector;
+        check_range(
+            "pozice projektoru",
+            &p.position,
+            -MAX_POSITION,
+            MAX_POSITION,
+        )?;
+        check_range(
+            "rotace projektoru",
+            &p.rotation_deg,
+            -MAX_ROTATION_DEG,
+            MAX_ROTATION_DEG,
+        )?;
+        check_range(
+            "zorný úhel projektoru",
+            &[p.fov_y_deg],
+            MIN_FOV_DEG,
+            MAX_FOV_DEG,
+        )?;
+        let [w, h] = p.resolution;
+        check((16..=4096).contains(&w) && (16..=4096).contains(&h), || {
+            "rozlišení projektoru musí být 16–4096 px v obou osách.".into()
+        })?;
+
+        check(
+            !self.objects.is_empty() && self.objects.len() <= MAX_OBJECTS,
+            || format!("počet objektů musí být 1–{MAX_OBJECTS}."),
+        )?;
+        let mut ids = HashSet::new();
+        for object in &self.objects {
+            check(!object.id.trim().is_empty(), || {
+                "objekt má prázdné ID.".into()
+            })?;
+            check(ids.insert(object.id.as_str()), || {
+                format!("ID „{}“ se opakuje.", object.id)
+            })?;
+            check(!object.name.trim().is_empty(), || {
+                format!("objekt „{}“ má prázdný název.", object.id)
+            })?;
+            check_xform(&format!("{} / základ", object.name), &object.base)?;
+            check(object.keys.len() <= MAX_KEYS_PER_OBJECT, || {
+                format!("objekt „{}“ má příliš mnoho klíčů.", object.name)
+            })?;
+            let mut previous: Option<f64> = None;
+            for key in &object.keys {
+                let t = key.time_s;
+                check(t.is_finite() && t >= 0.0 && t <= duration, || {
+                    format!(
+                        "{}: klíč v čase {t} s leží mimo klip 0–{duration} s.",
+                        object.name
+                    )
+                })?;
+                check(quantize(t) == t, || {
+                    format!("{}: čas klíče {t} s je jemnější než 1 ms.", object.name)
+                })?;
+                check(previous.is_none_or(|prev| t > prev), || {
+                    format!(
+                        "{}: klíče nejsou seřazené podle času nebo se čas opakuje.",
+                        object.name
+                    )
+                })?;
+                previous = Some(t);
+                check_xform(&format!("{} / klíč {t} s", object.name), &key.offset)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Rozparsuje a zvaliduje text projektu.
+    pub fn from_json(text: &str) -> Result<Self, ProjectError> {
+        // Nejdřív jen hlavička, aby novější verze dala srozumitelnou hlášku.
+        let header: serde_json::Value = serde_json::from_str(text).map_err(syntax_error)?;
+        if header.get("format").and_then(|v| v.as_str()) != Some(FORMAT_NAME) {
+            return Err(ProjectError::NotTms);
+        }
+        match header.get("version").and_then(|v| v.as_u64()) {
+            Some(v) if v == u64::from(FORMAT_VERSION) => {}
+            Some(v) => return Err(ProjectError::UnsupportedVersion(v)),
+            None => return Err(ProjectError::Invalid("chybí číslo verze.".into())),
+        }
+        let project: Project = serde_json::from_str(text).map_err(syntax_error)?;
+        project.validate()?;
+        Ok(project)
+    }
+
+    pub fn to_json(&self) -> Result<String, ProjectError> {
+        self.validate()?;
+        let mut text =
+            serde_json::to_string_pretty(self).map_err(|e| ProjectError::Syntax(e.to_string()))?;
+        text.push('\n');
+        Ok(text)
+    }
+
+    pub fn load(path: &Path) -> Result<Self, ProjectError> {
+        let io = |e: std::io::Error| ProjectError::Io(e.to_string());
+        let meta = fs::metadata(path).map_err(io)?;
+        if meta.len() > MAX_FILE_BYTES {
+            return Err(ProjectError::Invalid("soubor je větší než 16 MB.".into()));
+        }
+        Self::from_json(&fs::read_to_string(path).map_err(io)?)
+    }
+
+    /// Zapíše nejdřív do dočasného souboru a pak ho přejmenuje, takže
+    /// přerušené ukládání nepoškodí předchozí verzi.
+    pub fn save(&self, path: &Path) -> Result<(), ProjectError> {
+        let io = |e: std::io::Error| ProjectError::Io(e.to_string());
+        let text = self.to_json()?;
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".tmp");
+        let tmp = Path::new(&tmp);
+        let mut file = fs::File::create(tmp).map_err(io)?;
+        file.write_all(text.as_bytes()).map_err(io)?;
+        file.sync_all().map_err(io)?;
+        drop(file);
+        fs::rename(tmp, path).map_err(|e| {
+            let _ = fs::remove_file(tmp);
+            io(e)
+        })
+    }
+}
+
+fn syntax_error(e: serde_json::Error) -> ProjectError {
+    let message = e.to_string();
+    let detail = message.split(" at line ").next().unwrap_or_default();
+    ProjectError::Syntax(format!(
+        "řádek {}, sloupec {}: {detail}",
+        e.line(),
+        e.column()
+    ))
+}
+
+fn check(ok: bool, message: impl FnOnce() -> String) -> Result<(), ProjectError> {
+    if ok {
+        Ok(())
+    } else {
+        Err(ProjectError::Invalid(message()))
+    }
+}
+
+fn check_range(what: &str, values: &[f32], min: f32, max: f32) -> Result<(), ProjectError> {
+    check(
+        values
+            .iter()
+            .all(|v| v.is_finite() && *v >= min && *v <= max),
+        || format!("{what}: hodnota musí být v rozsahu {min} až {max}."),
+    )
+}
+
+fn check_xform(what: &str, x: &Xform) -> Result<(), ProjectError> {
+    check_range(
+        &format!("{what}: pozice"),
+        &x.position,
+        -MAX_POSITION,
+        MAX_POSITION,
+    )?;
+    check_range(
+        &format!("{what}: rotace"),
+        &x.rotation_deg,
+        -MAX_ROTATION_DEG,
+        MAX_ROTATION_DEG,
+    )?;
+    check_range(&format!("{what}: měřítko"), &x.scale, MIN_SCALE, MAX_SCALE)
+}

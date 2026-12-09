@@ -1,0 +1,253 @@
+//! Stav editoru a pojmenované akce. Tlačítka i klávesové zkratky jen řadí
+//! akce do fronty; budoucí vstupy (gamepad) mohou používat stejnou cestu.
+
+use std::path::Path;
+
+use bevy::ecs::system::NonSendMarker;
+use bevy::prelude::*;
+use bevy::window::{PrimaryWindow, WindowCloseRequested};
+use tms_core::camera::Orbit;
+use tms_core::{Mode, Session};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    NewProject,
+    OpenProject,
+    Save,
+    SaveAs,
+    Quit,
+    SetMode(Mode),
+    TogglePlay,
+    Rewind,
+    InsertKey,
+    DeleteKey,
+    PreviousKey,
+    NextKey,
+    ResetWorkView,
+}
+
+pub struct Status {
+    pub text: String,
+    pub is_error: bool,
+}
+
+#[derive(Resource, Default)]
+pub struct Editor {
+    pub session: Session,
+    /// Pracovní kamera; neukládá se do projektu.
+    pub orbit: Orbit,
+    pub status: Option<Status>,
+    pub queue: Vec<Action>,
+    /// Akce čekající na rozhodnutí o neuložených změnách.
+    pub confirm: Option<Action>,
+    /// Rozhodnutí z dialogu: akce a zda se má nejdřív uložit.
+    pub confirmed: Option<(Action, bool)>,
+}
+
+impl Editor {
+    pub fn info(&mut self, text: impl Into<String>) {
+        self.status = Some(Status {
+            text: text.into(),
+            is_error: false,
+        });
+    }
+
+    pub fn error(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        warn!("{text}");
+        self.status = Some(Status {
+            text,
+            is_error: true,
+        });
+    }
+
+    pub fn file_name(&self) -> String {
+        self.session
+            .path()
+            .and_then(Path::file_name)
+            .map_or_else(|| "bez názvu".into(), |n| n.to_string_lossy().into_owned())
+    }
+
+    pub fn open(&mut self, path: &Path) {
+        match self.session.open(path) {
+            Ok(()) => self.info(format!("Otevřeno: {}", path.display())),
+            Err(e) => self.error(format!(
+                "Soubor „{}“ se nepodařilo otevřít. {e} Aktuální projekt zůstal beze změny.",
+                path.display()
+            )),
+        }
+    }
+
+    /// Uloží do známé cesty, jinak se zeptá. Vrací `true` při úspěchu.
+    fn save(&mut self, ask: bool) -> bool {
+        let known = self.session.path().map(Path::to_path_buf);
+        let path = match known {
+            Some(path) if !ask => path,
+            _ => match file_dialog()
+                .set_file_name(self.suggested_name())
+                .save_file()
+            {
+                Some(path) => path,
+                None => return false,
+            },
+        };
+        let had_drafts = self.session.has_drafts();
+        match self.session.save_as(&path) {
+            Ok(()) => {
+                let note = if had_drafts {
+                    " Pozor: póza bez vloženého klíče se do souboru neukládá."
+                } else {
+                    ""
+                };
+                self.info(format!("Uloženo: {}{note}", path.display()));
+                true
+            }
+            Err(e) => {
+                self.error(format!("Projekt se nepodařilo uložit. {e}"));
+                false
+            }
+        }
+    }
+
+    fn suggested_name(&self) -> String {
+        self.session
+            .path()
+            .and_then(Path::file_name)
+            .map_or_else(|| "projekt.tms.json".into(), |n| n.to_string_lossy().into())
+    }
+
+    /// Provede akci, která zahazuje aktuální projekt (už bez dalšího dotazu).
+    /// Vrací `true`, pokud se má aplikace ukončit.
+    fn discard_and_run(&mut self, action: Action) -> bool {
+        match action {
+            Action::NewProject => {
+                self.session.new_project();
+                self.orbit = Orbit::default();
+                self.info("Nový projekt.");
+            }
+            Action::OpenProject => {
+                if let Some(path) = file_dialog().pick_file() {
+                    self.open(&path);
+                }
+            }
+            Action::Quit => return true,
+            _ => {}
+        }
+        false
+    }
+
+    /// Vrací `true`, pokud se má aplikace ukončit.
+    fn apply(&mut self, action: Action) -> bool {
+        match action {
+            Action::NewProject | Action::OpenProject | Action::Quit => {
+                // Zahodila by se i póza, která ještě není v klíči.
+                if self.session.is_dirty() || self.session.has_drafts() {
+                    self.confirm = Some(action);
+                } else {
+                    return self.discard_and_run(action);
+                }
+            }
+            Action::Save => {
+                self.save(false);
+            }
+            Action::SaveAs => {
+                self.save(true);
+            }
+            Action::SetMode(mode) => self.session.set_mode(mode),
+            Action::TogglePlay => self.session.toggle_play(),
+            Action::Rewind => self.session.rewind(),
+            Action::InsertKey => {
+                let time = self.session.time();
+                match self.session.insert_key() {
+                    Some(true) => self.info(format!("Klíč v čase {time:.3} s nahrazen.")),
+                    Some(false) => {
+                        let time = self.session.time();
+                        self.info(format!("Klíč vložen v čase {time:.3} s."));
+                    }
+                    None => self.error(
+                        "Klíč nelze vložit: vyber kostku, přepni na „Animace“ a zapni náhled animace.",
+                    ),
+                }
+            }
+            Action::DeleteKey => {
+                if self.session.delete_key() {
+                    self.info("Klíč smazán.");
+                } else {
+                    self.error("V aktuálním čase nemá vybraná kostka žádný klíč.");
+                }
+            }
+            Action::PreviousKey => self.jump_to_key(false),
+            Action::NextKey => self.jump_to_key(true),
+            Action::ResetWorkView => self.orbit = Orbit::default(),
+        }
+        false
+    }
+
+    fn jump_to_key(&mut self, forward: bool) {
+        let now = self.session.time();
+        let Some(object) = self.session.selected_object() else {
+            return;
+        };
+        let mut times = object.keys.iter().map(|k| k.time_s);
+        let target = if forward {
+            times.find(|t| *t > now + 0.0005)
+        } else {
+            times.rfind(|t| *t < now - 0.0005)
+        };
+        if let Some(time) = target {
+            self.session.pause();
+            self.session.seek(time);
+        }
+    }
+}
+
+fn file_dialog() -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().add_filter("Projekt TMS (*.json)", &["json"]);
+    // Pokud aplikace běží ze složky repozitáře, začni u ukázek.
+    // `canonicalize` na Windows přidává prefix `\\?\`, kterému dialog nerozumí.
+    match std::path::absolute("examples") {
+        Ok(path) if path.is_dir() => dialog.set_directory(path),
+        _ => dialog,
+    }
+}
+
+pub fn close_requests(
+    mut requests: MessageReader<WindowCloseRequested>,
+    mut editor: ResMut<Editor>,
+) {
+    if requests.read().count() > 0 {
+        editor.queue.push(Action::Quit);
+    }
+}
+
+/// Vykoná frontu akcí. `NonSendMarker` drží systém na hlavním vlákně kvůli
+/// nativním dialogům.
+pub fn run(
+    _main_thread: NonSendMarker,
+    mut editor: ResMut<Editor>,
+    mut exit: MessageWriter<AppExit>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
+) {
+    if let Some((action, save_first)) = editor.confirmed.take()
+        && (!save_first || editor.save(false))
+        && editor.discard_and_run(action)
+    {
+        exit.write(AppExit::Success);
+    }
+    for action in std::mem::take(&mut editor.queue) {
+        if editor.apply(action) {
+            exit.write(AppExit::Success);
+        }
+    }
+    let marker = if editor.session.is_dirty() { " *" } else { "" };
+    let title = format!("TMS – {}{marker}", editor.file_name());
+    if window.title != title {
+        window.title = title;
+    }
+}
+
+pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
+    if editor.session.is_playing() {
+        editor.session.tick(time.delta_secs_f64());
+    }
+}

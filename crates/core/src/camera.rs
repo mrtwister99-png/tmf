@@ -1,0 +1,97 @@
+//! Orbitální pracovní kamera a výběr objektu paprskem.
+//! Kamera se dívá ve směru své lokální osy −Z.
+
+use glam::{EulerRot, Quat, Vec2, Vec3};
+
+use crate::math::Pose;
+
+/// Svislý zorný úhel pracovní kamery.
+pub const WORK_FOV_Y_DEG: f32 = 45.0;
+
+/// Pracovní kamera editoru. Není součástí projektového souboru.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Orbit {
+    pub target: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+}
+
+impl Default for Orbit {
+    fn default() -> Self {
+        Self {
+            target: Vec3::new(0.0, 1.0, 0.0),
+            yaw: -0.45,
+            pitch: -0.35,
+            distance: 6.5,
+        }
+    }
+}
+
+impl Orbit {
+    pub fn rotation(&self) -> Quat {
+        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.0)
+    }
+
+    pub fn position(&self) -> Vec3 {
+        self.target + self.rotation() * Vec3::new(0.0, 0.0, self.distance)
+    }
+
+    /// Oblet; `delta` je tažení myší v bodech.
+    pub fn orbit(&mut self, delta: Vec2) {
+        self.yaw -= delta.x * 0.008;
+        self.pitch = (self.pitch - delta.y * 0.008).clamp(-1.5, 1.5);
+    }
+
+    /// Posun pohledu; scéna se „drží“ pod kurzorem.
+    pub fn pan(&mut self, delta: Vec2, view_height: f32) {
+        let per_point =
+            2.0 * self.distance * (WORK_FOV_Y_DEG.to_radians() * 0.5).tan() / view_height.max(1.0);
+        let rotation = self.rotation();
+        self.target += rotation * Vec3::new(-delta.x, delta.y, 0.0) * per_point;
+    }
+
+    /// Přiblížení; kladné `steps` přibližuje.
+    pub fn zoom(&mut self, steps: f32) {
+        self.distance = (self.distance * 0.9_f32.powf(steps)).clamp(1.0, 60.0);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ray {
+    pub origin: Vec3,
+    pub direction: Vec3,
+}
+
+/// Paprsek z kamery bodem pohledu v normalizovaných souřadnicích
+/// (`x`, `y` v rozsahu −1..1, +y nahoru).
+pub fn view_ray(position: Vec3, rotation: Quat, fov_y_deg: f32, aspect: f32, ndc: Vec2) -> Ray {
+    let half = (fov_y_deg.to_radians() * 0.5).tan();
+    let local = Vec3::new(ndc.x * half * aspect, ndc.y * half, -1.0);
+    Ray {
+        origin: position,
+        direction: (rotation * local).normalize(),
+    }
+}
+
+/// Vzdálenost k průsečíku s krychlí o hraně 1 transformovanou pózou.
+pub fn ray_cube(ray: Ray, pose: &Pose) -> Option<f32> {
+    // Paprsek převedený do lokálních souřadnic krychle; parametr t se nemění.
+    let inverse = pose.rotation.inverse();
+    let origin = inverse * (ray.origin - pose.position) / pose.scale;
+    let direction = inverse * ray.direction / pose.scale;
+    let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
+    for axis in 0..3 {
+        if direction[axis].abs() < 1e-9 {
+            if origin[axis].abs() > 0.5 {
+                return None;
+            }
+            continue;
+        }
+        let a = (-0.5 - origin[axis]) / direction[axis];
+        let b = (0.5 - origin[axis]) / direction[axis];
+        near = near.max(a.min(b));
+        far = far.min(a.max(b));
+    }
+    (near <= far && far >= 0.0).then_some(near.max(0.0))
+}
