@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use glam::{Quat, Vec2, Vec3};
-use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
+use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, view_ray};
 use tms_core::material::{DENSITY, SPEED, WIDTH};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
@@ -333,17 +333,38 @@ fn rounding_from_number_fields_does_not_create_keys() {
 fn projector_flies_like_a_game_character() {
     let mut p = Project::default().projector;
     p.position = [0.0, 1.0, 5.0];
-    p.rotation_deg = [-20.0, 0.0, 0.0];
+    p.rotation_deg = [0.0, 0.0, 0.0];
     let forward = Fly {
         forward: 1.0,
         ..Fly::default()
     };
-    // Vpřed vodorovně k −Z, i když se kamera dívá dolů.
     fly(&mut p, forward, 1.0);
     assert!(close(
         Vec3::from_array(p.position),
         Vec3::new(0.0, 1.0, 3.0)
     ));
+    // Pohled 30° vzhůru: vpřed zároveň stoupá, vzad klesá zpět.
+    p.rotation_deg[0] = 30.0;
+    fly(&mut p, forward, 1.0);
+    assert!((p.position[1] - 2.0).abs() < 1e-4);
+    assert!((p.position[2] - (3.0 - 3.0_f32.sqrt())).abs() < 1e-4);
+    let back = Fly {
+        forward: -1.0,
+        ..Fly::default()
+    };
+    fly(&mut p, back, 1.0);
+    assert!(close(
+        Vec3::from_array(p.position),
+        Vec3::new(0.0, 1.0, 3.0)
+    ));
+    // Kolečko myši mění jen výšku, nezávisle na pohledu.
+    lift(&mut p, 0.5);
+    lift(&mut p, -0.5);
+    assert!(close(
+        Vec3::from_array(p.position),
+        Vec3::new(0.0, 1.0, 3.0)
+    ));
+    p.rotation_deg[0] = 0.0;
     // Doleva o 90° a vpřed míří k −X.
     let left = Fly {
         turn: 1.0,

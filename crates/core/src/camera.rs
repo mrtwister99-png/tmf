@@ -28,8 +28,9 @@ fn wrap_deg(angle: f32) -> f32 {
     (angle + 180.0).rem_euclid(360.0) - 180.0
 }
 
-/// Posune projektor jako postavu ve hře: pohyb vpřed je vodorovný, i když se
-/// kamera dívá nahoru nebo dolů.
+/// Posune projektor jako postavu při létání ve hře: vpřed a vzad se pohybuje
+/// přesně tam, kam se dívá (i nahoru a dolů). Úkrok je vodorovný a `lift`
+/// svislý.
 pub fn fly(projector: &mut Projector, input: Fly, dt: f32) {
     if input == Fly::default() {
         return;
@@ -38,10 +39,21 @@ pub fn fly(projector: &mut Projector, input: Fly, dt: f32) {
         let yaw = projector.rotation_deg[1] + input.turn * FLY_TURN_DEG * dt;
         projector.rotation_deg[1] = wrap_deg(yaw);
     }
-    let heading = Quat::from_rotation_y(projector.rotation_deg[1].to_radians());
-    let step = (heading * Vec3::new(input.strafe, 0.0, -input.forward) + Vec3::Y * input.lift)
-        * FLY_SPEED
-        * dt;
+    let [pitch, yaw, _] = projector.rotation_deg.map(f32::to_radians);
+    let heading = Quat::from_rotation_y(yaw);
+    let view = heading * Quat::from_rotation_x(pitch) * Vec3::NEG_Z;
+    let direction = view * input.forward + heading * Vec3::X * input.strafe + Vec3::Y * input.lift;
+    move_projector(projector, direction * FLY_SPEED * dt);
+}
+
+/// Svislý posun o danou vzdálenost v metrech (kolečko myši).
+pub fn lift(projector: &mut Projector, metres: f32) {
+    if metres != 0.0 && metres.is_finite() {
+        move_projector(projector, Vec3::Y * metres);
+    }
+}
+
+fn move_projector(projector: &mut Projector, step: Vec3) {
     let position = Vec3::from_array(projector.position) + step;
     projector.position = position
         .clamp(Vec3::splat(-MAX_POSITION), Vec3::splat(MAX_POSITION))

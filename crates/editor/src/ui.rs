@@ -7,7 +7,7 @@ use bevy_egui::egui::{
     RichText, Sense, Slider, SliderClamping, Stroke, TextureId, Ui, vec2,
 };
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
+use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, view_ray};
 use tms_core::project::{
     MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
     MIN_FOV_DEG, MIN_SCALE,
@@ -940,8 +940,8 @@ fn projector_image(
 fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
     ui.colored_label(ACCENT, "JSI V KAMEŘE PROJEKTORU – Esc pro návrat");
     ui.weak(
-        "Šipka nahoru/W vpřed · dolů/S vzad · vlevo/A a vpravo/D otáčení · Q/E úkrok · PageUp/PageDown výška · \
-         Shift rychleji · tažení myší rozhlížení · obě tlačítka myši vpřed",
+        "Létáš, kam se díváš: tažením myší zamiř (i nahoru nebo dolů) a drž obě tlačítka nebo W / šipku nahoru. \
+         Kolečko výš a níž · S / šipka dolů vzad · A, D a šipky do stran otáčení · Q, E úkrok · PageUp, PageDown výška · Shift rychleji",
     );
     let response = projector_image(ui, texture, resolution, Sense::click_and_drag(), false);
     let ctx = ui.ctx().clone();
@@ -978,8 +978,16 @@ fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UV
         input.forward = 1.0;
     }
 
+    // Kolečko nad obrazem: jeden zub je asi 0,2 m výšky.
+    let scroll = if response.hovered() || response.is_pointer_button_down_on() {
+        ui.input(|i| i.smooth_scroll_delta().y)
+    } else {
+        0.0
+    };
+
     let projector = &mut editor.session.project.projector;
     fly(projector, input, dt * boost);
+    lift(projector, scroll / 50.0 * 0.25 * boost);
     if response.dragged() {
         let delta = response.drag_delta();
         look(projector, bevy::math::Vec2::new(delta.x, delta.y));

@@ -116,15 +116,15 @@ Tlačítko **Vstoupit do kamery** vpravo nahoře zobrazí obraz projektoru přes
 
 | Akce | Ovládání |
 |---|---|
-| Vpřed / vzad | šipka nahoru / dolů, `W` / `S`; vpřed i obě tlačítka myši |
+| Vpřed / vzad **ve směru pohledu** | šipka nahoru / dolů, `W` / `S`; vpřed i obě tlačítka myši |
 | Otáčení | šipka vlevo / vpravo, `A` / `D` |
 | Úkrok | `Q` / `E` |
-| Výš / níž | `PageUp` / `PageDown` |
+| Svisle výš / níž | kolečko myši nad obrazem (asi 0,2 m na zub), `PageUp` / `PageDown` |
 | Rychleji | držet `Shift` |
 | Rozhlížení | tažení levým nebo pravým tlačítkem po obrazu |
 | Odejít | `Esc` nebo **Opustit kameru** |
 
-Pohyb vpřed je vodorovný i při pohledu nahoru či dolů. Změny se ukládají do projektu (poloha projektoru není animovaná). **Výchozí poloha projektoru** vrátí tovární nastavení.
+Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka (nebo `W`) – stoupáte; zamiřte dolů – klesáte. Při vodorovném pohledu zůstává výška stejná. Úkrok `Q` / `E` je vždy vodorovný. Projektor lze dostat i pod podlahu. Změny se ukládají do projektu (poloha projektoru není animovaná). **Výchozí poloha projektoru** vrátí tovární nastavení.
 
 ## Soubory
 

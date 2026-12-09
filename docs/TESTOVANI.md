@@ -54,7 +54,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 | 8 | Otevřít soubor s obsahem `{ poskozeny` | červená chybová zpráva, projekt beze změny |
 | 9 | Nový, Animace, čas 5 s, Měřítko – Vše na 2, přehrát | klíče v 0 a 5 s, kostka se plynule zvětšuje |
 | 11 | Horní levé dát měřítko 0,5; označit ji i Horní pravou, vytvořit skupinu, Velikost `100`, pak `0` | měřítka 1 a 2, po `0` zpět 0,5 a 1 |
-| 10 | Vstoupit do kamery: šipky, tažení myší, obě tlačítka, `Esc` | pohyb a rozhlížení jako ve hře, návrat do editoru |
+| 10 | Vstoupit do kamery: šipky, tažení myší, obě tlačítka, kolečko, `Esc` | létání ve směru pohledu (nahoru i dolů), kolečko mění výšku, návrat do editoru |
 
 ## Co skutečně proběhlo (9. 12. 2026, Windows 11, RTX 4080 Laptop, Vulkan)
 
@@ -77,6 +77,10 @@ Ovládání nebylo fyzickou myší: dočasný kód (není v repozitáři) vklád
 
 Po tomto ověření se už měnila jen dokumentace.
 
+### Létání v kameře projektoru (po M2, stejným způsobem)
+
+Kolečko změnilo jen výšku; po zamíření vzhůru a držení obou tlačítek projektor stoupal, po zamíření dolů se šipkou nahoru klesal. Skutečné kolečko a touchpad nezkoušel nikdo.
+
 ### Starší ověření (stejným způsobem)
 
 M1 kroky 1–8 (v první verzi), automatické klíčování a řízení kamery projektoru (kroky 9 a 10), skupiny (krok 11). Po přidání M2 se v okně znovu neprocházely.
@@ -90,7 +94,7 @@ M1 kroky 1–8 (v první verzi), automatické klíčování a řízení kamery p
 - [ ] Volby „Uložit a pokračovat“ a „Zahodit změny“; zavření okna křížkem s neuloženými změnami.
 - [ ] Pocit z ovládání skutečnou myší a touchpadem (citlivost obletu, posunu, zoomu).
 - [ ] Vizuální plynulost přehrávání a smyčky.
-- [ ] Pocit z řízení kamery (rychlost pohybu a citlivost myši), `Q`/`E` a `Shift`.
+- [ ] Pocit z řízení kamery (rychlost pohybu, citlivost myši a kolečka), `Q`/`E` a `Shift`.
 - [ ] Menší okno, jiné měřítko Windows (testováno 1600×900 bodů při 125 %) a změna velikosti panelu projektoru.
 - [ ] Všechny klávesové zkratky (ověřeny jen mezerník, `F`, `Esc` a `Ctrl+G`).
 - [ ] Jiná grafická karta, Linux, macOS.

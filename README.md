@@ -9,7 +9,7 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - Úprava pozice, rotace (ve stupních) a měřítka každé kostky posuvníky i přesnými čísly.
 - Oddělené režimy **Rozmístění** (základní poloha) a **Animace** (póza vůči základu).
 - Vlastní animace klíči: úprava v režimu Animace rovnou zapíše klíč (první doplní i klíč v 0 s); nastavitelná délka klipu, časová osa, vložení/nahrazení/smazání klíče, přehrávání, pauza, smyčka.
-- „Vstup do kamery“: ruční řízení projektoru šipkami / WASD a myší.
+- „Vstup do kamery“: létání projektorem ve směru pohledu šipkami / WASD a myší, kolečkem výška.
 - Pracovní pohled s obletem, posunem a přiblížením a vedle něj čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
 - Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
