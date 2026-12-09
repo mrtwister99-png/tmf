@@ -11,7 +11,7 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
 use tms_core::camera::WORK_FOV_Y_DEG;
 use tms_core::math::quat_from_deg;
-use tms_core::{Object, Session};
+use tms_core::{Object, Pose, Session, Shape};
 
 use crate::actions::Editor;
 use crate::effect::{CubeMaterial, StripesExtension, uniform_for};
@@ -21,9 +21,9 @@ const SCENE_LAYER: usize = 0;
 /// Vrstva pomůcek editoru (vidí jen pracovní kamera).
 const HELPER_LAYER: usize = 1;
 
-/// Vazba entity na uložitelný identifikátor objektu.
+/// Vazba entity na uložitelný identifikátor a tvar objektu.
 #[derive(Component)]
-pub struct SceneObject(pub String);
+pub struct SceneObject(pub String, pub Shape);
 
 #[derive(Component)]
 pub struct WorkCamera;
@@ -41,7 +41,8 @@ pub struct Views {
 
 #[derive(Resource)]
 pub struct CubeAssets {
-    mesh: Handle<Mesh>,
+    cube: Handle<Mesh>,
+    sphere: Handle<Mesh>,
 }
 
 fn target_image(size: UVec2) -> Image {
@@ -63,7 +64,8 @@ pub fn setup(
     config.line.width = 2.0;
 
     commands.insert_resource(CubeAssets {
-        mesh: meshes.add(beveled_cube(0.012)),
+        cube: meshes.add(beveled_cube(0.012)),
+        sphere: meshes.add(sphere_mesh()),
     });
 
     let views = Views {
@@ -161,7 +163,8 @@ pub fn sync_objects(
     let session = &editor.session;
     let mut present = Vec::new();
     for (entity, id, mut transform, material) in &mut objects {
-        match session.project.object(&id.0) {
+        // Stejné ID může po smazání patřit objektu jiného tvaru.
+        match session.project.object(&id.0).filter(|o| o.shape == id.1) {
             Some(object) => {
                 let pose = session.displayed_pose(object);
                 transform.set_if_neq(Transform {
@@ -186,8 +189,11 @@ pub fn sync_objects(
         if !present.contains(&object.id.as_str()) {
             let pose = session.displayed_pose(object);
             commands.spawn((
-                SceneObject(object.id.clone()),
-                Mesh3d(assets.mesh.clone()),
+                SceneObject(object.id.clone(), object.shape),
+                Mesh3d(match object.shape {
+                    Shape::Cube => assets.cube.clone(),
+                    Shape::Sphere => assets.sphere.clone(),
+                }),
                 MeshMaterial3d(materials.add(cube_material(session, object))),
                 Transform {
                     translation: pose.position,
@@ -252,6 +258,44 @@ pub fn sync_cameras(
     }
 }
 
+/// Obrys krychle (hrany) nebo koule (tři kružnice).
+fn outline(gizmos: &mut Gizmos, shape: Shape, pose: &Pose, grow: f32, color: Color) {
+    let transform = Transform {
+        translation: pose.position,
+        rotation: pose.rotation,
+        scale: pose.scale * grow,
+    };
+    match shape {
+        Shape::Cube => gizmos.cube(transform, color),
+        Shape::Sphere => {
+            for axis in 0..3 {
+                let ring = (0..=48).map(|i| {
+                    let angle = i as f32 / 48.0 * std::f32::consts::TAU;
+                    let mut point = Vec3::ZERO;
+                    point[(axis + 1) % 3] = angle.cos() * 0.5;
+                    point[(axis + 2) % 3] = angle.sin() * 0.5;
+                    transform.transform_point(point)
+                });
+                gizmos.linestrip(ring, color);
+            }
+        }
+    }
+}
+
+/// Koule o průměru 1 s lokální pozicí v UV kanálech jako u krychle.
+fn sphere_mesh() -> Mesh {
+    let mesh = Sphere::new(0.5).mesh().uv(64, 48);
+    let positions: Vec<[f32; 3]> = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .and_then(|a| a.as_float3())
+        .map(<[_]>::to_vec)
+        .unwrap_or_default();
+    let uv_xy: Vec<[f32; 2]> = positions.iter().map(|p| [p[0], p[1]]).collect();
+    let uv_z: Vec<[f32; 2]> = positions.iter().map(|p| [p[2], 0.0]).collect();
+    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv_xy)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_z)
+}
+
 /// Mřížka, obrys výběru a znázornění projektoru – pouze pracovní pohled.
 pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     let grid = Color::srgb(0.28, 0.3, 0.35);
@@ -272,31 +316,27 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     );
 
     let session = &editor.session;
-    // Nestínované barvy efektu schovají tvar, proto obrysy hran kostek.
+    // Nestínované barvy efektu schovají tvar, proto obrysy objektů.
     if !editor.hide_edges {
         for object in &session.project.objects {
             let has_effect = object.material.is_some() || !object.face_materials.is_empty();
             if has_effect && !session.is_selected(&object.id) {
-                let pose = session.displayed_pose(object);
-                gizmos.cube(
-                    Transform {
-                        translation: pose.position,
-                        rotation: pose.rotation,
-                        scale: pose.scale * 1.003,
-                    },
+                outline(
+                    &mut gizmos,
+                    object.shape,
+                    &session.displayed_pose(object),
+                    1.003,
                     Color::srgba(1.0, 1.0, 1.0, 0.45),
                 );
             }
         }
     }
     for object in session.selected_objects() {
-        let pose = session.displayed_pose(object);
-        gizmos.cube(
-            Transform {
-                translation: pose.position,
-                rotation: pose.rotation,
-                scale: pose.scale * 1.03,
-            },
+        outline(
+            &mut gizmos,
+            object.shape,
+            &session.displayed_pose(object),
+            1.03,
             Color::srgb(1.0, 0.55, 0.0),
         );
     }

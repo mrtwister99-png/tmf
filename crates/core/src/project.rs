@@ -13,9 +13,9 @@ use crate::math::Xform;
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
-/// Verze 2 přidala skupiny, verze 3 materiály. Starší soubory se otevřou a uloží
-/// jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 3;
+/// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule. Starší soubory se
+/// otevřou a uloží jako aktuální verze.
+pub const FORMAT_VERSION: u32 = 4;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -81,6 +81,8 @@ pub struct Projector {
 pub enum Shape {
     /// Krychle o hraně 1 m se středem v počátku.
     Cube,
+    /// Koule o průměru 1 m se středem v počátku. Nemá samostatné stěny.
+    Sphere,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -314,6 +316,10 @@ impl Project {
             }
         }
         for object in &self.objects {
+            check(
+                object.shape == Shape::Cube || object.face_materials.is_empty(),
+                || format!("koule „{}“ nemá stěny k přepsání.", object.name),
+            )?;
             for id in object.material.iter().chain(object.face_materials.values()) {
                 check(material_ids.contains(id.as_str()), || {
                     format!(
@@ -369,14 +375,19 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
+            check(
+                project.objects.iter().all(|o| o.shape == Shape::Cube),
+                || "verze starší než 4 koule neobsahují.".into(),
+            )?;
             check(project.version >= 2 || project.groups.is_empty(), || {
                 "verze 1 skupiny neobsahuje.".into()
             })?;
-            let no_materials = project.materials.is_empty()
-                && project
-                    .objects
-                    .iter()
-                    .all(|o| o.material.is_none() && o.face_materials.is_empty());
+            let no_materials = project.version >= 3
+                || project.materials.is_empty()
+                    && project
+                        .objects
+                        .iter()
+                        .all(|o| o.material.is_none() && o.face_materials.is_empty());
             check(no_materials, || {
                 "verze starší než 3 materiály neobsahují.".into()
             })?;

@@ -5,12 +5,14 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 ## Co aplikace umí
 
 - Čtyři samostatné bílé kostky (dvě dole, dvě na nich), výběr v seznamu i kliknutím.
+- Přidávání krychlí a koulí, duplikace, mazání a přejmenování objektů i skupin; Zpět a Znovu (`Ctrl+Z`, `Ctrl+Y`).
+- Tři záložky pohledů – Pracovní pohled, Projekční výstup, Monster mód – vždy jedna scéna přes celý střed.
 - Označení více kostek, pojmenované skupiny a jejich společná úprava; velikost se mění v procentech u každé kostky zvlášť.
 - Úprava pozice, rotace (ve stupních) a měřítka každé kostky posuvníky i přesnými čísly.
 - Oddělené režimy **Rozmístění** (základní poloha) a **Animace** (póza vůči základu).
 - Vlastní animace klíči: úprava v režimu Animace rovnou zapíše klíč (první doplní i klíč v 0 s); nastavitelná délka klipu, časová osa, vložení/nahrazení/smazání klíče, přehrávání, pauza, smyčka.
 - „Vstup do kamery“: létání projektorem ve směru pohledu šipkami / WASD a myší, kolečkem výška.
-- Pracovní pohled s obletem, posunem a přiblížením a vedle něj čistý náhled virtuálního projektoru se samostatnou kamerou.
+- Pracovní pohled s obletem, posunem a přiblížením a čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
 - Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
 - **Monster mód**: velký projekční obraz a tři živé posuvníky; živé změny se samy neukládají.
@@ -48,7 +50,7 @@ cargo run --release
 cargo run -- examples/m2-pruhy.tms.json
 ```
 
-Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** vpravo záložka **Materiál** → **▶ Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
+Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** nahoře záložka **Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
 
 ## Ukázkový projekt s animací
 

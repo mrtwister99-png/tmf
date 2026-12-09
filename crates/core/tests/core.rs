@@ -1,11 +1,15 @@
 use std::path::{Path, PathBuf};
 
 use glam::{Quat, Vec2, Vec3};
-use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, view_ray};
+use tms_core::camera::{
+    Fly, Orbit, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, ray_object, view_ray,
+};
 use tms_core::material::{DENSITY, SPEED, WIDTH};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
-use tms_core::{Face, GroupDelta, Keyframe, Mapping, Mode, Project, ProjectError, Session, Xform};
+use tms_core::{
+    Face, GroupDelta, Keyframe, Mapping, Mode, Project, ProjectError, Session, Shape, Xform,
+};
 
 const TOP_RIGHT: &str = "cube-top-right";
 const TOP_LEFT: &str = "cube-top-left";
@@ -211,7 +215,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 3", "\"version\": 99"),
+            good.replace("\"version\": 4", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -616,7 +620,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 3);
+    assert_eq!(reopened.project.version, 4);
     assert_eq!(
         reopened
             .project
@@ -807,4 +811,117 @@ fn staying_in_animation_mode_keeps_playing() {
     s.set_mode(Mode::Animation);
     s.set_preview(true);
     assert!(s.is_playing());
+}
+
+#[test]
+fn undo_and_redo_restore_whole_steps() {
+    let mut s = Session::default();
+    let original = s.project.clone();
+    assert!(!s.can_undo());
+    assert!(!s.undo());
+    s.select_only(TOP_RIGHT);
+    // Tažení posuvníku: mnoho mezihodnot, jeden krok historie.
+    for i in 1..=10 {
+        let mut base = s.editable_values(TOP_RIGHT).unwrap();
+        base.position[2] = -0.1 * i as f32;
+        s.set_values(TOP_RIGHT, base);
+    }
+    s.commit_history();
+    let moved = s.project.clone();
+    s.add_object(Shape::Sphere).unwrap();
+    s.commit_history();
+    let with_sphere = s.project.clone();
+
+    assert!(s.undo());
+    assert_eq!(s.project, moved);
+    // Smazaný objekt nezůstane ve výběru.
+    assert!(s.selection().is_empty());
+    assert!(s.undo());
+    assert_eq!(s.project, original);
+    assert!(!s.is_dirty());
+    assert!(!s.undo());
+    assert!(s.redo());
+    assert!(s.redo());
+    assert_eq!(s.project, with_sphere);
+    assert!(!s.redo());
+
+    // Nová změna po Zpět zahodí větev Znovu; nezapsaná změna jde také vrátit.
+    s.undo();
+    s.project.clip.looping = true;
+    assert!(!s.can_redo());
+    assert!(s.undo());
+    assert_eq!(s.project, moved);
+}
+
+#[test]
+fn objects_can_be_added_duplicated_renamed_and_removed() {
+    let dir = TempDir::new("objects");
+    let mut s = Session::default();
+    s.add_object(Shape::Cube).unwrap();
+    s.add_object(Shape::Sphere).unwrap();
+    assert_eq!(s.project.objects.len(), 6);
+    assert_eq!(s.project.objects[5].name, "Koule 1");
+    assert!(s.project.objects[5].base.position[0] > s.project.objects[4].base.position[0]);
+    let sphere = s.selection()[0].clone();
+    let material = s.add_material().unwrap();
+    s.assign_material(&material);
+    // Koule nemá stěny.
+    s.set_face_material(&sphere, Face::Front, Some(&material));
+    assert!(s.project.object(&sphere).unwrap().face_materials.is_empty());
+    s.rename_object(&sphere, "  Měsíc ");
+    s.rename_object(&sphere, "   ");
+    assert_eq!(s.project.object(&sphere).unwrap().name, "Měsíc");
+
+    // Duplikace skupiny: stejné rozestupy, klíče, materiál a nová skupina.
+    s.set_selection([TOP_LEFT.into(), TOP_RIGHT.into()]);
+    s.create_group().unwrap();
+    s.set_mode(Mode::Animation);
+    s.seek(2.0);
+    s.set_values(TOP_LEFT, Xform::at(0.0, 1.0, 0.0));
+    assert_eq!(s.duplicate_selection().unwrap(), 2);
+    let copies: Vec<_> = s.selected_objects().cloned().collect();
+    let left = s.project.object(TOP_LEFT).unwrap();
+    assert_eq!(copies[0].keys, left.keys);
+    assert!(copies[0].base.position[0] > s.project.object(TOP_RIGHT).unwrap().base.position[0]);
+    let spacing = copies[1].base.position[0] - copies[0].base.position[0];
+    assert!((spacing - 1.04).abs() < 1e-5);
+    assert_eq!(s.project.groups.len(), 2);
+    assert_eq!(s.selected_group().unwrap().name, "Skupina 1 – kopie");
+
+    // Uložení koule a načtení.
+    let path = dir.path("koule.tms.json");
+    s.save_as(&path).unwrap();
+    assert_eq!(Project::load(&path).unwrap(), s.project);
+
+    assert_eq!(s.remove_selection().unwrap(), 2);
+    assert_eq!(s.project.groups.len(), 1);
+    assert!(s.project.validate().is_ok());
+    let all: Vec<String> = s.project.objects.iter().map(|o| o.id.clone()).collect();
+    s.set_selection(all);
+    assert!(s.remove_selection().is_err());
+    assert_eq!(s.project.objects.len(), 6);
+}
+
+#[test]
+fn spheres_need_version_4_and_have_no_faces() {
+    let mut s = Session::default();
+    s.add_object(Shape::Sphere).unwrap();
+    let text = s.project.to_json().unwrap();
+    let old = text.replace("\"version\": 4", "\"version\": 3");
+    assert!(Project::from_json(&old).is_err());
+    let mut bad = s.project.clone();
+    let id = s.add_material().unwrap();
+    bad.materials = s.project.materials.clone();
+    bad.objects[4].face_materials.insert(Face::Top, id);
+    assert!(bad.validate().is_err());
+}
+
+#[test]
+fn picking_a_sphere_ignores_the_corners_of_its_box() {
+    let pose = Xform::at(0.0, 0.0, 0.0).pose();
+    let ray = |x: f32| view_ray(Vec3::new(x, x, 3.0), Quat::IDENTITY, 45.0, 1.0, Vec2::ZERO);
+    assert!(ray_object(ray(0.0), Shape::Sphere, &pose).is_some());
+    // Roh obálky: krychli zasáhne, kouli ne.
+    assert!(ray_object(ray(0.45), Shape::Cube, &pose).is_some());
+    assert!(ray_object(ray(0.45), Shape::Sphere, &pose).is_none());
 }

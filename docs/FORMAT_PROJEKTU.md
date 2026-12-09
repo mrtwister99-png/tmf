@@ -1,6 +1,6 @@
-# Formát projektu, verze 3
+# Formát projektu, verze 4
 
-Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
+Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
 ## Jednotky a osy
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 3,
+  "version": 4,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -55,7 +55,7 @@ Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "fro
 | Pole | Význam | Platné hodnoty |
 |---|---|---|
 | `format` | identifikace souboru | přesně `tms-project` |
-| `version` | verze formátu | `3` (čtou se i `1` a `2`) |
+| `version` | verze formátu | `4` (čtou se i `1` až `3`) |
 | `clip.duration_s` | délka klipu | 0,1 až 3600 |
 | `clip.loop` | přehrávat ve smyčce | `true` / `false` |
 | `projector.position` | poloha virtuálního projektoru | −1000 až 1000 |
@@ -65,7 +65,7 @@ Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "fro
 | `objects` | seznam objektů | 1 až 256 |
 | `objects[].id` | stabilní identifikátor | neprázdný, jedinečný |
 | `objects[].name` | zobrazovaný název | neprázdný |
-| `objects[].shape` | tvar; krychle o hraně 1 m | `cube` |
+| `objects[].shape` | tvar: krychle o hraně 1 m nebo koule o průměru 1 m | `cube`, `sphere` (koule nesmí mít `face_materials`) |
 | `objects[].base` | základní (fyzická) poloha | pozice a rotace jako výše, měřítko 0,01 až 100 |
 | `objects[].keys` | klíče animace | nejvýše 10 000 |
 | `keys[].time_s` | čas klíče | 0 až `duration_s`, celé milisekundy, vzestupně bez opakování |
@@ -111,7 +111,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1, 2 nebo 3,
+- jiná `version` než 1 až 4, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -125,5 +125,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **1** – bez skupin a materiálů.
 - **2** – přidává `groups`.
 - **3** – přidává `materials`, `objects[].material` a `objects[].face_materials`.
+- **4** – přidává tvar `sphere`.
 
-Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 3 vznikne až uložením. Sestavení starší než M2 soubor verze 3 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 4 vznikne až uložením. Starší sestavení soubor verze 4 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

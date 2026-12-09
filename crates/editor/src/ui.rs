@@ -2,19 +2,20 @@
 //! a klíče řadí jako [`Action`], aby proběhly až po zpracování všech polí.
 
 use bevy::prelude::{Local, Res, ResMut, Result, UVec2};
+use bevy_egui::egui::text::{CCursor, CCursorRange};
 use bevy_egui::egui::{
     self, Align2, Color32, DragValue, FontId, Key, KeyboardShortcut, Modifiers, Panel, Pos2, Rect,
     RichText, Sense, Slider, SliderClamping, Stroke, TextureId, Ui, vec2,
 };
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, view_ray};
+use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_object, view_ray};
 use tms_core::project::{
     MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
     MIN_FOV_DEG, MIN_SCALE,
 };
-use tms_core::{Mode, Object, Session};
+use tms_core::{Mode, Object, Session, Shape};
 
-use crate::actions::{Action, Editor, Tab};
+use crate::actions::{Action, Editor, Rename, RenameTarget, Tab, View};
 use crate::material_ui::{material_tab, monster_panel};
 use crate::scene::Views;
 
@@ -51,7 +52,10 @@ pub fn draw(
         .get(&views.projector)
         .map_or(UVec2::ONE, |i| i.size());
 
-    if editor.monster {
+    // Horní lišta je ve všech pohledech, aby šlo mezi nimi přepínat.
+    Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
+
+    if editor.view == View::Monster {
         Panel::bottom("monster")
             .exact_size(250.0)
             .show(&mut root, |ui| monster_panel(ui, editor));
@@ -59,12 +63,12 @@ pub fn draw(
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
         });
         confirm_dialog(ctx, editor);
+        record_history(ctx, editor);
         return Ok(());
     }
 
     // Pořadí je záměrné: vlastnosti se zpracují dřív než časová osa a výběr,
     // takže rozepsaná hodnota se potvrdí ještě pro původní objekt a čas.
-    Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
     Panel::left("objects")
         .exact_size(320.0)
         .show(&mut root, |ui| {
@@ -99,37 +103,54 @@ pub fn draw(
                 Tab::Material => material_tab(ui, editor),
             });
         });
-    if editor.flying {
-        egui::CentralPanel::default().show(&mut root, |ui| {
-            fly_view(ui, editor, projector_texture, resolution);
-        });
-    } else {
-        let projector_width = (root.available_width() * 0.40).max(240.0);
-        Panel::right("projector_view")
-            .resizable(true)
-            .default_size(projector_width)
-            .show(&mut root, |ui| {
-                ui.strong("Projekční výstup");
-                ui.weak("Čistý obraz z virtuálního projektoru");
-                projector_image(ui, projector_texture, resolution, Sense::hover(), false);
-            });
-        egui::CentralPanel::default().show(&mut root, |ui| {
-            work_view(ui, editor, &mut views, work_texture);
-        });
-    }
+    // Vždy jen jedna scéna přes celý střed.
+    egui::CentralPanel::default().show(&mut root, |ui| match editor.view {
+        View::Projector if editor.flying => fly_view(ui, editor, projector_texture, resolution),
+        View::Projector => projector_view(ui, editor, projector_texture, resolution),
+        _ => work_view(ui, editor, &mut views, work_texture),
+    });
 
     confirm_dialog(ctx, editor);
+    record_history(ctx, editor);
     Ok(())
+}
+
+/// Uzavře krok historie, jakmile uživatel nic nedrží a nepíše; celé tažení
+/// posuvníku nebo let kamerou je tak jeden krok Zpět.
+fn record_history(ctx: &egui::Context, editor: &mut Editor) {
+    let idle = ctx.input(|i| {
+        !i.pointer.any_down()
+            && i.keys_down.is_empty()
+            && i.smooth_scroll_delta() == egui::Vec2::ZERO
+    });
+    if idle && !ctx.text_edit_focused() {
+        editor.session.commit_history();
+    }
+}
+
+fn projector_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
+    ui.horizontal(|ui| {
+        ui.strong("Projekční výstup");
+        if ui
+            .button("Vstoupit do kamery")
+            .on_hover_text("Ruční řízení projektoru šipkami a myší")
+            .clicked()
+        {
+            editor.queue.push(Action::ToggleProjectorControl);
+        }
+    });
+    ui.weak("Čistý obraz z virtuálního projektoru");
+    projector_image(ui, texture, resolution, Sense::hover(), true);
 }
 
 fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     if ctx.text_edit_focused() || editor.confirm.is_some() {
         return;
     }
-    if editor.monster {
+    if editor.view == View::Monster {
         // Při hraní jen zkratky, které nemohou omylem upravit scénu ani klíče.
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            editor.queue.push(Action::ExitMonster);
+            editor.queue.push(Action::SetView(View::Work));
         }
         for (modifiers, key, action) in [
             (Modifiers::COMMAND, Key::S, Action::Save),
@@ -146,6 +167,11 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     // Specifičtější zkratky musí být první.
     let table = [
         (command_shift, Key::S, Action::SaveAs),
+        (command_shift, Key::Z, Action::Redo),
+        (Modifiers::COMMAND, Key::Z, Action::Undo),
+        (Modifiers::COMMAND, Key::Y, Action::Redo),
+        (Modifiers::COMMAND, Key::D, Action::Duplicate),
+        (Modifiers::NONE, Key::Delete, Action::DeleteObjects),
         (Modifiers::COMMAND, Key::S, Action::Save),
         (Modifiers::COMMAND, Key::G, Action::CreateGroup),
         (Modifiers::COMMAND, Key::O, Action::OpenProject),
@@ -167,34 +193,38 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
 
 fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(4.0);
+    // V Monster módu zůstávají jen záložky pohledů.
+    if editor.view != View::Monster {
+        file_bar(ui, editor);
+        ui.add_space(2.0);
+    }
     ui.horizontal(|ui| {
-        for (label, hint, action) in [
-            ("Nový", "Ctrl+N", Action::NewProject),
-            ("Otevřít…", "Ctrl+O", Action::OpenProject),
-            ("Uložit", "Ctrl+S", Action::Save),
-            ("Uložit jako…", "Ctrl+Shift+S", Action::SaveAs),
+        for (label, view, color) in [
+            ("Pracovní pohled", View::Work, Color32::from_rgb(255, 85, 0)),
+            (
+                "Projekční výstup",
+                View::Projector,
+                Color32::from_rgb(255, 230, 0),
+            ),
+            ("Monster mód", View::Monster, Color32::from_rgb(0, 150, 95)),
         ] {
-            if ui.button(label).on_hover_text(hint).clicked() {
-                editor.queue.push(action);
+            let text = RichText::new(format!("   {label}   ")).size(16.0).strong();
+            let response = ui.selectable_label(editor.view == view, text);
+            let thickness = if editor.view == view { 5.0 } else { 3.0 };
+            let line = Rect::from_min_size(
+                response.rect.left_bottom() + vec2(0.0, 1.0),
+                vec2(response.rect.width(), thickness),
+            );
+            ui.painter().rect_filled(line, 2.0, color);
+            if response.clicked() && editor.view != view {
+                editor.queue.push(Action::SetView(view));
             }
         }
-        ui.separator();
-        ui.label("Režim:");
-        let mode = editor.session.mode();
-        for (label, target) in [("Rozmístění", Mode::Layout), ("Animace", Mode::Animation)] {
-            let text = RichText::new(label).size(15.0).strong();
-            if ui.selectable_label(mode == target, text).clicked() {
-                editor.queue.push(Action::SetMode(target));
-            }
-        }
-        ui.separator();
-        let dirty = if editor.session.is_dirty() {
-            " • neuložené změny"
-        } else {
-            ""
-        };
-        ui.label(format!("{}{dirty}", editor.file_name()));
     });
+    ui.add_space(8.0);
+    if editor.view == View::Monster {
+        return;
+    }
     let mut dismiss = false;
     ui.horizontal_wrapped(|ui| match &editor.status {
         Some(status) => {
@@ -218,6 +248,50 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(2.0);
 }
 
+fn file_bar(ui: &mut Ui, editor: &mut Editor) {
+    ui.horizontal(|ui| {
+        for (label, hint, action) in [
+            ("Nový", "Ctrl+N", Action::NewProject),
+            ("Otevřít…", "Ctrl+O", Action::OpenProject),
+            ("Uložit", "Ctrl+S", Action::Save),
+            ("Uložit jako…", "Ctrl+Shift+S", Action::SaveAs),
+        ] {
+            if ui.button(label).on_hover_text(hint).clicked() {
+                editor.queue.push(action);
+            }
+        }
+        ui.separator();
+        for (label, hint, enabled, action) in [
+            ("Zpět", "Ctrl+Z", editor.session.can_undo(), Action::Undo),
+            ("Znovu", "Ctrl+Y", editor.session.can_redo(), Action::Redo),
+        ] {
+            if ui
+                .add_enabled(enabled, egui::Button::new(label))
+                .on_hover_text(hint)
+                .clicked()
+            {
+                editor.queue.push(action);
+            }
+        }
+        ui.separator();
+        ui.label("Režim:");
+        let mode = editor.session.mode();
+        for (label, target) in [("Rozmístění", Mode::Layout), ("Animace", Mode::Animation)] {
+            let text = RichText::new(label).size(15.0).strong();
+            if ui.selectable_label(mode == target, text).clicked() {
+                editor.queue.push(Action::SetMode(target));
+            }
+        }
+        ui.separator();
+        let dirty = if editor.session.is_dirty() {
+            " • neuložené změny"
+        } else {
+            ""
+        };
+        ui.label(format!("{}{dirty}", editor.file_name()));
+    });
+}
+
 /// Co uživatel v seznamu objektů právě zvolil.
 enum Pick {
     Only(String),
@@ -225,14 +299,58 @@ enum Pick {
     Group(String),
 }
 
+/// Pole pro přejmenování. Vrací `Some(true)` po potvrzení, `Some(false)` po
+/// zrušení a `None`, dokud se píše.
+fn rename_field(ui: &mut Ui, rename: &mut Rename) -> Option<bool> {
+    let length = rename.text.chars().count();
+    let mut output = egui::TextEdit::singleline(&mut rename.text)
+        .desired_width(180.0)
+        .show(ui);
+    if rename.focus {
+        // Celý název označený, takže psaní ho rovnou nahradí.
+        output.response.request_focus();
+        output.state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(0),
+            CCursor::new(length),
+        )));
+        output.state.store(ui.ctx(), output.response.id);
+        rename.focus = false;
+        return None;
+    }
+    output
+        .response
+        .lost_focus()
+        .then(|| !ui.input(|i| i.key_pressed(Key::Escape)))
+}
+
+fn start_rename(target: RenameTarget, name: &str) -> Rename {
+    Rename {
+        target,
+        text: name.to_owned(),
+        focus: true,
+    }
+}
+
 /// Řádek objektu: zaškrtávátko přidává do výběru, klik na název vybere jen
-/// tento objekt (s Ctrl nebo Shift také přidává).
-fn object_row(ui: &mut Ui, session: &Session, object: &Object, pick: &mut Option<Pick>) {
+/// tento objekt (s Ctrl nebo Shift také přidává), dvojklik přejmenuje.
+fn object_row(
+    ui: &mut Ui,
+    session: &Session,
+    object: &Object,
+    rename: &mut Option<Rename>,
+    done: &mut Option<bool>,
+    pick: &mut Option<Pick>,
+) {
     ui.horizontal(|ui| {
         let selected = session.is_selected(&object.id);
         let mut checked = selected;
         if ui.checkbox(&mut checked, "").changed() {
             *pick = Some(Pick::Toggle(object.id.clone()));
+        }
+        let target = RenameTarget::Object(object.id.clone());
+        if let Some(editing) = rename.as_mut().filter(|r| r.target == target) {
+            *done = rename_field(ui, editing);
+            return;
         }
         let keys = object.keys.len();
         let label = if keys == 0 {
@@ -240,11 +358,16 @@ fn object_row(ui: &mut Ui, session: &Session, object: &Object, pick: &mut Option
         } else {
             format!("{}  (klíčů: {keys})", object.name)
         };
-        if ui
+        let shape = match object.shape {
+            Shape::Cube => "krychle",
+            Shape::Sphere => "koule",
+        };
+        let response = ui
             .selectable_label(selected, label)
-            .on_hover_text(format!("ID: {}", object.id))
-            .clicked()
-        {
+            .on_hover_text(format!("{shape}, ID: {} · dvojklik přejmenuje", object.id));
+        if response.double_clicked() {
+            *rename = Some(start_rename(target, &object.name));
+        } else if response.clicked() {
             let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
             *pick = Some(if add {
                 Pick::Toggle(object.id.clone())
@@ -257,26 +380,64 @@ fn object_row(ui: &mut Ui, session: &Session, object: &Object, pick: &mut Option
 
 fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
     ui.heading("Objekty");
-    ui.weak("Zaškrtnutím nebo Ctrl+klik označíš víc objektů.");
+    ui.horizontal(|ui| {
+        if ui.button("+ Krychle").clicked() {
+            editor.queue.push(Action::AddObject(Shape::Cube));
+        }
+        if ui.button("+ Koule").clicked() {
+            editor.queue.push(Action::AddObject(Shape::Sphere));
+        }
+        let any = !editor.session.selection().is_empty();
+        if ui
+            .add_enabled(any, egui::Button::new("Duplikovat"))
+            .on_hover_text("Ctrl+D")
+            .clicked()
+        {
+            editor.queue.push(Action::Duplicate);
+        }
+        if ui
+            .add_enabled(any, egui::Button::new("Smazat"))
+            .on_hover_text("Delete")
+            .clicked()
+        {
+            editor.queue.push(Action::DeleteObjects);
+        }
+    });
+    ui.weak("Ctrl+klik označí víc, dvojklik na název přejmenuje.");
+
     let session = &editor.session;
+    let rename = &mut editor.rename;
+    let mut done = None;
     let mut pick = None;
     let active = session.selected_group().map(|g| g.id.as_str());
     for group in &session.project.groups {
-        let title = RichText::new(format!("Skupina: {}", group.name)).strong();
-        if ui
-            .selectable_label(active == Some(group.id.as_str()), title)
-            .on_hover_text("Označit celou skupinu")
-            .clicked()
-        {
-            pick = Some(Pick::Group(group.id.clone()));
-        }
+        ui.horizontal(|ui| {
+            let target = RenameTarget::Group(group.id.clone());
+            if let Some(editing) = rename.as_mut().filter(|r| r.target == target) {
+                ui.label("Skupina:");
+                done = rename_field(ui, editing);
+                return;
+            }
+            let title = RichText::new(format!("Skupina: {}", group.name)).strong();
+            let response = ui
+                .selectable_label(active == Some(group.id.as_str()), title)
+                .on_hover_text("Označit celou skupinu · dvojklik přejmenuje");
+            if response.double_clicked() {
+                *rename = Some(start_rename(target.clone(), &group.name));
+            } else if response.clicked() {
+                pick = Some(Pick::Group(group.id.clone()));
+            }
+            if ui.small_button("přejmenovat").clicked() {
+                *rename = Some(start_rename(target, &group.name));
+            }
+        });
         ui.indent(&group.id, |ui| {
             for object in group
                 .members
                 .iter()
                 .filter_map(|id| session.project.object(id))
             {
-                object_row(ui, session, object, &mut pick);
+                object_row(ui, session, object, rename, &mut done, &mut pick);
             }
         });
     }
@@ -287,10 +448,22 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
             .iter()
             .any(|g| g.members.contains(&object.id));
         if !grouped {
-            object_row(ui, session, object, &mut pick);
+            object_row(ui, session, object, rename, &mut done, &mut pick);
         }
     }
     let can_group = session.selection().len() >= 2 && active.is_none();
+    if let Some(confirmed) = done
+        && let Some(finished) = editor.rename.take()
+        && confirmed
+        && !finished.text.trim().is_empty()
+    {
+        match finished.target {
+            RenameTarget::Object(id) => editor.session.rename_object(&id, &finished.text),
+            RenameTarget::Group(id) => editor
+                .session
+                .rename_group(&id, finished.text.trim().to_owned()),
+        }
+    }
     if ui
         .add_enabled(
             can_group,
@@ -321,28 +494,37 @@ fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(4.0);
     let projector = &mut editor.session.project.projector;
     ui.label("Pozice [m]");
-    vector_row(
+    axis_sliders(
         ui,
         &mut projector.position,
-        0.02,
-        -MAX_POSITION..=MAX_POSITION,
+        SliderSpec::new(-15.0..=15.0, -MAX_POSITION..=MAX_POSITION, 0.02, 0.1, 110.0),
     );
     ui.label("Rotace [°]");
     ui.weak("X sklon, Y otočení, Z náklon");
-    vector_row(
+    axis_sliders(
         ui,
         &mut projector.rotation_deg,
-        0.25,
-        -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
+        SliderSpec::new(
+            -180.0..=180.0,
+            -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
+            0.25,
+            2.0,
+            110.0,
+        ),
     );
-    ui.horizontal(|ui| {
-        ui.label("Svislý zorný úhel");
-        ui.add(
-            number(&mut projector.fov_y_deg, 0.2, MIN_FOV_DEG..=MAX_FOV_DEG)
-                .max_decimals(2)
-                .suffix(" °"),
-        );
-    });
+    ui.label("Svislý zorný úhel [°]");
+    slider_row(
+        ui,
+        "",
+        &mut projector.fov_y_deg,
+        &SliderSpec::new(
+            MIN_FOV_DEG..=MAX_FOV_DEG,
+            MIN_FOV_DEG..=MAX_FOV_DEG,
+            0.2,
+            1.0,
+            110.0,
+        ),
+    );
     let [w, h] = projector.resolution;
     ui.weak(format!("Rozlišení výstupu {w}×{h}"));
     if ui.button("Výchozí poloha projektoru").clicked() {
@@ -386,63 +568,90 @@ fn parse_number(text: &str) -> Option<f64> {
     cleaned.parse().ok()
 }
 
-/// Tři pole X/Y/Z v jednom řádku. Vrací `true` při změně.
-fn vector_row(
-    ui: &mut Ui,
-    values: &mut [f32; 3],
+/// Nastavení řádku s posuvníkem.
+#[derive(Clone)]
+struct SliderSpec {
+    /// Rozsah samotného posuvníku.
+    slider: std::ops::RangeInclusive<f32>,
+    /// Meze hodnoty (pole a šipky).
+    limits: std::ops::RangeInclusive<f32>,
+    /// Citlivost tažení číselného pole.
     speed: f64,
-    range: std::ops::RangeInclusive<f32>,
-) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        for (value, axis) in values.iter_mut().zip(["X", "Y", "Z"]) {
-            ui.label(axis);
-            changed |= ui
-                .add_sized(
-                    vec2(52.0, 18.0),
-                    number(value, speed, range.clone()).max_decimals(3),
-                )
-                .changed();
-        }
-    });
-    changed
+    /// O kolik posune jedno kliknutí na šipku.
+    step: f32,
+    width: f32,
 }
 
-/// Řádek posuvník + přesné číslo. Posuvník má užší rozsah než pole; hodnotu
-/// mimo svůj rozsah nemění, dokud ho uživatel nepohne.
-fn slider_row(
-    ui: &mut Ui,
-    label: &str,
-    value: &mut f32,
-    slider: std::ops::RangeInclusive<f32>,
-    limits: std::ops::RangeInclusive<f32>,
-    speed: f64,
-) {
+impl SliderSpec {
+    fn new(
+        slider: std::ops::RangeInclusive<f32>,
+        limits: std::ops::RangeInclusive<f32>,
+        speed: f64,
+        step: f32,
+        width: f32,
+    ) -> Self {
+        Self {
+            slider,
+            limits,
+            speed,
+            step,
+            width,
+        }
+    }
+}
+
+/// Hodnota po kliknutí na šipku, zaokrouhlená na tisíciny a v mezích.
+fn stepped(value: f32, step: f32, limits: &std::ops::RangeInclusive<f32>) -> f32 {
+    (((value + step) * 1000.0).round() / 1000.0).clamp(*limits.start(), *limits.end())
+}
+
+/// Řádek: šipka, posuvník, šipka a přesné číslo. Posuvník má užší rozsah než
+/// pole; hodnotu mimo svůj rozsah nemění, dokud ho uživatel nepohne.
+fn slider_row(ui: &mut Ui, label: &str, value: &mut f32, spec: &SliderSpec) {
     ui.horizontal(|ui| {
-        ui.add_sized(vec2(28.0, 18.0), egui::Label::new(label));
-        ui.spacing_mut().slider_width = 180.0;
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.add_sized(vec2(26.0, 18.0), egui::Label::new(label));
+        if ui.small_button("◀").clicked() {
+            *value = stepped(*value, -spec.step, &spec.limits);
+        }
+        ui.spacing_mut().slider_width = spec.width;
         ui.add(
-            Slider::new(value, slider)
+            Slider::new(value, spec.slider.clone())
                 .clamping(SliderClamping::Never)
                 .show_value(false),
         );
+        if ui.small_button("▶").clicked() {
+            *value = stepped(*value, spec.step, &spec.limits);
+        }
         ui.add_sized(
-            vec2(60.0, 18.0),
-            number(value, speed, limits).max_decimals(3),
+            vec2(58.0, 18.0),
+            number(value, spec.speed, spec.limits.clone()).max_decimals(3),
         );
     });
 }
 
-fn axis_sliders(
-    ui: &mut Ui,
-    values: &mut [f32; 3],
-    slider: std::ops::RangeInclusive<f32>,
-    limits: std::ops::RangeInclusive<f32>,
-    speed: f64,
-) {
+fn axis_sliders(ui: &mut Ui, values: &mut [f32; 3], spec: SliderSpec) {
     for (value, axis) in values.iter_mut().zip(["X", "Y", "Z"]) {
-        slider_row(ui, axis, value, slider.clone(), limits.clone(), speed);
+        slider_row(ui, axis, value, &spec);
     }
+}
+
+fn position_spec() -> SliderSpec {
+    SliderSpec::new(-5.0..=5.0, -MAX_POSITION..=MAX_POSITION, 0.01, 0.05, 140.0)
+}
+
+fn rotation_spec() -> SliderSpec {
+    SliderSpec::new(
+        -180.0..=180.0,
+        -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
+        0.5,
+        5.0,
+        140.0,
+    )
+}
+
+fn scale_spec() -> SliderSpec {
+    SliderSpec::new(0.1..=4.0, MIN_SCALE..=MAX_SCALE, 0.01, 0.05, 140.0)
 }
 
 /// Název a zrušení skupiny, pokud výběr odpovídá skupině.
@@ -475,7 +684,7 @@ fn mode_note(ui: &mut Ui, session: &Session) {
     match session.mode() {
         Mode::Layout => {
             ui.strong("ROZMÍSTĚNÍ – základní poloha");
-            ui.weak("Kde stojí skutečná krabice. Animace se zde nezobrazuje.");
+            ui.weak("Kde stojí skutečný předmět. Animace se zde nezobrazuje.");
         }
         Mode::Animation => {
             ui.strong("ANIMACE – póza vůči základu");
@@ -510,27 +719,13 @@ fn multi_inspector(ui: &mut Ui, session: &mut Session) {
                 ui,
                 "%",
                 &mut delta.size_percent,
-                -90.0..=300.0,
-                -99.0..=9900.0,
-                1.0,
+                &SliderSpec::new(-90.0..=300.0, -99.0..=9900.0, 1.0, 5.0, 140.0),
             );
-            ui.weak("+100 % = každá kostka dvakrát větší než byla, −50 % = poloviční.");
+            ui.weak("+100 % = každý objekt dvakrát větší než byl, −50 % = poloviční.");
             ui.label("Posunout všechny o [m]");
-            axis_sliders(
-                ui,
-                &mut delta.position,
-                -5.0..=5.0,
-                -MAX_POSITION..=MAX_POSITION,
-                0.01,
-            );
-            ui.label("Otočit každou o [°]");
-            axis_sliders(
-                ui,
-                &mut delta.rotation_deg,
-                -180.0..=180.0,
-                -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
-                0.5,
-            );
+            axis_sliders(ui, &mut delta.position, position_spec());
+            ui.label("Otočit každý o [°]");
+            axis_sliders(ui, &mut delta.rotation_deg, rotation_spec());
         });
     });
     if delta != before {
@@ -560,7 +755,7 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
     let session = &mut editor.session;
     let id = match session.selection() {
         [] => {
-            ui.label("Vyber kostku v seznamu nebo kliknutím v pracovním pohledu.");
+            ui.label("Vyber objekt v seznamu nebo kliknutím v pracovním pohledu.");
             return;
         }
         [id] => id.clone(),
@@ -590,35 +785,17 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
         ui.push_id((&id, session.mode() == Mode::Layout), |ui| {
             let relative = session.mode() == Mode::Animation;
             ui.label(if relative { "Posun [m]" } else { "Pozice [m]" });
-            axis_sliders(
-                ui,
-                &mut values.position,
-                -5.0..=5.0,
-                -MAX_POSITION..=MAX_POSITION,
-                0.01,
-            );
+            axis_sliders(ui, &mut values.position, position_spec());
             ui.label("Rotace [°]");
-            axis_sliders(
-                ui,
-                &mut values.rotation_deg,
-                -180.0..=180.0,
-                -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
-                0.5,
-            );
+            axis_sliders(ui, &mut values.rotation_deg, rotation_spec());
             ui.label("Měřítko [×]");
             let mut all = values.scale[0];
-            slider_row(ui, "Vše", &mut all, 0.1..=4.0, MIN_SCALE..=MAX_SCALE, 0.01);
+            slider_row(ui, "Vše", &mut all, &scale_spec());
             // Práh brání tomu, aby pouhé zaokrouhlení pole sjednotilo osy.
             if (all - values.scale[0]).abs() > 6e-4 {
                 values.scale = [all; 3];
             }
-            axis_sliders(
-                ui,
-                &mut values.scale,
-                0.1..=4.0,
-                MIN_SCALE..=MAX_SCALE,
-                0.01,
-            );
+            axis_sliders(ui, &mut values.scale, scale_spec());
         });
     });
     if values != before {
@@ -700,7 +877,7 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
     let session = &mut editor.session;
     ui.horizontal(|ui| {
         if session.selection().is_empty() {
-            ui.weak("Pro vkládání klíčů vyber kostku.");
+            ui.weak("Pro vkládání klíčů vyber objekt.");
             return;
         }
         let here = session.selection_has_key_here();
@@ -731,7 +908,7 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
         ui.separator();
         let times = session.selection_key_times();
         if times.is_empty() {
-            ui.weak("Označené kostky zatím nemají klíče.");
+            ui.weak("Označené objekty zatím nemají klíče.");
             return;
         }
         ui.label("Klíče:");
@@ -828,7 +1005,6 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
 
 fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: TextureId) {
     ui.horizontal(|ui| {
-        ui.strong("Pracovní pohled");
         let mut edges = !editor.hide_edges;
         if ui
             .checkbox(&mut edges, "Hrany")
@@ -887,7 +1063,9 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             .project
             .objects
             .iter()
-            .filter_map(|o| ray_cube(ray, &session.displayed_pose(o)).map(|t| (t, &o.id)))
+            .filter_map(|o| {
+                ray_object(ray, o.shape, &session.displayed_pose(o)).map(|t| (t, &o.id))
+            })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id)| id.clone());
         let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
@@ -1021,7 +1199,7 @@ fn confirm_dialog(ctx: &egui::Context, editor: &mut Editor) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_number;
+    use super::{parse_number, stepped};
 
     #[test]
     fn accepts_decimal_comma_and_rejects_garbage() {
@@ -1030,5 +1208,13 @@ mod tests {
         assert_eq!(parse_number("−2"), Some(-2.0));
         assert_eq!(parse_number("abc"), None);
         assert_eq!(parse_number("1,2,3"), None);
+    }
+
+    #[test]
+    fn arrow_steps_stay_clean_and_within_limits() {
+        let limits = -1.0..=1.0;
+        assert_eq!(stepped(0.1, 0.05, &limits), 0.15);
+        assert_eq!(stepped(0.98, 0.05, &limits), 1.0);
+        assert_eq!(stepped(-0.99, -0.05, &limits), -1.0);
     }
 }

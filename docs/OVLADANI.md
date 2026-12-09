@@ -4,14 +4,30 @@
 
 | Část | Obsah |
 |---|---|
-| Horní lišta | Nový, Otevřít…, Uložit, Uložit jako…, přepínač režimu, název souboru a zprávy |
-| Vlevo | seznam objektů a pod ním vlastnosti vybrané kostky |
-| Uprostřed | **Pracovní pohled** (mřížka, obrys výběru, jehlan projektoru) |
-| Vedle něj | **Projekční výstup** – jen to, co by vysílal projektor |
+| Horní lišta | Nový, Otevřít…, Uložit, Uložit jako…, **Zpět**, **Znovu**, přepínač režimu, název souboru |
+| Pod ní | záložky pohledů: **Pracovní pohled** (oranžová), **Projekční výstup** (žlutá), **Monster mód** (zelená) a řádek zpráv |
+| Vlevo | tlačítka **+ Krychle**, **+ Koule**, **Duplikovat**, **Smazat**, seznam objektů a vlastnosti výběru |
+| Uprostřed | právě jedna scéna podle zvolené záložky |
 | Vpravo | záložky **Projektor** a **Materiál** |
 | Dole | časová osa (jen v režimu Animace) |
 
-Vlastnosti mají u každé osy posuvník i číselné pole. Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
+**Pracovní pohled** ukazuje mřížku, obrysy a jehlan projektoru. **Projekční výstup** jen to, co by vysílal projektor.
+
+## Objekty
+
+- **+ Krychle / + Koule** přidá bílý objekt o velikosti 1 m na podlahu vpravo od ostatních a označí ho.
+- **Duplikovat** (`Ctrl+D`) zkopíruje označené včetně klíčů a materiálů, posune kopie vedle originálů a označí je. Kopie celé skupiny tvoří novou skupinu.
+- **Smazat** (`Delete`) odstraní označené; aspoň jeden objekt musí zůstat.
+- **Přejmenování:** dvojklik na název objektu nebo skupiny (u skupiny i tlačítko **přejmenovat**). `Enter` nebo klik jinam potvrdí, `Esc` zruší.
+- Koule nemá samostatné stěny; materiál platí pro celý povrch.
+
+## Zpět a Znovu
+
+`Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Vrací se vše, co se ukládá do projektu: polohy, klíče, objekty, skupiny, materiály, projektor, délka klipu a smyčka. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok. Pamatuje se 200 kroků; nový nebo otevřený projekt historii vymaže. Nevrací se výběr, pohled, čas ani dočasné živé hodnoty z Monster módu. Při psaní do pole se `Ctrl+Z` týká textu. V Monster módu je vypnuté.
+
+## Posuvníky
+
+Vlastnosti i záložka Projektor mají u každé osy šipky **◀ ▶**, posuvník a číselné pole. Kliknutí na šipku posune hodnotu o kousek (poloha 0,05 m, rotace 5°, měřítko 0,05, velikost skupiny 5 %; u projektoru 0,1 m, 2° a 1° zorného úhlu). Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
 
 Číselná pole: klikněte, napište hodnotu a potvrďte Enterem (nebo klikněte jinam), případně hodnotu měňte tažením myší do stran. Desetinný oddělovač je tečka nebo čárka.
 
@@ -56,7 +72,7 @@ Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka 
 
 ## Monster mód
 
-Zvolte materiál a stiskněte **▶ Monster mód**. Zůstane projekční obraz, název materiálu a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**.
+Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, název materiálu a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**.
 
 - Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
 - **Posuvníky jsou dočasné.** Uložení projektu zapíše jen uložené výchozí hodnoty.
@@ -69,7 +85,7 @@ Zvolte materiál a stiskněte **▶ Monster mód**. Zůstane projekční obraz, 
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
 - **Animace** mění *pózu vůči základu*. Posun 0, rotace 0 a měřítko 1 znamenají „beze změny“. Posun je v osách scény (X doprava, Y nahoru, Z k divákovi), rotace v osách kostky. Klíče základní polohu nikdy nepřepíšou.
 
-**V režimu Animace se každá změna hned uloží do klíče v aktuálním čase.** Když kostka ještě žádný klíč nemá a vy ji upravíte v jiném čase než 0, doplní se automaticky i klíč v 0 s se základní pózou, takže je rovnou odkud animovat. Zpět (undo) není; nechtěný klíč smažte tlačítkem **Smazat klíč**.
+**V režimu Animace se každá změna hned uloží do klíče v aktuálním čase.** Když kostka ještě žádný klíč nemá a vy ji upravíte v jiném čase než 0, doplní se automaticky i klíč v 0 s se základní pózou, takže je rovnou odkud animovat. Nechtěnou úpravu vrátí `Ctrl+Z`.
 
 ## Od spuštění k první vlastní animaci
 
@@ -112,7 +128,7 @@ Virtuální projektor se pracovní kamerou **nemění**. Nastavuje se čísly vp
 
 ### Vstup do kamery projektoru
 
-Tlačítko **Vstoupit do kamery** vpravo nahoře zobrazí obraz projektoru přes celou střední část a umožní ho řídit jako postavu ve hře:
+Tlačítko **Vstoupit do kamery** (vpravo v záložce Projektor nebo nad projekčním výstupem) přepne na projekční výstup a umožní projektor řídit jako postavu ve hře:
 
 | Akce | Ovládání |
 |---|---|
@@ -143,7 +159,10 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Home` | na začátek |
 | `K` | vložit nebo nahradit klíč |
 | `Ctrl+G` | skupina z označených |
+| `Ctrl+Z` / `Ctrl+Y` | zpět / znovu |
+| `Ctrl+D` | duplikovat |
+| `Delete` | smazat objekty |
 | `F` | výchozí pracovní pohled |
 | `Esc` | opustit kameru projektoru nebo Monster mód |
 
-Zkratky neplatí, když píšete do pole. Funkce Zpět (undo) zatím není.
+Zkratky neplatí, když píšete do pole.

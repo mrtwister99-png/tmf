@@ -28,6 +28,14 @@ Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každ�
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
 
+## Historie, objekty a pohledy
+
+**Zpět/Znovu (`Session`).** Historie jsou celé kopie `Project` (nejvýše 200). `commit_history()` zapíše krok, jen když se projekt od posledního kroku změnil; editor ho volá po každém snímku, kdy uživatel nedrží myš ani klávesu a nepíše (`ui::record_history`). Po kroku zpět se z výběru vyřadí neexistující objekty. Živý stav (`live`, fáze) a stav editoru se nevracejí.
+
+**Tvary.** `Shape::Cube` a `Shape::Sphere`. Každý tvar má jeden sdílený mesh s lokální pozicí v UV kanálech, takže shader funguje stejně. Výběr kliknutím počítá `camera::ray_object` (kvádr nebo elipsoid). `SceneObject` si pamatuje i tvar, protože stejné ID může po smazání patřit jinému tvaru.
+
+**Pohledy.** `Editor::view` určuje jedinou scénu ve středu okna (pracovní, projekce, Monster). Obě kamery kreslí do svých textur stále, přepíná se jen zobrazení.
+
 ## Materiály a efekt
 
 **Data (`core`).** `Material` = ID, název, efekt (`stripes`), mapování, dvě sRGB barvy a mapa výchozích hodnot parametrů. Objekt má volitelné `material` a mapu `face_materials`; `Object::face_material` dává přednost přepsání stěny. Efekt popisuje své živé parametry tabulkou `ParamDef` (klíč, popisek, jednotka, rozsah, výchozí hodnota) a Monster mód i editor materiálu se z ní skládají. Další efekt tak může vystavit jiné posuvníky.

@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Face, Mode, Project, Session};
+use tms_core::{Face, Mode, Project, Session, Shape};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -27,8 +27,36 @@ pub enum Action {
     ToggleProjectorControl,
     CreateGroup,
     ResetProjector,
-    EnterMonster,
-    ExitMonster,
+    SetView(View),
+    Undo,
+    Redo,
+    AddObject(Shape),
+    Duplicate,
+    DeleteObjects,
+}
+
+/// Která jediná scéna je právě ve středu okna.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Work,
+    Projector,
+    /// Živé hraní: jen projekční obraz a živé parametry aktivního materiálu.
+    Monster,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameTarget {
+    Object(String),
+    Group(String),
+}
+
+/// Rozepsané přejmenování v seznamu objektů.
+pub struct Rename {
+    pub target: RenameTarget,
+    pub text: String,
+    /// Pole ještě nedostalo fokus.
+    pub focus: bool,
 }
 
 /// Záložka pravého panelu.
@@ -63,8 +91,8 @@ pub struct Editor {
     pub flying: bool,
     pub tab: Tab,
     pub materials: MaterialPanel,
-    /// Živé hraní: jen projekční obraz a živé parametry aktivního materiálu.
-    pub monster: bool,
+    pub view: View,
+    pub rename: Option<Rename>,
     /// Skrýt pomocné hrany kostek s efektem v pracovním pohledu.
     pub hide_edges: bool,
     pub status: Option<Status>,
@@ -114,7 +142,10 @@ impl Editor {
 
     /// Po výměně projektu zapomene odkazy na jeho obsah.
     fn reset_panels(&mut self) {
-        self.monster = false;
+        if self.view == View::Monster {
+            self.view = View::Work;
+        }
+        self.rename = None;
         self.flying = false;
         self.materials = MaterialPanel::default();
         self.materials.active = self.session.project.materials.first().map(|m| m.id.clone());
@@ -215,22 +246,58 @@ impl Editor {
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
-            Action::ToggleProjectorControl => self.flying = !self.flying,
+            Action::ToggleProjectorControl => {
+                self.flying = !self.flying;
+                if self.flying {
+                    self.view = View::Projector;
+                }
+            }
             Action::CreateGroup => match self.session.create_group() {
                 Ok(name) => self.info(format!("Vytvořena {name}.")),
                 Err(message) => self.error(message),
             },
-            Action::EnterMonster => {
-                if self.materials.active.is_some() {
-                    self.monster = true;
-                    self.flying = false;
+            Action::SetView(view) => {
+                if view == View::Monster {
+                    if self.materials.active.is_none() {
+                        self.tab = Tab::Material;
+                        self.error(
+                            "Monster mód potřebuje materiál. Vytvoř ho vpravo v záložce Materiál.",
+                        );
+                        return false;
+                    }
                     // Aby šla mezerníkem spustit animace kostek.
                     self.session.set_mode(Mode::Animation);
                     self.session.set_preview(true);
                     self.status = None;
                 }
+                if view != View::Projector {
+                    self.flying = false;
+                }
+                self.view = view;
             }
-            Action::ExitMonster => self.monster = false,
+            Action::Undo => {
+                if !self.session.undo() {
+                    self.info("Není co vrátit.");
+                }
+            }
+            Action::Redo => {
+                if !self.session.redo() {
+                    self.info("Není co zopakovat.");
+                }
+            }
+            Action::AddObject(shape) => {
+                if let Err(message) = self.session.add_object(shape) {
+                    self.error(message);
+                }
+            }
+            Action::Duplicate => match self.session.duplicate_selection() {
+                Ok(count) => self.info(format!("Zkopírováno objektů: {count}.")),
+                Err(message) => self.error(message),
+            },
+            Action::DeleteObjects => match self.session.remove_selection() {
+                Ok(count) => self.info(format!("Smazáno objektů: {count}. Vrátí je Ctrl+Z.")),
+                Err(message) => self.error(message),
+            },
             Action::ResetProjector => {
                 self.session.project.projector = Project::default().projector;
             }

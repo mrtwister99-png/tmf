@@ -10,13 +10,14 @@ Cestu „klíče na dvou objektech → uložit → zavřít → otevřít → p�
 
 ### Známá omezení
 
-- Není Zpět/Znovu (undo/redo).
-- Kostky nelze přidávat, mazat ani přejmenovat v aplikaci (přejmenovat lze skupiny).
+- Historie Zpět drží celé kopie projektu; nemá popisky kroků.
+- Přidat lze jen krychli a kouli; kopie a nové objekty se mohou překrývat s jinými (umísťují se jen podle osy X).
 - Skupina nemá vlastní střed ani animaci: otáčí a zvětšuje se každý člen kolem svého středu; nelze otočit či zvětšit sestavu jako celek.
 - Skupiny nelze vnořovat a do existující skupiny nelze objekt jen přidat (vytvoří se nová).
 - Chybí manipulátor v prostoru; transformace se zadávají posuvníky a čísly.
 - V režimu Animace nelze kostku „jen zkusit“ posunout bez zapsání klíče.
 - Pohyb projektoru nelze animovat klíči.
+- Pracovní pohled a projekční výstup nelze vidět současně (jsou to záložky).
 - Zamčení základní polohy (zmíněné ve VIZE) není.
 - Interpolace je jen lineární, bez rozjezdu/dojezdu a přehrávání tam a zpět.
 - Klíč obsahuje celou transformaci; osy nemají samostatné křivky. Klíč nelze přetáhnout na jiný čas (smazat a vložit znovu).

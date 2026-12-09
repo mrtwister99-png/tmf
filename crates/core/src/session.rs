@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::material::{Face, Material};
 use crate::math::{Pose, Xform};
 use crate::project::{
-    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE,
-    MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError,
+    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
+    MAX_SCALE, MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError, Shape,
 };
 use crate::timeline::{self, quantize, same_time};
 
@@ -65,6 +65,9 @@ struct GroupEdit {
     delta: GroupDelta,
 }
 
+/// Nejvyšší počet kroků Zpět.
+const MAX_HISTORY: usize = 200;
+
 #[derive(Debug)]
 pub struct Session {
     pub project: Project,
@@ -85,6 +88,11 @@ pub struct Session {
     /// Fáze efektu každého materiálu v periodách (0..1). Neukládá se a běží
     /// nezávisle na animační ose.
     phases: BTreeMap<String, f64>,
+    /// Stavy projektu pro Zpět a Znovu.
+    undo: Vec<Project>,
+    redo: Vec<Project>,
+    /// Projekt po posledním zapsaném kroku historie.
+    committed: Project,
 }
 
 impl Default for Session {
@@ -97,6 +105,9 @@ impl Session {
     fn with_project(project: Project, path: Option<PathBuf>) -> Self {
         Self {
             saved: project.clone(),
+            committed: project.clone(),
+            undo: Vec::new(),
+            redo: Vec::new(),
             project,
             path,
             selection: Vec::new(),
@@ -136,6 +147,181 @@ impl Session {
 
     pub fn is_dirty(&self) -> bool {
         self.project != self.saved
+    }
+
+    // --- historie ----------------------------------------------------------
+
+    /// Zapíše dosud nezapsané změny jako jeden krok Zpět. Editor to volá,
+    /// jakmile uživatel pustí myš a klávesy, takže celé tažení posuvníku je
+    /// jediný krok.
+    pub fn commit_history(&mut self) {
+        if self.project == self.committed {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.committed, self.project.clone());
+        self.undo.push(previous);
+        if self.undo.len() > MAX_HISTORY {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty() || self.project != self.committed
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty() && self.project == self.committed
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.commit_history();
+        let Some(previous) = self.undo.pop() else {
+            return false;
+        };
+        self.redo
+            .push(std::mem::replace(&mut self.project, previous));
+        self.after_history_step();
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.commit_history();
+        let Some(next) = self.redo.pop() else {
+            return false;
+        };
+        self.undo.push(std::mem::replace(&mut self.project, next));
+        self.after_history_step();
+        true
+    }
+
+    /// Uvede stav editoru do souladu s obnoveným projektem.
+    fn after_history_step(&mut self) {
+        self.committed = self.project.clone();
+        self.pause();
+        let selection = std::mem::take(&mut self.selection);
+        self.set_selection(selection);
+        self.group_edit = None;
+        self.time_s = self.time_s.min(self.project.clip.duration_s);
+    }
+
+    // --- objekty -----------------------------------------------------------
+
+    fn free_object_id(&self) -> String {
+        (1..)
+            .map(|n| format!("object-{n}"))
+            .find(|id| self.project.object(id).is_none())
+            .unwrap_or_default()
+    }
+
+    fn free_object_name(&self, base: &str) -> String {
+        let taken = |name: &str| self.project.objects.iter().any(|o| o.name == name);
+        (1..)
+            .map(|n| format!("{base} {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    fn room_for(&self, count: usize) -> Result<(), String> {
+        if self.project.objects.len() + count > MAX_OBJECTS {
+            return Err(format!("Objektů může být nejvýše {MAX_OBJECTS}."));
+        }
+        Ok(())
+    }
+
+    /// Přidá bílou kostku nebo kouli na podlahu vpravo od ostatních a označí ji.
+    pub fn add_object(&mut self, shape: Shape) -> Result<(), String> {
+        self.room_for(1)?;
+        let rightmost = self
+            .project
+            .objects
+            .iter()
+            .map(|o| o.base.position[0])
+            .reduce(f32::max);
+        let x = rightmost.map_or(0.0, |x| (x + 1.2).min(MAX_POSITION));
+        let base_name = match shape {
+            Shape::Cube => "Krychle",
+            Shape::Sphere => "Koule",
+        };
+        let object = Object {
+            id: self.free_object_id(),
+            name: self.free_object_name(base_name),
+            shape,
+            base: Xform::at(x, 0.5, 0.0),
+            keys: Vec::new(),
+            material: None,
+            face_materials: BTreeMap::new(),
+        };
+        let id = object.id.clone();
+        self.project.objects.push(object);
+        self.select_only(&id);
+        Ok(())
+    }
+
+    /// Zkopíruje označené objekty včetně klíčů a materiálů. Kopie posune
+    /// vedle originálů (vzájemné rozestupy zůstanou) a označí je. Kopie celé
+    /// skupiny tvoří novou skupinu.
+    pub fn duplicate_selection(&mut self) -> Result<usize, String> {
+        let originals: Vec<Object> = self.selected_objects().cloned().collect();
+        if originals.is_empty() {
+            return Err("Nejdřív označ, co chceš duplikovat.".into());
+        }
+        self.room_for(originals.len())?;
+        let xs = originals.iter().map(|o| o.base.position[0]);
+        let span = xs.clone().reduce(f32::max).unwrap_or(0.0) - xs.reduce(f32::min).unwrap_or(0.0);
+        let shift = span + 1.1;
+        let group_name = self.selected_group().map(|g| g.name.clone());
+
+        let mut copies = Vec::new();
+        for mut copy in originals {
+            copy.id = self.free_object_id();
+            let wanted = format!("{} – kopie", copy.name);
+            copy.name = if self.project.objects.iter().any(|o| o.name == wanted) {
+                self.free_object_name(&wanted)
+            } else {
+                wanted
+            };
+            copy.base.position[0] = (copy.base.position[0] + shift).min(MAX_POSITION);
+            copies.push(copy.id.clone());
+            self.project.objects.push(copy);
+        }
+        let count = copies.len();
+        self.set_selection(copies);
+        if let Some(name) = group_name
+            && self.create_group().is_ok()
+            && let Some(group) = self.project.groups.last_mut()
+        {
+            group.name = format!("{name} – kopie");
+        }
+        Ok(count)
+    }
+
+    /// Smaže označené objekty. Aspoň jeden objekt musí zůstat.
+    pub fn remove_selection(&mut self) -> Result<usize, String> {
+        let doomed = std::mem::take(&mut self.selection);
+        let count = doomed.len();
+        if count == 0 {
+            return Err("Nejdřív označ, co chceš smazat.".into());
+        }
+        if count >= self.project.objects.len() {
+            self.selection = doomed;
+            return Err("Ve scéně musí zůstat aspoň jeden objekt.".into());
+        }
+        self.project.objects.retain(|o| !doomed.contains(&o.id));
+        for group in &mut self.project.groups {
+            group.members.retain(|m| !doomed.contains(m));
+        }
+        self.project.groups.retain(|g| !g.members.is_empty());
+        Ok(count)
+    }
+
+    /// Přejmenuje objekt; prázdný název se ignoruje.
+    pub fn rename_object(&mut self, id: &str, name: &str) {
+        if !name.trim().is_empty()
+            && let Some(object) = self.project.object_mut(id)
+        {
+            object.name = name.trim().to_owned();
+        }
     }
 
     // --- režim a čas ------------------------------------------------------
@@ -521,6 +707,9 @@ impl Session {
         let Some(object) = self.project.object_mut(object_id) else {
             return;
         };
+        if object.shape != Shape::Cube {
+            return;
+        }
         match id {
             Some(id) => object.face_materials.insert(face, id.to_owned()),
             None => object.face_materials.remove(&face),

@@ -4,7 +4,7 @@
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
 use crate::math::Pose;
-use crate::project::{MAX_POSITION, Projector};
+use crate::project::{MAX_POSITION, Projector, Shape};
 
 /// Rychlost pohybu projektoru v m/s a otáčení klávesami ve °/s.
 pub const FLY_SPEED: f32 = 2.0;
@@ -159,4 +159,27 @@ pub fn ray_cube(ray: Ray, pose: &Pose) -> Option<f32> {
         far = far.min(a.max(b));
     }
     (near <= far && far >= 0.0).then_some(near.max(0.0))
+}
+
+/// Vzdálenost k průsečíku s tělesem daného tvaru (koule se po nestejném
+/// měřítku chová jako elipsoid).
+pub fn ray_object(ray: Ray, shape: Shape, pose: &Pose) -> Option<f32> {
+    match shape {
+        Shape::Cube => ray_cube(ray, pose),
+        Shape::Sphere => {
+            let inverse = pose.rotation.inverse();
+            let origin = inverse * (ray.origin - pose.position) / pose.scale;
+            let direction = inverse * ray.direction / pose.scale;
+            let a = direction.length_squared();
+            let b = origin.dot(direction);
+            let c = origin.length_squared() - 0.25;
+            let discriminant = b * b - a * c;
+            if discriminant < 0.0 || a <= 0.0 {
+                return None;
+            }
+            let root = discriminant.sqrt();
+            let far = (-b + root) / a;
+            (far >= 0.0).then_some(((-b - root) / a).max(0.0))
+        }
+    }
 }

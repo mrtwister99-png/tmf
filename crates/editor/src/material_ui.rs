@@ -1,9 +1,9 @@
 //! Panel materiálů a Monster mód. Nic zde nemění klíče ani transformace.
 
 use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
-use tms_core::{Face, Mapping, Session};
+use tms_core::{Face, Mapping, Session, Shape};
 
-use crate::actions::{Action, Editor};
+use crate::actions::{Action, Editor, View};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 
@@ -48,7 +48,7 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
         .on_hover_text("Živé hraní s aktivním materiálem")
         .clicked()
     {
-        editor.queue.push(Action::EnterMonster);
+        editor.queue.push(Action::SetView(View::Monster));
     }
 
     ui.separator();
@@ -62,7 +62,7 @@ fn material_list(ui: &mut Ui, editor: &mut Editor) {
     let mut clicked = None;
     for material in &editor.session.project.materials {
         let used = editor.session.material_usage(&material.id).len();
-        let label = format!("{} · kostek: {used}", material.name);
+        let label = format!("{} · objektů: {used}", material.name);
         let active = editor.materials.active.as_deref() == Some(material.id.as_str());
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), egui::Sense::hover());
@@ -129,10 +129,10 @@ fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
     ui.strong("Přiřazení");
     let count = editor.session.selection().len();
     if count == 0 {
-        ui.weak("Označ kostky v seznamu vlevo (i celou skupinu).");
+        ui.weak("Označ objekty v seznamu vlevo (i celou skupinu).");
         return;
     }
-    ui.label(format!("Označeno kostek: {count}"));
+    ui.label(format!("Označeno objektů: {count}"));
     let name = material_name(&editor.session, id);
     if ui.button(format!("Přiřadit „{name}“ označeným")).clicked() {
         editor.session.assign_material(id);
@@ -146,7 +146,7 @@ fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
     }
 
     let [object_id] = editor.session.selection() else {
-        ui.weak("Pro přepsání jedné stěny označ jen jednu kostku.");
+        ui.weak("Pro přepsání jedné stěny označ jen jednu krychli.");
         return;
     };
     let object_id = object_id.clone();
@@ -154,6 +154,10 @@ fn assignment(ui: &mut Ui, editor: &mut Editor, id: &str) {
         return;
     };
     ui.add_space(4.0);
+    if object.shape == Shape::Sphere {
+        ui.weak("Koule nemá samostatné stěny; materiál platí pro celý povrch.");
+        return;
+    }
     ui.label(format!("Stěny kostky „{}“:", object.name));
     let mut picked = None;
     for face in Face::ALL {
@@ -242,7 +246,7 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
     for (object, whole, faces) in usage {
         let mut places = Vec::new();
         if whole {
-            places.push("celá kostka".to_owned());
+            places.push("celý povrch".to_owned());
         }
         places.extend(faces.iter().map(|f| f.label().to_owned()));
         ui.weak(format!("• {object}: {}", places.join(", ")));
@@ -304,7 +308,7 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
 pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
     keep_active_valid(editor);
     let Some(id) = editor.materials.active.clone() else {
-        editor.queue.push(Action::ExitMonster);
+        editor.queue.push(Action::SetView(View::Work));
         return;
     };
     let session = &mut editor.session;
@@ -322,7 +326,7 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Zpět do editoru (Esc)").clicked() {
-                editor.queue.push(Action::ExitMonster);
+                editor.queue.push(Action::SetView(View::Work));
             }
         });
     });
