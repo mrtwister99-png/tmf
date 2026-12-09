@@ -24,7 +24,7 @@ Cestu „klíče na dvou objektech → uložit → zavřít → otevřít → p�
 - Rotace mezi dvěma klíči nikdy neudělá víc než 180°.
 - Rozlišení projektoru lze změnit jen úpravou souboru.
 - Projekční náhled nesimuluje světlo projektoru ani stíny; ukazuje scénu z jeho pohledu s náhledovým osvětlením.
-- Nativní souborový dialog není svázaný s hlavním oknem; po dobu jeho zobrazení hlavní okno nereaguje.
+- Nativní souborový dialog je modální k hlavnímu oknu (leží nad ním), ale po dobu jeho zobrazení se okno nepřekresluje a nereaguje, tedy ani na křížek. Dialog běží na hlavním vlákně; neblokující varianta chybí.
 - Pole rozhraní mají pevnou šířku panelů; malá okna nebyla zkoušena.
 - Není instalátor ani hotový spustitelný balíček.
 

@@ -90,6 +90,10 @@ Po přidání záložek se znovu neprocházely kroky A–E převzetí M2.
 
 Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nové materiály přímo ze seznamů stěn; barvy se liší). Monster mód: přepínač materiálů tlačítkem a klávesami `1`/`2`, šipka ▶ posunula živou rychlost z 0,4 na 0,55 při nezměněné uložené hodnotě a živá hodnota přežila přepnutí na jiný materiál. Automatické testy kryjí šest různých stěn, uložení a načtení, přednost přepsání, odebrání přepsání a odlišné barvy nových materiálů. Klávesy `3`–`9` a ukládání takto nastavené krychle po restartu se v okně neprošly (ukládání kryje test).
 
+### Zavření okna (křížek)
+
+Hlášení: program nešel zavřít. Zjištěno a opraveno: nativní okno „Uložit jako“ a „Otevřít“ nemělo nadřazené okno (`owner` prázdný), takže se mohlo schovat za hlavní okno, které po dobu dialogu nereaguje. Dialogy teď patří hlavnímu oknu (ověřeno čtením vlastníka okna dialogu). Křížek s neuloženými změnami ukáže dotaz a „Zahodit změny“ program ukončí (ověřeno). Zavření z Monster módu a z kamery projektoru jsem ověřit nestihl. **Není potvrzeno, že šlo o tuto příčinu** – pokud se zavírání ještě někdy zasekne, napiš, v jaké situaci, a co bylo na obrazovce.
+
 ### Létání v kameře projektoru (po M2, stejným způsobem)
 
 Kolečko změnilo jen výšku; po zamíření vzhůru a držení obou tlačítek projektor stoupal, po zamíření dolů se šipkou nahoru klesal. Skutečné kolečko a touchpad nezkoušel nikdo.

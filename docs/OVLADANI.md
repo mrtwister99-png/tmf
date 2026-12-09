@@ -149,7 +149,7 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 - **Uložit** zapíše do aktuálního souboru; u nového projektu se zeptá na místo.
 - **Uložit jako…** vždy otevře dialog.
 - **Otevřít…** nejdřív soubor celý zkontroluje. Když je vadný, zobrazí se červená zpráva a váš projekt zůstane.
-- Při Nový, Otevřít nebo zavření okna s neuloženými změnami se aplikace zeptá.
+- Při Nový, Otevřít nebo zavření okna s neuloženými změnami se aplikace zeptá. Okna Otevřít a Uložit jako jsou systémová a patří hlavnímu oknu; po dobu jejich zobrazení hlavní okno nereaguje (ani na křížek), proto je nejdřív potvrďte nebo zrušte.
 
 ## Klávesové zkratky
 

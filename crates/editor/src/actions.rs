@@ -5,7 +5,7 @@ use std::path::Path;
 
 use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowCloseRequested};
+use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
 use tms_core::{Mode, Project, Session, Shape};
 
@@ -94,6 +94,9 @@ pub struct Editor {
     pub materials: MaterialPanel,
     pub view: View,
     pub rename: Option<Rename>,
+    /// Hlavní okno jako vlastník nativních dialogů; nastavuje se v systému
+    /// `run`, který běží na hlavním vlákně.
+    pub window: Option<RawHandleWrapper>,
     /// Skrýt pomocné hrany kostek s efektem v pracovním pohledu.
     pub hide_edges: bool,
     pub status: Option<Status>,
@@ -157,12 +160,15 @@ impl Editor {
         let known = self.session.path().map(Path::to_path_buf);
         let path = match known {
             Some(path) if !ask => path,
-            _ => match file_dialog()
+            _ => match file_dialog(self.window.as_ref())
                 .set_file_name(self.suggested_name())
                 .save_file()
             {
                 Some(path) => path,
-                None => return false,
+                None => {
+                    self.info("Ukládání zrušeno; program zůstává otevřený.");
+                    return false;
+                }
             },
         };
         match self.session.save_as(&path) {
@@ -195,7 +201,7 @@ impl Editor {
                 self.info("Nový projekt.");
             }
             Action::OpenProject => {
-                if let Some(path) = file_dialog().pick_file() {
+                if let Some(path) = file_dialog(self.window.as_ref()).pick_file() {
                     self.open(&path);
                 }
             }
@@ -326,8 +332,16 @@ impl Editor {
     }
 }
 
-fn file_dialog() -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new().add_filter("Projekt TMS (*.json)", &["json"]);
+/// Nativní dialog, který patří hlavnímu oknu: zůstane nad ním, okno se po dobu
+/// jeho zobrazení chová jako zablokované a dialog se nemůže schovat za ně.
+fn file_dialog(window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
+    let mut dialog = rfd::FileDialog::new().add_filter("Projekt TMS (*.json)", &["json"]);
+    if let Some(window) = window {
+        // SAFETY: voláno jen ze systému `run`, který běží na hlavním vlákně
+        // (`NonSendMarker`), jak to platforma pro práci s oknem vyžaduje.
+        let handle = unsafe { window.get_handle() };
+        dialog = dialog.set_parent(&handle);
+    }
     // Pokud aplikace běží ze složky repozitáře, začni u ukázek.
     // `canonicalize` na Windows přidává prefix `\\?\`, kterému dialog nerozumí.
     match std::path::absolute("examples") {
@@ -351,8 +365,10 @@ pub fn run(
     _main_thread: NonSendMarker,
     mut editor: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
-    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut window: Single<(&mut Window, &RawHandleWrapper), With<PrimaryWindow>>,
 ) {
+    let (window, raw_handle) = &mut *window;
+    editor.window = Some((*raw_handle).clone());
     if let Some((action, save_first)) = editor.confirmed.take()
         && (!save_first || editor.save(false))
         && editor.discard_and_run(action)
