@@ -1,9 +1,62 @@
-//! Orbitální pracovní kamera a výběr objektu paprskem.
+//! Orbitální pracovní kamera, ruční řízení projektoru a výběr objektu paprskem.
 //! Kamera se dívá ve směru své lokální osy −Z.
 
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
 use crate::math::Pose;
+use crate::project::{MAX_POSITION, Projector};
+
+/// Rychlost pohybu projektoru v m/s a otáčení klávesami ve °/s.
+pub const FLY_SPEED: f32 = 2.0;
+pub const FLY_TURN_DEG: f32 = 90.0;
+/// Otočení v ° na jeden bod tažení myší.
+const LOOK_DEG_PER_POINT: f32 = 0.25;
+
+/// Pohyb projektoru z klávesnice; každá složka je v rozsahu −1..1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fly {
+    pub forward: f32,
+    /// Kladné = doprava.
+    pub strafe: f32,
+    /// Kladné = nahoru.
+    pub lift: f32,
+    /// Kladné = otáčení doleva.
+    pub turn: f32,
+}
+
+fn wrap_deg(angle: f32) -> f32 {
+    (angle + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// Posune projektor jako postavu ve hře: pohyb vpřed je vodorovný, i když se
+/// kamera dívá nahoru nebo dolů.
+pub fn fly(projector: &mut Projector, input: Fly, dt: f32) {
+    if input == Fly::default() {
+        return;
+    }
+    if input.turn != 0.0 {
+        let yaw = projector.rotation_deg[1] + input.turn * FLY_TURN_DEG * dt;
+        projector.rotation_deg[1] = wrap_deg(yaw);
+    }
+    let heading = Quat::from_rotation_y(projector.rotation_deg[1].to_radians());
+    let step = (heading * Vec3::new(input.strafe, 0.0, -input.forward) + Vec3::Y * input.lift)
+        * FLY_SPEED
+        * dt;
+    let position = Vec3::from_array(projector.position) + step;
+    projector.position = position
+        .clamp(Vec3::splat(-MAX_POSITION), Vec3::splat(MAX_POSITION))
+        .to_array();
+}
+
+/// Rozhlížení myší; `delta` je tažení v bodech.
+pub fn look(projector: &mut Projector, delta: Vec2) {
+    if delta == Vec2::ZERO {
+        return;
+    }
+    let [pitch, yaw, _] = &mut projector.rotation_deg;
+    *yaw = wrap_deg(*yaw - delta.x * LOOK_DEG_PER_POINT);
+    *pitch = (*pitch - delta.y * LOOK_DEG_PER_POINT).clamp(-89.0, 89.0);
+}
 
 /// Svislý zorný úhel pracovní kamery.
 pub const WORK_FOV_Y_DEG: f32 = 45.0;

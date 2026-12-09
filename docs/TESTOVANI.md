@@ -18,7 +18,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Pokrývají: interpolaci, rotaci po kratší cestě, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
+Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Pokrývají: interpolaci, rotaci po kratší cestě, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, automatický klíč včetně klíče v 0 s, řízení projektoru, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
 
 Vrstva Bevy/egui (`crates/editor`) má jediný test – čtení čísel s desetinnou čárkou. Samotné rozhraní a vykreslování **automatické testy nemají**.
 
@@ -28,25 +28,22 @@ Vrstva Bevy/egui (`crates/editor`) má jediný test – čtení čísel s deseti
 |---|---|---|
 | 1 | `cargo run` | čtyři bílé kostky ve dvou řadách v obou pohledech |
 | 2 | Klik na horní pravou; `Pozice Z = -0.4`, `Rotace Y = 20` | pohne se jen ona; obrys jen v pracovním pohledu |
-| 3 | Režim Animace, délka 4. Klíč v 0; v 2 s `Posun X 0.8`, `Rotace Y 45`, klíč; ve 4 s vynulovat, klíč | tři kosočtverce na ose, u kostky „klíčů: 3“ |
+| 3 | Režim Animace, délka 4. Klíč v 0; v 2 s `Posun X 0.8`, `Rotace Y 45`; ve 4 s vynulovat (klíče vznikají samy) | tři kosočtverce na ose, u kostky „klíčů: 3“ |
 | 4 | Přetáhnout na 1 s; zapnout Smyčka a Přehrát | v 1 s posun 0,4 a rotace 22,5°; ve smyčce plynule tam a zpět bez skoku |
 | 5 | Během přehrávání oblet, posun, zoom; pak změnit `Pozice X` projektoru | projekční kompozice se při pohybu pracovní kamery nemění; změna projektoru ji změní |
 | 6 | Vypnout Náhled animace | kostka přesně v poloze z kroku 2 |
 | 7 | Uložit, Nový, Otevřít uložený soubor | stejné rozmístění, klíče, průběh, projektor i smyčka |
 | 8 | Otevřít soubor s obsahem `{ poskozeny` | červená chybová zpráva, projekt beze změny |
+| 9 | Nový, Animace, čas 5 s, Měřítko – Vše na 2, přehrát | klíče v 0 a 5 s, kostka se plynule zvětšuje |
+| 10 | Vstoupit do kamery: šipky, tažení myší, obě tlačítka, `Esc` | pohyb a rozhlížení jako ve hře, návrat do editoru |
 
 ## Co skutečně proběhlo (9. 12. 2026, Windows 11, RTX 4080 Laptop, Vulkan)
 
-**Automaticky:** `cargo fmt --check`, `cargo check`, `cargo test` (15 testů), `cargo clippy --all-targets` – bez chyb a varování.
+**Automaticky:** `cargo fmt --check`, `cargo check`, `cargo test` (17 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
-**GUI scénář:** kroky 1–8 prošly v běžícím okně. Nešlo ale o fyzickou myš a klávesnici: dočasný testovací kód (není v repozitáři) vkládal události ukazatele a kláves přímo do egui a ukládal snímky okna. Odchylky od tabulky:
+**GUI, první vydání:** kroky 1–8 (tehdy ještě s ručním vkládáním každého klíče) prošly v běžícím okně. Nešlo o fyzickou myš a klávesnici: dočasný testovací kód (není v repozitáři) vkládal události přímo do egui a ukládal snímky okna. Ukládání a otevírání se volalo mimo nativní dialog.
 
-- Uložení a otevření v krocích 7 a 8 se zavolalo přímo z testovacího kódu, **mimo nativní souborový dialog**.
-- Plynulost smyčky na hranici ověřuje automatický test hodnot, ne lidské oko.
-
-Navíc ověřeno stejným způsobem: odmítnutí zkrácení klipu, vložení klíče hned po napsání hodnoty bez Enteru, smazání klíče, dotaz na neuložené změny a tlačítko Zrušit, otevření ukázkového souboru. Nativní okno „Uložit jako“ se otevře. Finální sestavení s argumentem ukázky se spustilo a po požadavku na zavření skončilo s kódem 0.
-
-Po tomto scénáři se ještě upravily popisky tlačítek klíčů, šířka panelu projektoru, zadní světlo, text chyby syntaxe, výchozí složka dialogu a dotaz i při póze bez klíče a přibyla podpora desetinné čárky (ověřená jen jednotkovým testem). Po úpravách proběhly automatické kontroly a kontrolní snímek okna (bez posledního přesměrování zadního světla); celý GUI scénář se neopakoval.
+**GUI po úpravě panelů, klíčování a kamery** (stejným způsobem): kroky 9 a 10; pouhé kliknutí do číselného pole klíč nevytvoří; rozepsaná hodnota se zapíše do původního času, i když následuje klik na osu; úkrok `Q`/`E` a `Shift` se v okně nezkoušely; tlačítko výchozí polohy projektoru funguje. Kroky 1–8 se v okně znovu neprocházely, jejich logiku (2–7) kryje automatický test. Po zkoušce se změnil už jen text nápovědy ke kameře.
 
 ## Zbývá ověřit člověkem
 
@@ -54,6 +51,7 @@ Po tomto scénáři se ještě upravily popisky tlačítek klíčů, šířka pa
 - [ ] Volby „Uložit a pokračovat“ a „Zahodit změny“; zavření okna křížkem s neuloženými změnami.
 - [ ] Pocit z ovládání skutečnou myší a touchpadem (citlivost obletu, posunu, zoomu).
 - [ ] Vizuální plynulost přehrávání a smyčky.
+- [ ] Pocit z řízení kamery (rychlost pohybu a citlivost myši), `Q`/`E` a `Shift`.
 - [ ] Menší okno, jiné měřítko Windows (testováno 1600×900 bodů při 125 %) a změna velikosti panelu projektoru.
-- [ ] Všechny klávesové zkratky (ověřeny jen mezerník a `F`).
+- [ ] Všechny klávesové zkratky (ověřeny jen mezerník, `F` a `Esc`).
 - [ ] Jiná grafická karta, Linux, macOS.

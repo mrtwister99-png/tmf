@@ -10,7 +10,9 @@ Etapy vycházejí z [VIZE.md](../VIZE.md).
 
 - Není Zpět/Znovu (undo/redo).
 - Kostky nelze přidávat, mazat ani přejmenovat v aplikaci.
-- Chybí manipulátor v prostoru; transformace se zadávají čísly (nebo tažením číselných polí).
+- Chybí manipulátor v prostoru; transformace se zadávají posuvníky a čísly.
+- V režimu Animace nelze kostku „jen zkusit“ posunout bez zapsání klíče.
+- Pohyb projektoru nelze animovat klíči.
 - Zamčení základní polohy (zmíněné ve VIZE) není.
 - Interpolace je jen lineární, bez rozjezdu/dojezdu a přehrávání tam a zpět.
 - Klíč obsahuje celou transformaci; osy nemají samostatné křivky. Klíč nelze přetáhnout na jiný čas (smazat a vložit znovu).

@@ -30,6 +30,14 @@ impl Xform {
         }
     }
 
+    /// Shoda na tři desetinná místa, tedy na přesnost číselných polí.
+    pub fn approx_eq(&self, other: &Xform) -> bool {
+        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 6e-4);
+        close(self.position, other.position)
+            && close(self.rotation_deg, other.rotation_deg)
+            && close(self.scale, other.scale)
+    }
+
     pub fn pose(&self) -> Pose {
         Pose {
             position: Vec3::from_array(self.position),

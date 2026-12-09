@@ -5,11 +5,13 @@
 | Část | Obsah |
 |---|---|
 | Horní lišta | Nový, Otevřít…, Uložit, Uložit jako…, přepínač režimu, název souboru a zprávy |
-| Vlevo | seznam objektů, nastavení virtuálního projektoru |
+| Vlevo | seznam objektů a pod ním vlastnosti vybrané kostky |
 | Uprostřed | **Pracovní pohled** (mřížka, obrys výběru, jehlan projektoru) |
 | Vedle něj | **Projekční výstup** – jen to, co by vysílal projektor |
-| Vpravo | vlastnosti vybrané kostky |
+| Vpravo | nastavení virtuálního projektoru |
 | Dole | časová osa (jen v režimu Animace) |
+
+Vlastnosti mají u každé osy posuvník i číselné pole. Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
 
 Číselná pole: klikněte, napište hodnotu a potvrďte Enterem (nebo klikněte jinam), případně hodnotu měňte tažením myší do stran. Desetinný oddělovač je tečka nebo čárka.
 
@@ -18,26 +20,27 @@
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
 - **Animace** mění *pózu vůči základu*. Posun 0, rotace 0 a měřítko 1 znamenají „beze změny“. Posun je v osách scény (X doprava, Y nahoru, Z k divákovi), rotace v osách kostky. Klíče základní polohu nikdy nepřepíšou.
 
-Upravená póza, kterou jste ještě nevložili jako klíč, je označená oranžovým upozorněním. **Změna času nebo spuštění přehrávání ji zahodí** a do souboru se neukládá.
+**V režimu Animace se každá změna hned uloží do klíče v aktuálním čase.** Když kostka ještě žádný klíč nemá a vy ji upravíte v jiném čase než 0, doplní se automaticky i klíč v 0 s se základní pózou, takže je rovnou odkud animovat. Zpět (undo) není; nechtěný klíč smažte tlačítkem **Smazat klíč**.
 
 ## Od spuštění k první vlastní animaci
 
 1. Spusťte `cargo run`. Uvidíte čtyři kostky.
 2. V režimu **Rozmístění** klikněte na horní pravou kostku. Vpravo nastavte `Pozice Z` na `-0.4` (dozadu) a `Rotace Y` na `20`.
 3. Nahoře přepněte na **Animace**. Dole nastavte **Délka klipu** na `4`.
-4. V čase `0` stiskněte **+ Vložit klíč**.
-5. Do pole **Čas** zadejte `2`. Vpravo nastavte `Posun X` na `0.8` a `Rotace Y` na `45`. Stiskněte **+ Vložit klíč**.
-6. **Čas** `4`: vraťte `Posun X` na `0` a `Rotace Y` na `0`, znovu vložte klíč.
-7. Zaškrtněte **Smyčka** a stiskněte **▶ Přehrát**.
+4. Do pole **Čas** zadejte `2` (nebo klikněte na osu). Vlevo nastavte `Posun X` na `0.8` a `Rotace Y` na `45`. Klíče v 0 s a 2 s vzniknou samy.
+5. **Čas** `4`: vraťte `Posun X` na `0` a `Rotace Y` na `0`.
+6. Zaškrtněte **Smyčka** a stiskněte **▶ Přehrát**.
 
-**Nejdřív nastavte čas, potom upravte pózu, nakonec vložte klíč.**
+**Nejdřív nastavte čas, potom upravte kostku.**
+
+Zvětšování: v čase `5` posuňte **Měřítko – Vše** na `2` a přehrajte; kostka se z původní velikosti plynule zvětší.
 
 ## Časová osa
 
 - Klik nebo tažení po ose nastaví čas (po 0,01 s; v blízkosti klíče vybrané kostky se přichytí na klíč).
 - Pole **Čas** přijímá přesnou hodnotu s rozlišením 1 ms.
 - Žluté kosočtverce jsou klíče vybrané kostky; pod osou jsou i jako tlačítka s časem.
-- **Nahradit klíč** se zobrazí, když v aktuálním čase klíč už je. **Smazat klíč** ho odstraní.
+- **+ Vložit klíč** zapíše právě zobrazenou pózu i beze změny (hodí se, když má kostka chvíli stát). **Nahradit klíč** se zobrazí, když v aktuálním čase klíč už je. **Smazat klíč** ho odstraní.
 - **◀ Předchozí / Další ▶** skáčou po klíčích.
 - **Náhled animace** vypnutý = obě kamery ukazují čisté rozmístění a pózu nelze upravovat. Přehrávání náhled zase zapne.
 - Bez smyčky se přehrávání zastaví na konci; další Přehrát začne od začátku.
@@ -56,7 +59,23 @@ Pracovní pohled:
 | Přiblížení | kolečko |
 | Výchozí pohled | `F` nebo tlačítko vlevo |
 
-Virtuální projektor se pracovní kamerou **nemění**. Nastavuje se jen čísly vlevo: pozice v metrech, rotace ve stupních (X sklon, Y otočení, Z náklon) a svislý zorný úhel. Pracovní kamera se neukládá do projektu.
+Virtuální projektor se pracovní kamerou **nemění**. Nastavuje se čísly vpravo: pozice v metrech, rotace ve stupních (X sklon, Y otočení, Z náklon) a svislý zorný úhel. Pracovní kamera se neukládá do projektu.
+
+### Vstup do kamery projektoru
+
+Tlačítko **Vstoupit do kamery** vpravo nahoře zobrazí obraz projektoru přes celou střední část a umožní ho řídit jako postavu ve hře:
+
+| Akce | Ovládání |
+|---|---|
+| Vpřed / vzad | šipka nahoru / dolů, `W` / `S`; vpřed i obě tlačítka myši |
+| Otáčení | šipka vlevo / vpravo, `A` / `D` |
+| Úkrok | `Q` / `E` |
+| Výš / níž | `PageUp` / `PageDown` |
+| Rychleji | držet `Shift` |
+| Rozhlížení | tažení levým nebo pravým tlačítkem po obrazu |
+| Odejít | `Esc` nebo **Opustit kameru** |
+
+Pohyb vpřed je vodorovný i při pohledu nahoru či dolů. Změny se ukládají do projektu (poloha projektoru není animovaná). **Výchozí poloha projektoru** vrátí tovární nastavení.
 
 ## Soubory
 
@@ -75,5 +94,6 @@ Virtuální projektor se pracovní kamerou **nemění**. Nastavuje se jen čísl
 | `Home` | na začátek |
 | `K` | vložit nebo nahradit klíč |
 | `F` | výchozí pracovní pohled |
+| `Esc` | opustit kameru projektoru |
 
 Zkratky neplatí, když píšete do pole. Funkce Zpět (undo) zatím není.

@@ -1,7 +1,6 @@
-//! Stav editoru nad projektem: výběr, režim, čas, přehrávání a rozpracované
-//! pózy. Do souboru se ukládá pouze [`Project`].
+//! Stav editoru nad projektem: výběr, režim, čas a přehrávání.
+//! Do souboru se ukládá pouze [`Project`].
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::math::{Pose, Xform};
@@ -28,9 +27,6 @@ pub struct Session {
     preview: bool,
     time_s: f64,
     playing: bool,
-    /// Upravené pózy bez klíče (ID objektu → relativní póza). Platí jen pro
-    /// aktuální čas.
-    drafts: HashMap<String, Xform>,
 }
 
 impl Default for Session {
@@ -50,7 +46,6 @@ impl Session {
             preview: true,
             time_s: 0.0,
             playing: false,
-            drafts: HashMap::new(),
         }
     }
 
@@ -80,10 +75,6 @@ impl Session {
 
     pub fn is_dirty(&self) -> bool {
         self.project != self.saved
-    }
-
-    pub fn has_drafts(&self) -> bool {
-        !self.drafts.is_empty()
     }
 
     // --- režim a čas ------------------------------------------------------
@@ -116,16 +107,12 @@ impl Session {
         self.playing
     }
 
-    /// Přesune čas. Změna času zahodí pózy, které nebyly vloženy jako klíč.
+    /// Přesune čas.
     pub fn seek(&mut self, time_s: f64) {
         if !time_s.is_finite() {
             return;
         }
-        let time_s = quantize(time_s.clamp(0.0, self.project.clip.duration_s));
-        if !same_time(time_s, self.time_s) {
-            self.drafts.clear();
-        }
-        self.time_s = time_s;
+        self.time_s = quantize(time_s.clamp(0.0, self.project.clip.duration_s));
     }
 
     pub fn play(&mut self) {
@@ -137,7 +124,6 @@ impl Session {
         }
         self.preview = true;
         self.playing = true;
-        self.drafts.clear();
     }
 
     pub fn pause(&mut self) {
@@ -218,10 +204,7 @@ impl Session {
         if self.mode == Mode::Layout || !self.preview {
             return base;
         }
-        let offset = match self.drafts.get(&object.id) {
-            Some(draft) => draft.pose(),
-            None => timeline::evaluate(&object.keys, self.time_s),
-        };
+        let offset = timeline::evaluate(&object.keys, self.time_s);
         Pose::compose(&base, &offset)
     }
 
@@ -230,11 +213,7 @@ impl Session {
         let object = self.project.object(id)?;
         Some(match self.mode {
             Mode::Layout => object.base,
-            Mode::Animation => self
-                .drafts
-                .get(id)
-                .copied()
-                .unwrap_or_else(|| timeline::evaluate_xform(&object.keys, self.time_s)),
+            Mode::Animation => timeline::evaluate_xform(&object.keys, self.time_s),
         })
     }
 
@@ -243,29 +222,40 @@ impl Session {
         self.mode == Mode::Layout || (self.preview && !self.playing)
     }
 
-    /// V rozmístění mění základ; v animaci jen rozpracovanou pózu.
+    /// V rozmístění mění základ. V animaci rovnou zapíše klíč v aktuálním čase.
     pub fn set_values(&mut self, id: &str, values: Xform) {
         if !self.can_edit() {
             return;
         }
-        let mode = self.mode;
-        let Some(object) = self.project.object_mut(id) else {
-            return;
-        };
-        match mode {
-            Mode::Layout => object.base = values,
+        match self.mode {
+            Mode::Layout => {
+                if let Some(object) = self.project.object_mut(id) {
+                    object.base = values;
+                }
+            }
             Mode::Animation => {
-                self.drafts.insert(id.to_owned(), values);
+                // Číselné pole po opuštění vrací zaokrouhlené zobrazené číslo;
+                // to není úprava a nesmí vytvořit klíč.
+                if self
+                    .editable_values(id)
+                    .is_some_and(|current| !current.approx_eq(&values))
+                {
+                    self.write_key(id, values);
+                }
             }
         }
     }
 
-    pub fn has_draft(&self, id: &str) -> bool {
-        self.drafts.contains_key(id)
-    }
-
-    pub fn discard_draft(&mut self, id: &str) {
-        self.drafts.remove(id);
+    /// Zapíše klíč v aktuálním čase. První klíč objektu mimo čas 0 doplní
+    /// o klíč v čase 0 se základní pózou, aby bylo odkud animovat.
+    /// Vrací `Some(true)`, pokud nahradil existující klíč.
+    fn write_key(&mut self, id: &str, values: Xform) -> Option<bool> {
+        let time = quantize(self.time_s);
+        let keys = &mut self.project.object_mut(id)?.keys;
+        if keys.is_empty() && time > 0.0 {
+            timeline::insert(keys, 0.0, Xform::IDENTITY);
+        }
+        Some(timeline::insert(keys, time, values))
     }
 
     pub fn has_key_here(&self, id: &str) -> bool {
@@ -274,8 +264,8 @@ impl Session {
             .is_some_and(|o| o.keys.iter().any(|k| same_time(k.time_s, self.time_s)))
     }
 
-    /// Vloží (nebo nahradí) klíč vybraného objektu v aktuálním čase.
-    /// Vrací `Some(true)`, pokud nahradil existující klíč.
+    /// Vloží (nebo nahradí) klíč vybraného objektu v aktuálním čase s právě
+    /// zobrazenou pózou. Vrací `Some(true)`, pokud nahradil existující klíč.
     pub fn insert_key(&mut self) -> Option<bool> {
         if self.mode != Mode::Animation || !self.preview {
             return None;
@@ -283,10 +273,7 @@ impl Session {
         self.pause();
         let id = self.selected.clone()?;
         let values = self.editable_values(&id)?;
-        let time = self.time_s;
-        let replaced = timeline::insert(&mut self.project.object_mut(&id)?.keys, time, values);
-        self.drafts.remove(&id);
-        Some(replaced)
+        self.write_key(&id, values)
     }
 
     /// Smaže klíč vybraného objektu v aktuálním čase.
@@ -296,16 +283,11 @@ impl Session {
         }
         self.pause();
         let time = self.time_s;
-        let Some(id) = self.selected.clone() else {
+        let Some(id) = self.selected.as_deref() else {
             return false;
         };
-        let Some(object) = self.project.object_mut(&id) else {
-            return false;
-        };
-        let removed = timeline::remove(&mut object.keys, time);
-        if removed {
-            self.drafts.remove(&id);
-        }
-        removed
+        self.project
+            .object_mut(id)
+            .is_some_and(|object| timeline::remove(&mut object.keys, time))
     }
 }

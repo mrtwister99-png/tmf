@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Mode, Session};
+use tms_core::{Mode, Project, Session};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -24,6 +24,8 @@ pub enum Action {
     PreviousKey,
     NextKey,
     ResetWorkView,
+    ToggleProjectorControl,
+    ResetProjector,
 }
 
 pub struct Status {
@@ -36,6 +38,8 @@ pub struct Editor {
     pub session: Session,
     /// Pracovní kamera; neukládá se do projektu.
     pub orbit: Orbit,
+    /// Ruční řízení kamery projektoru („vstup do kamery“).
+    pub flying: bool,
     pub status: Option<Status>,
     pub queue: Vec<Action>,
     /// Akce čekající na rozhodnutí o neuložených změnách.
@@ -91,15 +95,9 @@ impl Editor {
                 None => return false,
             },
         };
-        let had_drafts = self.session.has_drafts();
         match self.session.save_as(&path) {
             Ok(()) => {
-                let note = if had_drafts {
-                    " Pozor: póza bez vloženého klíče se do souboru neukládá."
-                } else {
-                    ""
-                };
-                self.info(format!("Uloženo: {}{note}", path.display()));
+                self.info(format!("Uloženo: {}", path.display()));
                 true
             }
             Err(e) => {
@@ -140,8 +138,7 @@ impl Editor {
     fn apply(&mut self, action: Action) -> bool {
         match action {
             Action::NewProject | Action::OpenProject | Action::Quit => {
-                // Zahodila by se i póza, která ještě není v klíči.
-                if self.session.is_dirty() || self.session.has_drafts() {
+                if self.session.is_dirty() {
                     self.confirm = Some(action);
                 } else {
                     return self.discard_and_run(action);
@@ -179,6 +176,10 @@ impl Editor {
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
+            Action::ToggleProjectorControl => self.flying = !self.flying,
+            Action::ResetProjector => {
+                self.session.project.projector = Project::default().projector;
+            }
         }
         false
     }

@@ -4,10 +4,10 @@
 use bevy::prelude::{Local, Res, ResMut, Result, UVec2};
 use bevy_egui::egui::{
     self, Align2, Color32, DragValue, FontId, Key, KeyboardShortcut, Modifiers, Panel, Pos2, Rect,
-    RichText, Sense, Stroke, TextureId, Ui, vec2,
+    RichText, Sense, Slider, SliderClamping, Stroke, TextureId, Ui, vec2,
 };
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use tms_core::camera::{WORK_FOV_Y_DEG, ray_cube, view_ray};
+use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
 use tms_core::project::{
     MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
     MIN_FOV_DEG, MIN_SCALE,
@@ -46,35 +46,51 @@ pub fn draw(
             .max_rect(ctx.viewport_rect()),
     );
 
-    // Pořadí je záměrné: inspektor se zpracuje dřív než časová osa a výběr,
+    // Pořadí je záměrné: vlastnosti se zpracují dřív než časová osa a výběr,
     // takže rozepsaná hodnota se potvrdí ještě pro původní objekt a čas.
     Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
-    Panel::right("inspector")
-        .exact_size(300.0)
+    Panel::left("objects")
+        .exact_size(320.0)
         .show(&mut root, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| inspector(ui, editor));
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                // Nový výběr se uplatní až po zpracování polí vlastností.
+                let clicked = object_list(ui, &editor.session);
+                ui.separator();
+                inspector(ui, editor);
+                if clicked.is_some() {
+                    editor.session.selected = clicked;
+                }
+            });
         });
     Panel::bottom("timeline")
         .exact_size(150.0)
         .show(&mut root, |ui| timeline(ui, editor));
-    Panel::left("objects")
-        .exact_size(230.0)
+    Panel::right("projector_settings")
+        .exact_size(250.0)
         .show(&mut root, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| object_list(ui, editor));
+            egui::ScrollArea::vertical().show(ui, |ui| projector_settings(ui, editor));
         });
-    let projector_width = (root.available_width() * 0.38).max(240.0);
-    Panel::right("projector_view")
-        .resizable(true)
-        .default_size(projector_width)
-        .show(&mut root, |ui| {
-            let size = images
-                .get(&views.projector)
-                .map_or(UVec2::ONE, |i| i.size());
-            projector_view(ui, projector_texture, size);
+    let resolution = images
+        .get(&views.projector)
+        .map_or(UVec2::ONE, |i| i.size());
+    if editor.flying {
+        egui::CentralPanel::default().show(&mut root, |ui| {
+            fly_view(ui, editor, projector_texture, resolution);
         });
-    egui::CentralPanel::default().show(&mut root, |ui| {
-        work_view(ui, editor, &mut views, work_texture);
-    });
+    } else {
+        let projector_width = (root.available_width() * 0.40).max(240.0);
+        Panel::right("projector_view")
+            .resizable(true)
+            .default_size(projector_width)
+            .show(&mut root, |ui| {
+                ui.strong("Projekční výstup");
+                ui.weak("Čistý obraz z virtuálního projektoru");
+                projector_image(ui, projector_texture, resolution, Sense::hover());
+            });
+        egui::CentralPanel::default().show(&mut root, |ui| {
+            work_view(ui, editor, &mut views, work_texture);
+        });
+    }
 
     confirm_dialog(ctx, editor);
     Ok(())
@@ -96,6 +112,9 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
         (Modifiers::NONE, Key::K, Action::InsertKey),
         (Modifiers::NONE, Key::F, Action::ResetWorkView),
     ];
+    if editor.flying && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        editor.queue.push(Action::ToggleProjectorControl);
+    }
     for (modifiers, key, action) in table {
         if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key))) {
             editor.queue.push(action);
@@ -156,9 +175,8 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(2.0);
 }
 
-fn object_list(ui: &mut Ui, editor: &mut Editor) {
+fn object_list(ui: &mut Ui, session: &Session) -> Option<String> {
     ui.heading("Objekty");
-    let session = &mut editor.session;
     let mut clicked = None;
     for object in &session.project.objects {
         let selected = session.selected.as_deref() == Some(object.id.as_str());
@@ -176,13 +194,25 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) {
             clicked = Some(object.id.clone());
         }
     }
-    if clicked.is_some() {
-        session.selected = clicked;
-    }
+    clicked
+}
 
-    ui.separator();
+fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
     ui.heading("Virtuální projektor");
-    let projector = &mut session.project.projector;
+    let label = if editor.flying {
+        "Opustit kameru (Esc)"
+    } else {
+        "Vstoupit do kamery"
+    };
+    if ui
+        .button(RichText::new(label).strong())
+        .on_hover_text("Ruční řízení projektoru šipkami a myší")
+        .clicked()
+    {
+        editor.queue.push(Action::ToggleProjectorControl);
+    }
+    ui.add_space(4.0);
+    let projector = &mut editor.session.project.projector;
     ui.label("Pozice [m]");
     vector_row(
         ui,
@@ -190,7 +220,8 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) {
         0.02,
         -MAX_POSITION..=MAX_POSITION,
     );
-    ui.label("Rotace [°]  (X sklon, Y otočení, Z náklon)");
+    ui.label("Rotace [°]");
+    ui.weak("X sklon, Y otočení, Z náklon");
     vector_row(
         ui,
         &mut projector.rotation_deg,
@@ -207,6 +238,9 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) {
     });
     let [w, h] = projector.resolution;
     ui.weak(format!("Rozlišení výstupu {w}×{h}"));
+    if ui.button("Výchozí poloha projektoru").clicked() {
+        editor.queue.push(Action::ResetProjector);
+    }
 
     ui.separator();
     if ui
@@ -267,6 +301,43 @@ fn vector_row(
     changed
 }
 
+/// Řádek posuvník + přesné číslo. Posuvník má užší rozsah než pole; hodnotu
+/// mimo svůj rozsah nemění, dokud ho uživatel nepohne.
+fn slider_row(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut f32,
+    slider: std::ops::RangeInclusive<f32>,
+    limits: std::ops::RangeInclusive<f32>,
+    speed: f64,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(vec2(28.0, 18.0), egui::Label::new(label));
+        ui.spacing_mut().slider_width = 180.0;
+        ui.add(
+            Slider::new(value, slider)
+                .clamping(SliderClamping::Never)
+                .show_value(false),
+        );
+        ui.add_sized(
+            vec2(60.0, 18.0),
+            number(value, speed, limits).max_decimals(3),
+        );
+    });
+}
+
+fn axis_sliders(
+    ui: &mut Ui,
+    values: &mut [f32; 3],
+    slider: std::ops::RangeInclusive<f32>,
+    limits: std::ops::RangeInclusive<f32>,
+    speed: f64,
+) {
+    for (value, axis) in values.iter_mut().zip(["X", "Y", "Z"]) {
+        slider_row(ui, axis, value, slider.clone(), limits.clone(), speed);
+    }
+}
+
 fn inspector(ui: &mut Ui, editor: &mut Editor) {
     ui.heading("Vlastnosti");
     let session = &mut editor.session;
@@ -291,6 +362,10 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
                 "0 / 0 / měřítko 1 = základní poloha. Posun je v osách scény, \
                  rotace v osách kostky.",
             );
+            ui.colored_label(
+                KEY_COLOR,
+                "Každá změna se hned uloží do klíče v aktuálním čase.",
+            );
             if !session.preview() {
                 ui.colored_label(ACCENT, "Náhled animace je vypnutý – pózu nelze upravit.");
             } else if session.is_playing() {
@@ -306,35 +381,44 @@ fn inspector(ui: &mut Ui, editor: &mut Editor) {
         ui.push_id((&id, session.mode() == Mode::Layout), |ui| {
             let relative = session.mode() == Mode::Animation;
             ui.label(if relative { "Posun [m]" } else { "Pozice [m]" });
-            vector_row(ui, &mut values.position, 0.01, -MAX_POSITION..=MAX_POSITION);
+            axis_sliders(
+                ui,
+                &mut values.position,
+                -5.0..=5.0,
+                -MAX_POSITION..=MAX_POSITION,
+                0.01,
+            );
             ui.label("Rotace [°]");
-            vector_row(
+            axis_sliders(
                 ui,
                 &mut values.rotation_deg,
-                0.5,
+                -180.0..=180.0,
                 -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
+                0.5,
             );
             ui.label("Měřítko [×]");
-            vector_row(ui, &mut values.scale, 0.01, MIN_SCALE..=MAX_SCALE);
+            let mut all = values.scale[0];
+            slider_row(ui, "Vše", &mut all, 0.1..=4.0, MIN_SCALE..=MAX_SCALE, 0.01);
+            // Práh brání tomu, aby pouhé zaokrouhlení pole sjednotilo osy.
+            if (all - values.scale[0]).abs() > 6e-4 {
+                values.scale = [all; 3];
+            }
+            axis_sliders(
+                ui,
+                &mut values.scale,
+                0.1..=4.0,
+                MIN_SCALE..=MAX_SCALE,
+                0.01,
+            );
         });
     });
     if values != before {
         session.set_values(&id, values);
     }
 
-    if session.mode() == Mode::Animation {
+    if session.mode() == Mode::Animation && session.has_key_here(&id) {
         ui.add_space(4.0);
-        if session.has_draft(&id) {
-            ui.colored_label(
-                ACCENT,
-                "Upravená póza ještě není v klíči. Změna času ji zahodí.",
-            );
-            if ui.button("Zahodit úpravu pózy").clicked() {
-                session.discard_draft(&id);
-            }
-        } else if session.has_key_here(&id) {
-            ui.colored_label(KEY_COLOR, "V tomto čase je klíč.");
-        }
+        ui.colored_label(KEY_COLOR, "V tomto čase je klíč.");
     }
 }
 
@@ -600,15 +684,20 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
     }
 }
 
-fn projector_view(ui: &mut Ui, texture: TextureId, resolution: UVec2) {
-    ui.strong("Projekční výstup");
-    ui.weak("Čistý obraz z virtuálního projektoru");
+/// Čistý obraz projektoru se zachovaným poměrem stran.
+fn projector_image(
+    ui: &mut Ui,
+    texture: TextureId,
+    resolution: UVec2,
+    sense: Sense,
+) -> egui::Response {
     let available = ui.available_size().max(vec2(32.0, 32.0));
     let (area, _) = ui.allocate_exact_size(available, Sense::hover());
-    // Zachovat poměr stran, zbytek jsou okraje mimo výstup.
+    // Zbytek plochy jsou okraje mimo výstup.
     let aspect = resolution.x as f32 / resolution.y.max(1) as f32;
     let width = area.width().min(area.height() * aspect);
     let image = Rect::from_min_size(area.min, vec2(width, width / aspect));
+    let response = ui.interact(image, ui.id().with("projector_image"), sense);
     let painter = ui.painter();
     painter.image(
         texture,
@@ -622,6 +711,57 @@ fn projector_view(ui: &mut Ui, texture: TextureId, resolution: UVec2) {
         Stroke::new(1.0, Color32::from_gray(90)),
         egui::StrokeKind::Outside,
     );
+    response
+}
+
+/// „Vstup do kamery“: projektor se řídí klávesami a myší jako postava ve hře.
+fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
+    ui.colored_label(ACCENT, "JSI V KAMEŘE PROJEKTORU – Esc pro návrat");
+    ui.weak(
+        "Šipka nahoru/W vpřed · dolů/S vzad · vlevo/A a vpravo/D otáčení · Q/E úkrok · PageUp/PageDown výška · \
+         Shift rychleji · tažení myší rozhlížení · obě tlačítka myši vpřed",
+    );
+    let response = projector_image(ui, texture, resolution, Sense::click_and_drag());
+    let ctx = ui.ctx().clone();
+    if editor.confirm.is_some() || ctx.text_edit_focused() {
+        return;
+    }
+    // Šipky nesmí zároveň přepínat nebo měnit prvky rozhraní.
+    if let Some(id) = ctx.memory(|m| m.focused()) {
+        ctx.memory_mut(|m| m.surrender_focus(id));
+    }
+
+    let (mut input, dt, boost) = ui.input(|i| {
+        let axis = |positive: &[Key], negative: &[Key]| {
+            let down = |keys: &[Key]| f32::from(u8::from(keys.iter().any(|k| i.key_down(*k))));
+            down(positive) - down(negative)
+        };
+        let input = if i.modifiers.command {
+            // Ctrl+S apod. nesmí hýbat kamerou.
+            Fly::default()
+        } else {
+            Fly {
+                forward: axis(&[Key::ArrowUp, Key::W], &[Key::ArrowDown, Key::S]),
+                strafe: axis(&[Key::E], &[Key::Q]),
+                lift: axis(&[Key::PageUp], &[Key::PageDown]),
+                turn: axis(&[Key::ArrowLeft, Key::A], &[Key::ArrowRight, Key::D]),
+            }
+        };
+        let boost = if i.modifiers.shift { 3.0 } else { 1.0 };
+        (input, i.stable_dt.min(0.1), boost)
+    });
+    let both_buttons = response.is_pointer_button_down_on()
+        && ui.input(|i| i.pointer.primary_down() && i.pointer.secondary_down());
+    if both_buttons {
+        input.forward = 1.0;
+    }
+
+    let projector = &mut editor.session.project.projector;
+    fly(projector, input, dt * boost);
+    if response.dragged() {
+        let delta = response.drag_delta();
+        look(projector, bevy::math::Vec2::new(delta.x, delta.y));
+    }
 }
 
 /// Dotaz na neuložené změny.
@@ -632,12 +772,6 @@ fn confirm_dialog(ctx: &egui::Context, editor: &mut Editor) {
     egui::Modal::new("unsaved".into()).show(ctx, |ui| {
         ui.heading("Neuložené změny");
         ui.label("Aktuální projekt má změny, které nejsou uložené.");
-        if editor.session.has_drafts() {
-            ui.colored_label(
-                ACCENT,
-                "Póza bez vloženého klíče se neuloží ani volbou Uložit.",
-            );
-        }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if ui.button("Uložit a pokračovat").clicked() {

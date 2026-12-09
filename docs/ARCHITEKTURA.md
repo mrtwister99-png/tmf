@@ -8,7 +8,7 @@ crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
   timeline.rs klíče a interpolace      actions.rs   pojmenované akce, dialogy, přehrávání
   session.rs  stav editace             scene.rs     entity, kamery, světla, pomůcky
   math.rs     transformace             ui.rs        panely egui
-  camera.rs   orbit + paprsek
+  camera.rs   orbit, projektor, paprsek
 ```
 
 `core` nezná Bevy ani GPU, takže jeho chování lze testovat bez okna.
@@ -18,7 +18,7 @@ crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
 Jediný zdroj pravdy je `tms_core::Session`:
 
 - `session.project: Project` – všechno, co se ukládá.
-- Stav editoru, který se **neukládá**: výběr, režim, náhled zap/vyp, aktuální čas, přehrávání, rozpracované pózy (`drafts`), cesta k souboru.
+- Stav editoru, který se **neukládá**: výběr, režim, náhled zap/vyp, aktuální čas, přehrávání, cesta k souboru.
 
 Pracovní kamera (`Orbit`) a stavová zpráva jsou v editorovém resource `Editor`.
 
@@ -49,7 +49,7 @@ Pro vykreslení se z výsledku složí standardní `translace · rotace · měř
 - Důsledek reprezentace: rozdíl dvou sousedních klíčů o 360° není otáčka. Celou otáčku je potřeba rozdělit do kroků menších než 180°. Při rozdílu přesně 180° není směr určen.
 - Mimo rozsah klíčů se drží krajní póza; bez klíčů je póza neutrální.
 - Čas posouvá `Session::tick(dt)` voláný systémem `actions::playback`. Ve smyčce `čas = (čas + dt) mod délka`, jinak se zastaví na konci.
-- Úprava pózy v režimu Animace vytvoří `draft` platný jen pro aktuální čas; klíčem se stane až po vložení.
+- Úprava pózy v režimu Animace (`Session::set_values`) rovnou zapíše klíč v aktuálním čase. První klíč objektu mimo čas 0 doplní neutrální klíč v 0 s. Rozdíl menší než 0,0006 se za úpravu nepovažuje, protože číselné pole po opuštění vrací zaokrouhlenou zobrazenou hodnotu.
 
 Zobrazená póza (`displayed_pose`):
 
@@ -57,7 +57,7 @@ Zobrazená póza (`displayed_pose`):
 |---|---|
 | Rozmístění | základ |
 | Animace, náhled vypnutý | základ |
-| Animace, náhled zapnutý | základ ∘ (draft, jinak interpolace v čase) |
+| Animace, náhled zapnutý | základ ∘ interpolace v čase |
 
 ## Kamery a vykreslování náhledu
 
@@ -72,6 +72,8 @@ Scéna existuje jen jednou. Dívají se na ni dvě 3D kamery a každá kreslí d
 Vrstva 0 jsou kostky a světla, vrstva 1 pomůcky editoru (gizmos: mřížka, obrys výběru, jehlan projektoru). Pomůcky se tak do projekčního výstupu nemohou dostat. Panel projektoru zachovává poměr stran doplněním okrajů.
 
 Osvětlení je pouze pro čitelnost náhledu (několik směrových světel a ambient, bez tónového mapování, bez stínů). Kostky mají mírně zkosené hrany, aby byly vidět spáry mezi dotýkajícími se bílými tělesy. Zkosení je jen vizuální; výběr počítá s přesným kvádrem.
+
+Ruční řízení projektoru (`camera::fly`, `camera::look`) mění přímo `project.projector`; stav „jsem v kameře“ je jen v `Editor` a neukládá se.
 
 ## Pořadí zpracování
 

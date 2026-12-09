@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use glam::{Quat, Vec2, Vec3};
-use tms_core::camera::{Orbit, WORK_FOV_Y_DEG, ray_cube, view_ray};
+use tms_core::camera::{Fly, Orbit, WORK_FOV_Y_DEG, fly, look, ray_cube, view_ray};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
 use tms_core::{Keyframe, Mode, Project, ProjectError, Session, Xform};
@@ -153,11 +153,11 @@ fn acceptance_scenario_without_gui() {
     s.seek(2.0);
     let moved = key(2.0, 1.0, 45.0).offset;
     s.set_values(TOP_RIGHT, moved);
-    assert!(s.has_draft(TOP_RIGHT));
-    assert_eq!(s.insert_key(), Some(false));
+    // Úprava už klíč zapsala, tlačítko ho jen nahradí.
+    assert_eq!(s.insert_key(), Some(true));
     s.seek(4.0);
-    s.set_values(TOP_RIGHT, Xform::IDENTITY);
     assert_eq!(s.insert_key(), Some(false));
+    s.set_values(TOP_RIGHT, Xform::IDENTITY);
     // Klíčování nepřepsalo rozmístění.
     assert_eq!(s.project.object(TOP_RIGHT).unwrap().base, base);
     assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 3);
@@ -266,7 +266,8 @@ fn shortening_clip_never_drops_keys() {
     let message = s.set_duration(4.0).unwrap_err();
     assert!(message.contains("4.5"));
     assert_eq!(s.project.clip.duration_s, 5.0);
-    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 1);
+    // Klíč v 4,5 s a automaticky doplněný klíč v 0 s.
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 2);
     s.set_duration(4.5).unwrap();
     assert!(s.set_duration(0.0).is_err());
     assert!(s.set_duration(f64::NAN).is_err());
@@ -289,17 +290,79 @@ fn playback_without_loop_stops_at_end_and_delete_works() {
     assert!(!s.delete_key());
 }
 
+/// Hlášená chyba: nastavit čas, zvětšit kostku a přehrát.
 #[test]
-fn unkeyed_pose_is_discarded_on_seek_and_layout_is_untouched() {
+fn editing_in_animation_creates_keys_including_start() {
     let mut s = Session::default();
     s.selected = Some(TOP_RIGHT.into());
     s.set_mode(Mode::Animation);
     let base = s.project.object(TOP_RIGHT).unwrap().base;
-    s.set_values(TOP_RIGHT, Xform::at(3.0, 0.0, 0.0));
-    assert_eq!(s.project.object(TOP_RIGHT).unwrap().base, base);
+    s.seek(5.0);
+    let mut big = Xform::IDENTITY;
+    big.scale = [2.0; 3];
+    s.set_values(TOP_RIGHT, big);
+
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    assert_eq!(object.base, base);
+    let times: Vec<f64> = object.keys.iter().map(|k| k.time_s).collect();
+    assert_eq!(times, [0.0, 5.0]);
+    assert_eq!(object.keys[0].offset, Xform::IDENTITY);
+    assert!(s.is_dirty());
+    // Změna času úpravu nezahodí a mezi klíči se plynule zvětšuje.
+    s.seek(2.5);
+    let pose = s.displayed_pose(s.project.object(TOP_RIGHT).unwrap());
+    assert!(close(pose.scale, Vec3::splat(1.5)));
+}
+
+#[test]
+fn rounding_from_number_fields_does_not_create_keys() {
+    let mut s = Session::default();
+    s.selected = Some(TOP_RIGHT.into());
+    s.set_mode(Mode::Animation);
+    s.seek(2.0);
+    let mut values = s.editable_values(TOP_RIGHT).unwrap();
+    values.position[0] += 0.0004;
+    s.set_values(TOP_RIGHT, values);
+    assert!(s.project.object(TOP_RIGHT).unwrap().keys.is_empty());
     assert!(!s.is_dirty());
-    s.seek(1.0);
-    assert!(!s.has_drafts());
+}
+
+#[test]
+fn projector_flies_like_a_game_character() {
+    let mut p = Project::default().projector;
+    p.position = [0.0, 1.0, 5.0];
+    p.rotation_deg = [-20.0, 0.0, 0.0];
+    let forward = Fly {
+        forward: 1.0,
+        ..Fly::default()
+    };
+    // Vpřed vodorovně k −Z, i když se kamera dívá dolů.
+    fly(&mut p, forward, 1.0);
+    assert!(close(
+        Vec3::from_array(p.position),
+        Vec3::new(0.0, 1.0, 3.0)
+    ));
+    // Doleva o 90° a vpřed míří k −X.
+    let left = Fly {
+        turn: 1.0,
+        ..Fly::default()
+    };
+    fly(&mut p, left, 1.0);
+    assert!((p.rotation_deg[1] - 90.0).abs() < 1e-4);
+    fly(&mut p, forward, 0.5);
+    assert!(close(
+        Vec3::from_array(p.position),
+        Vec3::new(-1.0, 1.0, 3.0)
+    ));
+    // Myš: doprava otáčí doprava, sklon je omezený.
+    look(&mut p, Vec2::new(40.0, -10_000.0));
+    assert!((p.rotation_deg[1] - 80.0).abs() < 1e-4);
+    assert_eq!(p.rotation_deg[0], 89.0);
+    // Bez vstupu se projekt nemění.
+    let before = p.clone();
+    fly(&mut p, Fly::default(), 1.0);
+    look(&mut p, Vec2::ZERO);
+    assert_eq!(p, before);
 }
 
 #[test]

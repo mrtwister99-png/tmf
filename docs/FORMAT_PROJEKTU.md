@@ -61,7 +61,7 @@ Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = 
 
 ## Co se neukládá
 
-Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu a póza, která nebyla vložena jako klíč.
+Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu a režim ovládání kamery projektoru.
 
 ## Validace a chyby
 
