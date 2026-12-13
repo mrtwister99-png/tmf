@@ -9,6 +9,8 @@ use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
 use tms_core::{Mode, Project, Session, Shape};
 
+use crate::looks_ui::LookPanel;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     NewProject,
@@ -28,8 +30,12 @@ pub enum Action {
     CreateGroup,
     ResetProjector,
     SetView(View),
-    /// Přepne aktivní materiál podle pořadí (klávesy 1–9 v Monster módu).
-    SelectMaterial(usize),
+    /// Zobrazí vzhled v dané pozici (klávesa i tlačítko).
+    RecallLook(u8),
+    CaptureLook,
+    UpdateLook(u8),
+    DeleteLook(u8),
+    DismissLook,
     Undo,
     Redo,
     AddObject(Shape),
@@ -95,6 +101,9 @@ pub struct Editor {
     pub view: View,
     /// Čas klíče, který se právě táhne po časové ose.
     pub key_drag: Option<f64>,
+    pub looks: LookPanel,
+    /// Zda má rozhraní fokus v textovém poli (klávesy 1–9 pak patří jemu).
+    pub typing: bool,
     pub rename: Option<Rename>,
     /// Hlavní okno jako vlastník nativních dialogů; nastavuje se v systému
     /// `run`, který běží na hlavním vlákně.
@@ -153,6 +162,7 @@ impl Editor {
         }
         self.rename = None;
         self.key_drag = None;
+        self.looks = LookPanel::default();
         self.flying = false;
         self.materials = MaterialPanel::default();
         self.materials.active = self.session.project.materials.first().map(|m| m.id.clone());
@@ -275,7 +285,7 @@ impl Editor {
             },
             Action::SetView(view) => {
                 if view == View::Monster {
-                    if self.materials.active.is_none() {
+                    if self.materials.active.is_none() && self.session.project.looks.is_empty() {
                         self.tab = Tab::Material;
                         self.error(
                             "Monster mód potřebuje materiál. Vytvoř ho vpravo v záložce Materiál.",
@@ -292,11 +302,30 @@ impl Editor {
                 }
                 self.view = view;
             }
-            Action::SelectMaterial(index) => {
-                if let Some(material) = self.session.project.materials.get(index) {
-                    self.materials.active = Some(material.id.clone());
+            Action::RecallLook(slot) => {
+                // Prázdná pozice nechá obraz i výběr beze změny.
+                if self.session.recall_look(slot) {
+                    self.looks.selected = slot;
+                    self.status = None;
                 }
             }
+            Action::CaptureLook => match self.session.capture_look(Some(self.looks.selected)) {
+                Ok(slot) => {
+                    self.looks.selected = slot;
+                    self.info(format!("Vzhled zachycen do pozice {slot}."));
+                }
+                Err(message) => self.error(message),
+            },
+            Action::UpdateLook(slot) => {
+                if self.session.update_look(slot) {
+                    self.info(format!("Vzhled {slot} aktualizován."));
+                }
+            }
+            Action::DeleteLook(slot) => {
+                self.session.delete_look(slot);
+                self.info(format!("Vzhled {slot} smazán."));
+            }
+            Action::DismissLook => self.session.dismiss_look(),
             Action::Undo => {
                 if !self.session.undo() {
                     self.info("Není co vrátit.");

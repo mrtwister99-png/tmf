@@ -2,6 +2,7 @@
 
 mod actions;
 mod effect;
+mod looks_ui;
 mod material_ui;
 mod scene;
 mod ui;
@@ -38,7 +39,13 @@ fn main() {
         .add_systems(Startup, scene::setup)
         .add_systems(
             Update,
-            (actions::close_requests, actions::run, actions::playback).chain(),
+            (
+                actions::close_requests,
+                looks_ui::look_keys,
+                actions::run,
+                actions::playback,
+            )
+                .chain(),
         )
         .add_systems(EguiPrimaryContextPass, ui::draw)
         .add_systems(

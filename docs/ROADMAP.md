@@ -42,9 +42,13 @@ Pruhy, materiály s parametry, mapování na objektu a přes sestavu, přiřazen
 - Efekt nezohledňuje, co projektor skutečně vidí, nad rámec běžného zakrytí v jeho pohledu; jas a gama projektoru se neřeší.
 - Mezi sousedními kostkami je 4cm mezera s viditelnou boční stěnou.
 
-## M3 – Příprava show
+## M3 – Příprava show: hotové jsou vzhledy
 
-Chybí: import GLB/glTF modelů, import a editace shaderů s návratem k poslední funkční verzi, knihovna materiálů, cue, sekvence a časová osa show.
+Devět pozic vzhledů s přepínáním klávesami je hotových (ruční ověření viz [TESTOVANI.md](TESTOVANI.md)). Omezení: přechod je jen okamžitý střih; vzhled neodkazuje na animační klip; nelze upravit uložený vzhled v editoru materiálu (jen posuvníky a Aktualizovat, nebo znovu zachytit ze scény); pozice nelze přesouvat.
+
+
+
+Chybí: import GLB/glTF modelů, import a editace shaderů s návratem k poslední funkční verzi, knihovna materiálů, sekvence a časová osa show.
 
 ## M4 – Fyzická projekce
 

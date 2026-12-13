@@ -1,4 +1,4 @@
-# Formát projektu, verze 4
+# Formát projektu, verze 5
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 4,
+  "version": 5,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -55,7 +55,7 @@ Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "fro
 | Pole | Význam | Platné hodnoty |
 |---|---|---|
 | `format` | identifikace souboru | přesně `tms-project` |
-| `version` | verze formátu | `4` (čtou se i `1` až `3`) |
+| `version` | verze formátu | `5` (čtou se i `1` až `4`) |
 | `clip.duration_s` | délka klipu | 0,1 až 3600 |
 | `clip.loop` | přehrávat ve smyčce | `true` / `false` |
 | `projector.position` | poloha virtuálního projektoru | −1000 až 1000 |
@@ -100,6 +100,20 @@ Neutrální `offset` je `position [0,0,0]`, `rotation_deg [0,0,0]`, `scale [1,1,
 
 Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = base × offset` po složkách. Podrobnosti v [ARCHITEKTURA.md](ARCHITEKTURA.md).
 
+## Vzhledy (`looks`)
+
+Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
+
+| Pole | Význam | Platné hodnoty |
+|---|---|---|
+| `looks` | zachycené vzhledy (nepovinné) | nejvýše 9 |
+| `looks[].slot` | pozice | 1–9, jedinečná |
+| `looks[].name` | název | neprázdný |
+| `looks[].materials` | kopie materiálů včetně tehdejších `params` | stejná pravidla jako `materials` |
+| `looks[].surfaces[]` | `object`, volitelně `material` a `faces` | existující objekt; materiály z `looks[].materials`; koule bez `faces` |
+
+Prázdná pozice se nezapisuje. Vyvolaný vzhled se do souboru neukládá.
+
 ## Co se neukládá
 
 Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu, režim ovládání kamery projektoru, Monster mód, **dočasné živé hodnoty** a fáze efektů.
@@ -111,7 +125,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 4, koule ve verzi starší než 4,
+- jiná `version` než 1 až 5, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -126,5 +140,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **2** – přidává `groups`.
 - **3** – přidává `materials`, `objects[].material` a `objects[].face_materials`.
 - **4** – přidává tvar `sphere`.
+- **5** – přidává `looks`. Starší projekt se otevře se všemi pozicemi prázdnými.
 
-Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 4 vznikne až uložením. Starší sestavení soubor verze 4 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 5 vznikne až uložením. Starší sestavení soubor verze 5 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

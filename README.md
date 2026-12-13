@@ -1,6 +1,6 @@
 # tomo mefekr studio – TMS
 
-Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Hotové jsou etapy **M1 (scéna bez projektoru)** a **M2 (první VJ efekt)**.
+Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Hotové jsou etapy **M1 (scéna bez projektoru)** a **M2 (první VJ efekt)** a z M3 **vzhledy 1–9**.
 
 ## Co aplikace umí
 
@@ -15,6 +15,7 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - Pracovní pohled s obletem, posunem a přiblížením a čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
 - Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám (každá stěna může mít jiný materiál).
+- **Vzhledy 1–9**: zachycená podoba materiálů celé sestavy, v Monster módu přepínaná klávesami horní číselné řady (i na české klávesnici).
 - **Monster mód**: velký projekční obraz, přepínač materiálů a tři živé posuvníky se šipkami; živé změny se samy neukládají.
 
 Import modelů a shaderů, editor kódu shaderů, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
@@ -51,6 +52,14 @@ cargo run -- examples/m2-pruhy.tms.json
 ```
 
 Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** nahoře záložka **Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
+
+## Ukázka vzhledů
+
+```powershell
+cargo run -- examples/m3-cue.tms.json
+```
+
+Nahoře záložka **Monster mód**, `Mezerník` spustí smyčku a klávesy nad písmeny (na české klávesnici `+` a `ě`) přepínají **1 · Klid** a **2 · Náraz**.
 
 ## Ukázkový projekt s animací
 

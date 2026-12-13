@@ -214,7 +214,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 4", "\"version\": 99"),
+            good.replace("\"version\": 5", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -693,7 +693,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 4);
+    assert_eq!(reopened.project.version, 5);
     assert_eq!(
         reopened
             .project
@@ -981,7 +981,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 4", "\"version\": 3");
+    let old = text.replace("\"version\": 5", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1054,4 +1054,201 @@ fn parameter_steps_stay_inside_their_ranges() {
     for def in tms_core::Effect::Stripes.params() {
         assert!(def.step > 0.0 && def.step < (def.max - def.min) / 2.0);
     }
+}
+
+/// Kostka s modrým povrchem a druhým materiálem na pravém boku.
+fn cue_scene() -> (Session, String, String) {
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    let blue = s.add_material().unwrap();
+    s.set_surface_material(Some(&blue));
+    let side = s.add_material().unwrap();
+    s.set_selection_face(Face::Right, Some(&side));
+    s.set_default_param(&side, WIDTH, 0.15);
+    s.set_default_param(&side, SPEED, 0.2);
+    (s, blue, side)
+}
+
+fn shown(s: &Session, face: Face) -> (String, [u8; 3], f32, f32) {
+    let object = s.project.object(TOP_RIGHT).unwrap();
+    let (id, look) = s.shown_face(object, face).unwrap();
+    let width = s.param(&id, WIDTH);
+    let speed = s.param(&id, SPEED);
+    (id, look.color, width, speed)
+}
+
+#[test]
+fn switching_1_2_1_restores_each_variant_of_the_same_material() {
+    let dir = TempDir::new("cues");
+    let (mut s, blue, side) = cue_scene();
+    s.set_mode(Mode::Animation);
+    s.insert_key().unwrap();
+    s.seek(2.0);
+    s.set_values(TOP_RIGHT, Xform::at(1.0, 0.0, 0.0));
+    s.insert_key().unwrap();
+    assert_eq!(s.capture_look(None), Ok(1));
+    s.rename_look(1, "Klid");
+
+    // Úprava téhož materiálu a zachycení do druhé pozice.
+    s.set_live(&side, WIDTH, 0.8);
+    s.set_live(&side, SPEED, 2.5);
+    assert_eq!(s.capture_look(None), Ok(2));
+    s.rename_look(2, "Náraz");
+    // Zachycení nepřepsalo výchozí hodnoty materiálu ani vzhled 1.
+    assert_eq!(
+        s.project.material(&side).unwrap().default_value(WIDTH),
+        0.15
+    );
+
+    s.save_as(&dir.path("cue.tms.json")).unwrap();
+    let keys = s.project.objects[3].keys.clone();
+    let projector = s.project.projector.clone();
+    s.project.clip.looping = true;
+    let saved = s.project.clone();
+    s.play();
+    s.tick(0.5);
+    let time = s.time();
+    s.tick_effects(0.3);
+    let phase = s.phase(&side);
+
+    assert!(s.recall_look(1));
+    assert_eq!(
+        shown(&s, Face::Right),
+        (
+            side.clone(),
+            s.project.look(1).unwrap().material(&side).unwrap().color,
+            0.15,
+            0.2
+        )
+    );
+    assert_eq!(shown(&s, Face::Front).0, blue);
+    assert!(s.recall_look(2));
+    assert_eq!(shown(&s, Face::Right).2, 0.8);
+    assert_eq!(shown(&s, Face::Right).3, 2.5);
+    assert_eq!(shown(&s, Face::Front).0, blue);
+    assert_eq!(s.active_look(), Some((2, false)));
+    assert!(s.recall_look(1));
+    assert_eq!(shown(&s, Face::Right).2, 0.15);
+    // Přepnutí nesahá na projekt, čas, přehrávání, fázi ani kamery.
+    assert_eq!(s.project, saved);
+    assert_eq!(s.project.objects[3].keys, keys);
+    assert_eq!(s.project.projector, projector);
+    assert_eq!(s.time(), time);
+    assert!(s.is_playing());
+    assert_eq!(s.phase(&side), phase);
+    // Prázdná pozice nic nezmění.
+    assert!(!s.recall_look(7));
+    assert_eq!(s.active_look(), Some((1, false)));
+
+    // Posuvník vzhled nepřepíše, dokud se neaktualizuje.
+    s.set_live(&side, SPEED, 1.0);
+    assert_eq!(s.active_look(), Some((1, true)));
+    s.recall_look(2);
+    s.recall_look(1);
+    assert_eq!(shown(&s, Face::Right).3, 0.2);
+    s.set_live(&side, SPEED, 1.5);
+    assert!(s.update_look(1));
+    s.recall_look(2);
+    s.recall_look(1);
+    assert_eq!(shown(&s, Face::Right).3, 1.5);
+    assert_eq!(s.project.look(1).unwrap().name, "Klid");
+    assert_eq!(
+        s.project
+            .look(2)
+            .unwrap()
+            .material(&side)
+            .unwrap()
+            .default_value(SPEED),
+        2.5
+    );
+}
+
+#[test]
+fn looks_survive_restart_and_keep_their_numbers() {
+    let dir = TempDir::new("cue-restart");
+    let (mut s, _, side) = cue_scene();
+    s.capture_look(None).unwrap();
+    // Jiné přiřazení: přepsaný bok zmizí.
+    s.set_selection_face(Face::Right, None);
+    s.capture_look(None).unwrap();
+    assert_eq!(s.capture_look(Some(3)), Ok(3));
+    s.delete_look(2);
+    assert!(s.project.look(2).is_none());
+    assert_eq!(s.project.look(3).unwrap().slot, 3);
+    assert_eq!(s.first_free_slot(), Some(2));
+
+    let path = dir.path("v5.tms.json");
+    s.save_as(&path).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(reopened.project, s.project);
+    assert!(reopened.stage().is_none());
+    reopened.recall_look(1);
+    assert_eq!(shown(&reopened, Face::Right).0, side);
+    reopened.recall_look(3);
+    assert_ne!(shown(&reopened, Face::Right).0, side);
+    // Smazání materiálu ve scéně vzhled nepoškodí.
+    reopened.dismiss_look();
+    reopened.remove_material(&side);
+    reopened.recall_look(1);
+    assert_eq!(shown(&reopened, Face::Right).2, 0.15);
+    assert!(reopened.project.validate().is_ok());
+    assert_ne!(reopened.add_material().unwrap(), side);
+
+    // Smazaný objekt ze vzhledů zmizí.
+    reopened.select_only(TOP_RIGHT);
+    reopened.remove_selection().unwrap();
+    assert!(reopened.project.validate().is_ok());
+}
+
+#[test]
+fn older_projects_have_empty_slots_and_bad_looks_are_rejected() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m2-pruhy.tms.json");
+    let before = std::fs::read_to_string(&path).unwrap();
+    let mut s = Session::default();
+    s.open(&path).unwrap();
+    assert!(s.project.looks.is_empty());
+    assert!(!s.is_dirty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
+    let (mut s, _, _) = cue_scene();
+    s.capture_look(None).unwrap();
+    let invalid = |change: &dyn Fn(&mut Project)| {
+        let mut p = s.project.clone();
+        change(&mut p);
+        assert!(p.validate().is_err());
+    };
+    invalid(&|p| p.looks[0].slot = 0);
+    invalid(&|p| p.looks[0].slot = 10);
+    invalid(&|p| {
+        let copy = p.looks[0].clone();
+        p.looks.push(copy);
+    });
+    invalid(&|p| p.looks[0].materials.clear());
+    invalid(&|p| p.looks[0].surfaces[0].object = "neexistuje".into());
+    invalid(&|p| p.looks[0].name = " ".into());
+
+    // Bez materiálu není co zachytit.
+    let mut empty = Session::default();
+    assert!(empty.capture_look(None).is_err());
+}
+
+#[test]
+fn cue_example_has_two_different_looks_on_an_animated_cube() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m3-cue.tms.json");
+    let mut s = Session::default();
+    s.open(&path).unwrap();
+    assert_eq!(s.project.looks.len(), 2);
+    assert!(s.project.objects[0].keys.len() >= 2);
+    let object = s.project.objects[0].clone();
+    let face = |s: &Session, f| {
+        let (id, look) = s.shown_face(&object, f).unwrap();
+        (look.color, s.param(&id, WIDTH), s.param(&id, SPEED))
+    };
+    s.recall_look(1);
+    let (front, side) = (face(&s, Face::Front), face(&s, Face::Right));
+    s.recall_look(2);
+    assert_eq!(face(&s, Face::Front), front);
+    let other = face(&s, Face::Right);
+    assert!(other.1 > side.1 * 3.0 && other.2 > side.2 * 3.0);
 }

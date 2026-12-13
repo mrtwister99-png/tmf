@@ -2,12 +2,14 @@
 //! čtení a zápis souboru, kamery a výběr paprskem.
 
 pub mod camera;
+pub mod look;
 pub mod material;
 pub mod math;
 pub mod project;
 pub mod session;
 pub mod timeline;
 
+pub use look::{Appearance, Look, Surface};
 pub use material::{Effect, Face, Mapping, Material, ParamDef};
 pub use math::{Pose, Xform};
 pub use project::{Clip, Group, Keyframe, Object, Project, ProjectError, Projector, Shape};

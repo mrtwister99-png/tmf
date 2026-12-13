@@ -59,10 +59,8 @@ fn linear([r, g, b]: [u8; 3]) -> Vec4 {
 pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
     let mut uniform = StripesUniform::default();
     for face in Face::ALL {
-        let Some(material) = object
-            .face_material(face)
-            .and_then(|id| session.project.material(id))
-        else {
+        // Vyvolaný vzhled má přednost před materiály a přiřazením scény.
+        let Some((id, material)) = session.shown_face(object, face) else {
             continue;
         };
         let mapping = match material.mapping {
@@ -73,9 +71,9 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
             color: linear(material.color),
             background: linear(material.background),
             settings: Vec4::new(
-                session.param(&material.id, DENSITY),
-                session.param(&material.id, WIDTH),
-                session.phase(&material.id) as f32,
+                session.param(&id, DENSITY),
+                session.param(&id, WIDTH),
+                session.phase(&id) as f32,
                 mapping,
             ),
         };

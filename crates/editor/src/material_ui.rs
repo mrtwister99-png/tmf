@@ -5,6 +5,7 @@ use tms_core::material::ParamDef;
 use tms_core::{Face, Mapping, Object, Session, Shape};
 
 use crate::actions::{Action, Editor, View};
+use crate::looks_ui::looks_bar;
 use crate::ui::{SliderSpec, slider_row};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
@@ -18,18 +19,31 @@ fn material_name(session: &Session, id: &str) -> String {
 
 /// Aktivní materiál musí existovat; jinak se vezme první.
 fn keep_active_valid(editor: &mut Editor) {
-    let project = &editor.session.project;
+    let session = &editor.session;
     let valid = editor
         .materials
         .active
         .as_deref()
-        .is_some_and(|id| project.material(id).is_some());
+        .is_some_and(|id| session.shown_material(id).is_some());
     if !valid {
-        editor.materials.active = project.materials.first().map(|m| m.id.clone());
+        editor.materials.active = session.shown_materials().first().map(|m| m.id.clone());
     }
 }
 
 pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
+    ui.heading("Vzhledy");
+    looks_bar(ui, editor);
+    ui.separator();
+    if editor.session.stage().is_some() {
+        ui.colored_label(
+            ACCENT,
+            "Zobrazuje se vyvolaný vzhled. Pro úpravy materiálů scény se vrať na scénu.",
+        );
+        if ui.button("Zpět na scénu").clicked() {
+            editor.queue.push(Action::DismissLook);
+        }
+        return;
+    }
     keep_active_valid(editor);
     material_list(ui, editor);
     let Some(id) = editor.materials.active.clone() else {
@@ -287,12 +301,14 @@ fn param_spec(def: &ParamDef) -> SliderSpec {
 
 fn live_buttons(ui: &mut Ui, session: &mut Session, id: &str) {
     let live = session.has_live(id);
+    let on_look = session.stage().is_some();
     ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(
-                live,
+                live && !on_look,
                 egui::Button::new("Použít jako výchozí hodnoty materiálu"),
             )
+            .on_disabled_hover_text("Nad vyvolaným vzhledem použij Aktualizovat.")
             .clicked()
         {
             session.apply_live(id);
@@ -387,58 +403,59 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
 /// Monster mód: název aktivního materiálu a jeho živé parametry.
 pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
     keep_active_valid(editor);
-    let Some(id) = editor.materials.active.clone() else {
-        editor.queue.push(Action::SetView(View::Work));
-        return;
-    };
-    let session = &mut editor.session;
-    let Some(material) = session.project.material(&id) else {
-        return;
-    };
-    let effect = material.effect;
-    ui.add_space(6.0);
+    ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(&material.name)
-                .size(26.0)
-                .strong()
-                .color(ACCENT),
-        );
+        ui.strong("VZHLED CELÉ SESTAVY");
+        ui.weak("klávesy 1–9 nad písmeny");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Zpět do editoru (Esc)").clicked() {
                 editor.queue.push(Action::SetView(View::Work));
             }
         });
     });
+    looks_bar(ui, editor);
+    ui.separator();
 
-    // Přepínání mezi materiály; klávesy 1–9.
-    if session.project.materials.len() > 1 {
-        let mut chosen = None;
-        ui.horizontal_wrapped(|ui| {
-            for (index, other) in session.project.materials.iter().enumerate() {
+    let Some(id) = editor.materials.active.clone() else {
+        ui.label("Žádný materiál k živému ovládání.");
+        return;
+    };
+    let session = &mut editor.session;
+    let Some(material) = session.shown_material(&id) else {
+        return;
+    };
+    let effect = material.effect;
+    let title = material.name.clone();
+
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Posuvníky ovládají materiál:");
+        ui.label(RichText::new(title).size(22.0).strong().color(ACCENT));
+        if session.shown_materials().len() > 1 {
+            for other in session.shown_materials() {
                 let [r, g, b] = other.color;
                 let live = if session.has_live(&other.id) {
                     " •"
                 } else {
                     ""
                 };
-                let text = RichText::new(format!(" {}  {}{live} ", index + 1, other.name))
-                    .size(18.0)
+                let text = RichText::new(format!(" {}{live} ", other.name))
+                    .size(16.0)
                     .color(Color32::from_rgb(r, g, b));
                 let active = other.id == id;
                 if ui
-                    .add_sized(vec2(0.0, 34.0), egui::Button::selectable(active, text))
-                    .on_hover_text("Přepnout na tento materiál")
+                    .add(egui::Button::selectable(active, text))
+                    .on_hover_text("Ovládat posuvníky tento materiál")
                     .clicked()
                 {
                     chosen = Some(other.id.clone());
                 }
             }
-        });
-        if let Some(chosen) = chosen {
-            editor.materials.active = Some(chosen);
-            return;
         }
+    });
+    if let Some(chosen) = chosen {
+        editor.materials.active = Some(chosen);
+        return;
     }
 
     ui.add_space(6.0);
@@ -477,8 +494,8 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(6.0);
     live_buttons(ui, session, &id);
     ui.weak(
-        "Posuvníky jsou dočasné. Uložení projektu zapíše jen potvrzené výchozí hodnoty. \
-         Mezerník spustí nebo pozastaví animaci kostek, Ctrl+S uloží.",
+        "Posuvníky jsou dočasné; vzhled se jimi nezmění, dokud nedáš Aktualizovat. \
+         Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.",
     );
     if let Some(status) = &editor.status
         && status.is_error

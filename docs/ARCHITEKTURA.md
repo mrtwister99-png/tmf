@@ -28,6 +28,12 @@ Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každ�
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
 
+## Vzhledy
+
+`look::Look` = pozice, název, **vlastní kopie použitých materiálů** s tehdejšími hodnotami a přiřazení objektům a stěnám; ukládá se v `Project::looks`. Vyvolání (`Session::recall_look`) jen nastaví `Session::stage` (kopii vzhledu) a zahodí živé hodnoty. Vykreslování, posuvníky i fáze se ptají přes `shown_face`, `shown_material` a `param`, které dávají přednost: živá hodnota → vyvolaný vzhled → scéna. Projekt, čas, přehrávání a fáze pruhů se nemění. Zachycení a aktualizace čtou tentýž viditelný stav. Smazání objektu ho odstraní i ze vzhledů, ID materiálu použité ve vzhledu se znovu nepřidělí.
+
+Klávesy čte `looks_ui::look_keys` z `ButtonInput<KeyCode>` (`Digit1`–`Digit9`), tedy podle fyzické polohy, a řadí stejnou akci `Action::RecallLook` jako tlačítko.
+
 ## Historie, objekty a pohledy
 
 **Zpět/Znovu (`Session`).** Historie jsou celé kopie `Project` (nejvýše 200). `commit_history()` zapíše krok, jen když se projekt od posledního kroku změnil; editor ho volá po každém snímku, kdy uživatel nedrží myš ani klávesu a nepíše (`ui::record_history`). Po kroku zpět se z výběru vyřadí neexistující objekty. Živý stav (`live`, fáze) a stav editoru se nevracejí.

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
 use crate::material::{Face, Material, PALETTE};
 use crate::math::{Pose, Xform};
 use crate::project::{
@@ -86,6 +87,11 @@ pub struct Session {
     /// póza). Zůstávají i po změně času, dokud je uživatel nevloží nebo
     /// nezahodí. Neukládají se.
     drafts: BTreeMap<String, Xform>,
+    /// Vyvolaný vzhled: dočasná vrstva nad materiály a přiřazením scény.
+    /// Projekt nemění a neukládá se.
+    stage: Option<Look>,
+    /// Naposledy zachycená nebo vyvolaná pozice (pro označení aktivní).
+    last_look: Option<u8>,
     /// Dočasné živé hodnoty parametrů (materiál → parametr → hodnota).
     /// Neukládají se.
     live: BTreeMap<String, BTreeMap<String, f32>>,
@@ -121,6 +127,8 @@ impl Session {
             time_s: 0.0,
             playing: false,
             drafts: BTreeMap::new(),
+            stage: None,
+            last_look: None,
             live: BTreeMap::new(),
             phases: BTreeMap::new(),
         }
@@ -325,6 +333,12 @@ impl Session {
             group.members.retain(|m| !doomed.contains(m));
         }
         self.project.groups.retain(|g| !g.members.is_empty());
+        for look in &mut self.project.looks {
+            look.surfaces.retain(|s| !doomed.contains(&s.object));
+        }
+        if let Some(stage) = &mut self.stage {
+            stage.surfaces.retain(|s| !doomed.contains(&s.object));
+        }
         Ok(count)
     }
 
@@ -637,7 +651,10 @@ impl Session {
     fn free_material_id(&self) -> String {
         (1..)
             .map(|n| format!("material-{n}"))
-            .find(|id| self.project.material(id).is_none())
+            .find(|id| {
+                self.project.material(id).is_none()
+                    && self.project.looks.iter().all(|l| l.material(id).is_none())
+            })
             .unwrap_or_default()
     }
 
@@ -778,13 +795,13 @@ impl Session {
             .get(id)
             .and_then(|values| values.get(key))
             .copied()
-            .or_else(|| self.project.material(id).map(|m| m.default_value(key)))
+            .or_else(|| self.shown_material(id).map(|m| m.default_value(key)))
             .unwrap_or(0.0)
     }
 
-    /// Dočasný živý zásah; uložený materiál nemění.
+    /// Dočasný živý zásah; uložený materiál ani vzhled nemění.
     pub fn set_live(&mut self, id: &str, key: &str, value: f32) {
-        let Some(material) = self.project.material(id) else {
+        let Some(material) = self.shown_material(id) else {
             return;
         };
         let Some(def) = material.effect.param(key) else {
@@ -819,6 +836,10 @@ impl Session {
 
     /// Použije živé hodnoty jako nové uložené hodnoty materiálu.
     pub fn apply_live(&mut self, id: &str) {
+        // Nad vyvolaným vzhledem se živé hodnoty ukládají jeho aktualizací.
+        if self.stage.is_some() {
+            return;
+        }
         if let Some(values) = self.live.remove(id)
             && let Some(material) = self.project.material_mut(id)
         {
@@ -852,15 +873,195 @@ impl Session {
         if dt.is_nan() || dt <= 0.0 {
             return;
         }
-        for material in &self.project.materials {
-            let rate = f64::from(self.param(&material.id, material.effect.rate_param()));
-            let phase = self.phases.entry(material.id.clone()).or_insert(0.0);
+        let ids: Vec<(String, &'static str)> = self
+            .shown_materials()
+            .iter()
+            .map(|m| (m.id.clone(), m.effect.rate_param()))
+            .collect();
+        for (id, rate_param) in ids {
+            let rate = f64::from(self.param(&id, rate_param));
+            let phase = self.phases.entry(id).or_insert(0.0);
             *phase = (*phase + rate * dt).rem_euclid(1.0);
         }
     }
 
     pub fn phase(&self, id: &str) -> f64 {
         self.phases.get(id).copied().unwrap_or(0.0)
+    }
+
+    // --- vzhledy -----------------------------------------------------------
+
+    /// Vyvolaný vzhled, pokud překrývá scénu.
+    pub fn stage(&self) -> Option<&Look> {
+        self.stage.as_ref()
+    }
+
+    /// Materiály, které jsou právě „ve hře“: z vyvolaného vzhledu, jinak scény.
+    pub fn shown_materials(&self) -> &[Material] {
+        match &self.stage {
+            Some(look) => &look.materials,
+            None => &self.project.materials,
+        }
+    }
+
+    pub fn shown_material(&self, id: &str) -> Option<&Material> {
+        self.shown_materials().iter().find(|m| m.id == id)
+    }
+
+    /// Materiál celého povrchu a přepsání stěn, jak jsou právě vidět. Objekt,
+    /// který vyvolaný vzhled nezná, drží přiřazení ze scény.
+    fn shown_surface(&self, object: &Object) -> Surface {
+        if let Some(surface) = self.stage.as_ref().and_then(|l| l.surface(&object.id)) {
+            return surface.clone();
+        }
+        Surface {
+            object: object.id.clone(),
+            material: object.material.clone(),
+            faces: object.face_materials.clone(),
+        }
+    }
+
+    /// Podoba stěny pro vykreslení a ID materiálu (pro parametry a fázi).
+    pub fn shown_face(&self, object: &Object, face: Face) -> Option<(String, Appearance)> {
+        let surface = self.shown_surface(object);
+        let id = surface.faces.get(&face).or(surface.material.as_ref())?;
+        let material = self
+            .shown_material(id)
+            // Objekt přidaný po zachycení může mít materiál jen ve scéně.
+            .or_else(|| self.project.material(id))?;
+        Some((id.clone(), Appearance::from(material)))
+    }
+
+    /// To, co je právě vidět, ve tvaru vzhledu.
+    fn current_look(&self, slot: u8, name: String) -> Look {
+        let surfaces: Vec<Surface> = self
+            .project
+            .objects
+            .iter()
+            .map(|o| self.shown_surface(o))
+            .collect();
+        let used = |id: &String| {
+            surfaces
+                .iter()
+                .any(|s| s.material.as_ref() == Some(id) || s.faces.values().any(|face| face == id))
+        };
+        let mut materials: Vec<Material> = Vec::new();
+        for material in self.shown_materials().iter().chain(&self.project.materials) {
+            if used(&material.id) && materials.iter().all(|m| m.id != material.id) {
+                let mut copy = material.clone();
+                for def in copy.effect.params() {
+                    copy.params
+                        .insert(def.key.to_owned(), self.param(&material.id, def.key));
+                }
+                materials.push(copy);
+            }
+        }
+        materials.sort_by(|a, b| a.id.cmp(&b.id));
+        Look {
+            slot,
+            name,
+            materials,
+            surfaces,
+        }
+    }
+
+    pub fn first_free_slot(&self) -> Option<u8> {
+        (1..=LOOK_SLOTS).find(|slot| self.project.look(*slot).is_none())
+    }
+
+    fn put_look(&mut self, look: Look) {
+        let slot = look.slot;
+        self.project.looks.retain(|l| l.slot != slot);
+        self.project.looks.push(look);
+        self.project.looks.sort_by_key(|l| l.slot);
+    }
+
+    /// Po zachycení je viditelný stav totožný se vzhledem.
+    fn settle_on(&mut self, slot: u8) {
+        if self.stage.is_some() {
+            self.stage = self.project.look(slot).cloned();
+            self.live.clear();
+        }
+        self.last_look = Some(slot);
+    }
+
+    /// Zachytí viditelný stav do `preferred`, je-li prázdná, jinak do první
+    /// volné pozice. Vrací použitou pozici.
+    pub fn capture_look(&mut self, preferred: Option<u8>) -> Result<u8, String> {
+        let slot = preferred
+            .filter(|s| (1..=LOOK_SLOTS).contains(s) && self.project.look(*s).is_none())
+            .or_else(|| self.first_free_slot())
+            .ok_or("Všech devět pozic je obsazených. Některý vzhled smaž nebo aktualizuj.")?;
+        let look = self.current_look(slot, format!("Vzhled {slot}"));
+        if look.materials.is_empty() {
+            return Err("Není co zachytit: žádná plocha nemá materiál.".into());
+        }
+        self.put_look(look);
+        self.settle_on(slot);
+        Ok(slot)
+    }
+
+    /// Přepíše obsah vzhledu tím, co je vidět; název a pozice zůstanou.
+    pub fn update_look(&mut self, slot: u8) -> bool {
+        let Some(name) = self.project.look(slot).map(|l| l.name.clone()) else {
+            return false;
+        };
+        let look = self.current_look(slot, name);
+        self.put_look(look);
+        self.settle_on(slot);
+        true
+    }
+
+    /// Zobrazí vzhled. Nemění projekt, čas, přehrávání ani fázi pruhů; zahodí
+    /// jen dočasné živé hodnoty. Prázdná pozice neudělá nic.
+    pub fn recall_look(&mut self, slot: u8) -> bool {
+        let Some(look) = self.project.look(slot) else {
+            return false;
+        };
+        self.stage = Some(look.clone());
+        self.live.clear();
+        self.last_look = Some(slot);
+        true
+    }
+
+    /// Zpět na materiály scény.
+    pub fn dismiss_look(&mut self) {
+        if self.stage.take().is_some() {
+            self.live.clear();
+        }
+    }
+
+    /// Pozice, která odpovídá tomu, co je vidět. Druhá hodnota říká, že byly
+    /// od vyvolání živě změněny parametry.
+    pub fn active_look(&self) -> Option<(u8, bool)> {
+        let slot = self.last_look?;
+        let saved = self.project.look(slot)?;
+        match &self.stage {
+            Some(stage) if stage.slot == slot => {
+                Some((slot, !self.live.is_empty() || !stage.same_content(saved)))
+            }
+            Some(_) => None,
+            None => self
+                .current_look(slot, saved.name.clone())
+                .same_content(saved)
+                .then_some((slot, false)),
+        }
+    }
+
+    /// Smaže vzhled; ostatní pozice se nepřečíslují a obraz se nezmění.
+    pub fn delete_look(&mut self, slot: u8) {
+        self.project.looks.retain(|l| l.slot != slot);
+        if self.last_look == Some(slot) {
+            self.last_look = None;
+        }
+    }
+
+    pub fn rename_look(&mut self, slot: u8, name: &str) {
+        if !name.trim().is_empty()
+            && let Some(look) = self.project.looks.iter_mut().find(|l| l.slot == slot)
+        {
+            look.name = name.trim().to_owned();
+        }
     }
 
     // --- pózy a klíče -----------------------------------------------------

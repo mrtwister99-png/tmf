@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (39 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (43 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -90,6 +90,16 @@ Po přidání záložek se znovu neprocházely kroky A–E převzetí M2.
 ### Stěny a přepínání materiálů (stejným způsobem, viděl Claude)
 
 Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nové materiály přímo ze seznamů stěn; barvy se liší). Monster mód: přepínač materiálů tlačítkem a klávesami `1`/`2`, šipka ▶ posunula živou rychlost z 0,4 na 0,55 při nezměněné uložené hodnotě a živá hodnota přežila přepnutí na jiný materiál. Automatické testy kryjí šest různých stěn, uložení a načtení, přednost přepsání, odebrání přepsání a odlišné barvy nových materiálů. Klávesy `3`–`9` a ukládání takto nastavené krychle po restartu se v okně neprošly (ukládání kryje test).
+
+### Vzhledy 1–9 (13. 12. 2026)
+
+**Automaticky:** návrat `1 → 2 → 1` u téhož upraveného materiálu, modré čelo beze změny, projekt/čas/přehrávání/fáze/projektor beze změny, posuvník vzhled nepřepíše, Aktualizovat ano, stabilní čísla po smazání, uložení a otevření verze 5, vzhled po smazání materiálu, starší soubor s prázdnými pozicemi beze změny na disku, odmítnutí vadných dat, ukázka `m3-cue`.
+
+**V okně (viděl Claude na snímcích):** ukázka `m3-cue`, smyčka běžela; klávesy `Digit2 → Digit1 → Digit2` měnily jen pravý bok; numerický blok a prázdná pozice nic nezměnily; po tažení posuvníku fungovala klávesa bez dalšího kliknutí; při psaní názvu klávesa vzhled nevyvolala; zachycení do 3, přejmenování, smazání 2, uložení, restart a vyvolání 1 a 3.
+
+**Neověřeno na skutečné české klávesnici.** Klávesy posílal testovací kód jako události Bevy (fyzická `Digit1`/`Digit2`/`Digit3`, napsaný znak `+`/`ě`/`š`), ne hardware. Klávesy 4–9, skutečné držení klávesy a Num Lock nezkoušel nikdo.
+
+- [ ] Na české klávesnici: `+ ě š č ř ž ý á í` v Monster módu vyvolají pozice 1–9, držení neopakuje, numerický blok nic nedělá.
 
 ### Ruční klíče, přesun klíče a délka klipu (13. 12. 2026, stejným způsobem, viděl Claude)
 

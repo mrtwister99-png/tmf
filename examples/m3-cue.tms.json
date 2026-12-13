@@ -1,0 +1,276 @@
+{
+  "format": "tms-project",
+  "version": 5,
+  "clip": {
+    "duration_s": 4.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      3.2,
+      1.9,
+      5.0
+    ],
+    "rotation_deg": [
+      -8.5,
+      32.6,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube",
+      "name": "Kostka",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.7,
+          1.7,
+          1.7
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              -0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.0,
+          "offset": {
+            "position": [
+              0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.0,
+          "offset": {
+            "position": [
+              -0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-1",
+      "face_materials": {
+        "right": "material-2"
+      }
+    }
+  ],
+  "groups": [],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Modré čelo",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        30,
+        170,
+        255
+      ],
+      "background": [
+        10,
+        30,
+        90
+      ],
+      "params": {
+        "density": 1.0,
+        "speed": 0.25,
+        "width": 0.7
+      }
+    },
+    {
+      "id": "material-2",
+      "name": "Červený bok",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        255,
+        70,
+        40
+      ],
+      "background": [
+        30,
+        6,
+        6
+      ],
+      "params": {
+        "density": 4.0,
+        "speed": 0.2,
+        "width": 0.15
+      }
+    }
+  ],
+  "looks": [
+    {
+      "slot": 1,
+      "name": "Klid",
+      "materials": [
+        {
+          "id": "material-1",
+          "name": "Modré čelo",
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            10,
+            30,
+            90
+          ],
+          "params": {
+            "density": 1.0,
+            "speed": 0.25,
+            "width": 0.7
+          }
+        },
+        {
+          "id": "material-2",
+          "name": "Červený bok",
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            255,
+            70,
+            40
+          ],
+          "background": [
+            30,
+            6,
+            6
+          ],
+          "params": {
+            "density": 4.0,
+            "speed": 0.2,
+            "width": 0.15
+          }
+        }
+      ],
+      "surfaces": [
+        {
+          "object": "cube",
+          "material": "material-1",
+          "faces": {
+            "right": "material-2"
+          }
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "name": "Náraz",
+      "materials": [
+        {
+          "id": "material-1",
+          "name": "Modré čelo",
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            10,
+            30,
+            90
+          ],
+          "params": {
+            "density": 1.0,
+            "speed": 0.25,
+            "width": 0.7
+          }
+        },
+        {
+          "id": "material-2",
+          "name": "Červený bok",
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            255,
+            70,
+            40
+          ],
+          "background": [
+            30,
+            6,
+            6
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 2.2,
+            "width": 0.75
+          }
+        }
+      ],
+      "surfaces": [
+        {
+          "object": "cube",
+          "material": "material-1",
+          "faces": {
+            "right": "material-2"
+          }
+        }
+      ]
+    }
+  ]
+}

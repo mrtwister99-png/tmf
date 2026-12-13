@@ -37,6 +37,7 @@ pub fn draw(
     });
     let ctx = contexts.ctx_mut()?;
     let editor = &mut *editor;
+    editor.typing = ctx.text_edit_focused();
 
     shortcuts(ctx, editor);
 
@@ -57,7 +58,7 @@ pub fn draw(
 
     if editor.view == View::Monster {
         Panel::bottom("monster")
-            .exact_size(300.0)
+            .exact_size(340.0)
             .show(&mut root, |ui| monster_panel(ui, editor));
         egui::CentralPanel::default().show(&mut root, |ui| {
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
@@ -152,22 +153,6 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             editor.queue.push(Action::SetView(View::Work));
         }
-        let digits = [
-            Key::Num1,
-            Key::Num2,
-            Key::Num3,
-            Key::Num4,
-            Key::Num5,
-            Key::Num6,
-            Key::Num7,
-            Key::Num8,
-            Key::Num9,
-        ];
-        for (index, key) in digits.into_iter().enumerate() {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
-                editor.queue.push(Action::SelectMaterial(index));
-            }
-        }
         for (modifiers, key, action) in [
             (Modifiers::COMMAND, Key::S, Action::Save),
             (Modifiers::NONE, Key::Space, Action::TogglePlay),
@@ -240,6 +225,20 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(8.0);
     if editor.view == View::Monster {
         return;
+    }
+    if let Some(look) = editor.session.stage() {
+        let what = if editor.session.project.look(look.slot).is_some() {
+            format!("vzhled {} · {}", look.slot, look.name)
+        } else {
+            "smazaný vzhled".to_owned()
+        };
+        let text = format!("Zobrazuje se {what} – úpravy materiálů scény jsou skryté.");
+        ui.horizontal(|ui| {
+            ui.colored_label(ACCENT, text);
+            if ui.button("Zpět na scénu").clicked() {
+                editor.queue.push(Action::DismissLook);
+            }
+        });
     }
     let mut dismiss = false;
     ui.horizontal_wrapped(|ui| match &editor.status {

@@ -70,17 +70,35 @@ Efekt svítí přímo zvolenými barvami, bez stínování. Aby byl v pracovním
 
 Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka klipu ho nerestartují.
 
+## Vzhledy 1–9
+
+Vzhled je zachycená podoba materiálů celé sestavy: přiřazení objektům a stěnám, barvy, mapování a parametry, jak jsou právě vidět (včetně živých). Neobsahuje polohy, klíče, kamery ani polohu pruhu. Lišta vzhledů je v Monster módu a nahoře v záložce Materiál.
+
+| Akce | Význam |
+|---|---|
+| **Zachytit nový** | uloží viditelný stav do vybrané pozice; je-li obsazená, do první volné |
+| klik na obsazenou pozici, **Vyvolat** | okamžitě zobrazí vzhled |
+| **Aktualizovat** | přepíše vybraný vzhled tím, co je vidět; číslo a název zůstanou |
+| **Přejmenovat** | `Enter` potvrdí, `Esc` zruší |
+| **Smazat** | potvrzuje se druhým klikem; ostatní vzhledy si nechají čísla a obraz se nezmění |
+
+Prázdnou pozici vyberete kliknutím; na obraze se nic nestane. Aktivní vzhled je zvýrazněný, tečka `•` značí, že jste od vyvolání pohnuli posuvníkem. Posuvník vzhled nepřepíše, dokud nedáte **Aktualizovat**.
+
+**Klávesy.** V Monster módu klávesy horní číselné řady nad písmeny vyvolají pozice 1–9 – podle polohy, ne podle napsaného znaku (česky `+ ě š č ř ž ý á í`). Bez Shiftu a bez ohledu na Num Lock; numerický blok nefunguje. Klávesa jen vyvolává, nikdy nezachytí ani nesmaže, držení ji neopakuje. Při psaní názvu nebo čísla do pole patří klávesy poli.
+
+**Vzhled a scéna.** Vyvolaný vzhled je dočasná vrstva nad scénou: nemění uložené materiály ani přiřazení. Po návratu do editoru zůstane zobrazený a nahoře je upozornění; úpravy materiálů jsou do té doby skryté. **Zpět na scénu** ho sundá. Zavřením aplikace zanikne (vzhledy samy zůstanou v uloženém projektu).
+
 ## Monster mód
 
-Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, název materiálu, přepínač materiálů a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**, každý s velkými šipkami **◀ ▶**.
+Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, lišta **Vzhled celé sestavy**, pod ní volba materiálu pro posuvníky a posuvníky **Rychlost**, **Hustota**, **Šířka pruhu**, každý s velkými šipkami **◀ ▶**.
 
-- **Přepínání:** řada tlačítek s názvy materiálů (číslovaná, v barvě pruhu); klikněte, nebo stiskněte klávesu `1`–`9`. Tečka u názvu značí materiál s živými změnami. Živé hodnoty každého materiálu zůstávají, i když mezitím hrajete s jiným.
+- **Materiál pro posuvníky:** tlačítka s názvy materiálů (v barvě pruhu); tečka značí materiál s živými změnami. Klávesy `1`–`9` materiály nepřepínají – patří vzhledům.
 
 - Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
 - **Posuvníky jsou dočasné.** Uložení projektu zapíše jen uložené výchozí hodnoty.
 - **Použít jako výchozí hodnoty materiálu** je přenese do projektu (pak ho uložte). **Vrátit živé změny** je zahodí.
 - Dočasné hodnoty platí i po návratu do editoru, dokud je nepotvrdíte nebo nevrátíte. Při novém/otevřeném projektu a po zavření aplikace zaniknou **bez dotazu**.
-- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `1`–`9` přepnou materiál, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
+- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `1`–`9` vyvolají vzhled, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
 
 ## Rozmístění a animace
 
@@ -174,6 +192,6 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Delete` | smazat objekty |
 | `F` | výchozí pracovní pohled |
 | `Esc` | opustit kameru projektoru nebo Monster mód |
-| `1`–`9` | v Monster módu přepnout materiál |
+| `1`–`9` (horní řada) | v Monster módu vyvolat vzhled |
 
 Zkratky neplatí, když píšete do pole.

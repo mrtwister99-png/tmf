@@ -8,14 +8,15 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::look::{LOOK_SLOTS, Look};
 use crate::material::{Face, Material};
 use crate::math::Xform;
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
-/// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule. Starší soubory se
-/// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 4;
+/// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
+/// vzhledy. Starší soubory se otevřou a uloží jako aktuální verze.
+pub const FORMAT_VERSION: u32 = 5;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -46,6 +47,9 @@ pub struct Project {
     pub groups: Vec<Group>,
     #[serde(default)]
     pub materials: Vec<Material>,
+    /// Zachycené vzhledy v pozicích 1–9.
+    #[serde(default)]
+    pub looks: Vec<Look>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -184,6 +188,7 @@ impl Default for Project {
             ],
             groups: Vec::new(),
             materials: Vec::new(),
+            looks: Vec::new(),
         }
     }
 }
@@ -203,6 +208,10 @@ impl Project {
 
     pub fn material_mut(&mut self, id: &str) -> Option<&mut Material> {
         self.materials.iter_mut().find(|m| m.id == id)
+    }
+
+    pub fn look(&self, slot: u8) -> Option<&Look> {
+        self.looks.iter().find(|l| l.slot == slot)
     }
 
     pub fn validate(&self) -> Result<(), ProjectError> {
@@ -292,28 +301,7 @@ impl Project {
                 !material.id.trim().is_empty() && material_ids.insert(material.id.as_str()),
                 || format!("ID materiálu „{}“ je prázdné nebo se opakuje.", material.id),
             )?;
-            check(!material.name.trim().is_empty(), || {
-                format!("materiál „{}“ má prázdný název.", material.id)
-            })?;
-            for key in material.params.keys() {
-                check(material.effect.param(key).is_some(), || {
-                    format!("materiál „{}“ má neznámý parametr „{key}“.", material.name)
-                })?;
-            }
-            for def in material.effect.params() {
-                check(
-                    material
-                        .params
-                        .get(def.key)
-                        .is_some_and(|v| v.is_finite() && (def.min..=def.max).contains(v)),
-                    || {
-                        format!(
-                            "materiál „{}“: parametr „{}“ chybí nebo není v rozsahu {}–{}.",
-                            material.name, def.key, def.min, def.max
-                        )
-                    },
-                )?;
-            }
+            check_material(material)?;
         }
         for object in &self.objects {
             check(
@@ -329,6 +317,8 @@ impl Project {
                 })?;
             }
         }
+
+        self.validate_looks()?;
 
         check(self.groups.len() <= MAX_GROUPS, || {
             format!("skupin může být nejvýše {MAX_GROUPS}.")
@@ -361,6 +351,53 @@ impl Project {
         Ok(())
     }
 
+    fn validate_looks(&self) -> Result<(), ProjectError> {
+        let mut slots = HashSet::new();
+        for look in &self.looks {
+            check(
+                (1..=LOOK_SLOTS).contains(&look.slot) && slots.insert(look.slot),
+                || format!("vzhled má neplatnou nebo opakovanou pozici {}.", look.slot),
+            )?;
+            check(!look.name.trim().is_empty(), || {
+                format!("vzhled {} má prázdný název.", look.slot)
+            })?;
+            let mut ids = HashSet::new();
+            for material in &look.materials {
+                check(
+                    !material.id.trim().is_empty() && ids.insert(material.id.as_str()),
+                    || format!("vzhled {}: opakované ID materiálu.", look.slot),
+                )?;
+                check_material(material)?;
+            }
+            let mut objects = HashSet::new();
+            for surface in &look.surfaces {
+                let object = self.object(&surface.object);
+                check(
+                    object.is_some() && objects.insert(surface.object.as_str()),
+                    || {
+                        format!(
+                            "vzhled {}: neznámý nebo opakovaný objekt „{}“.",
+                            look.slot, surface.object
+                        )
+                    },
+                )?;
+                check(
+                    object.is_some_and(|o| o.shape == Shape::Cube) || surface.faces.is_empty(),
+                    || format!("vzhled {}: koule nemá stěny.", look.slot),
+                )?;
+                for id in surface.material.iter().chain(surface.faces.values()) {
+                    check(ids.contains(id.as_str()), || {
+                        format!(
+                            "vzhled {} odkazuje na neexistující materiál „{id}“.",
+                            look.slot
+                        )
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Rozparsuje a zvaliduje text projektu.
     pub fn from_json(text: &str) -> Result<Self, ProjectError> {
         // Nejdřív jen hlavička, aby novější verze dala srozumitelnou hlášku.
@@ -375,8 +412,11 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
+            check(project.looks.is_empty(), || {
+                "verze starší než 5 vzhledy neobsahují.".into()
+            })?;
             check(
-                project.objects.iter().all(|o| o.shape == Shape::Cube),
+                project.version >= 4 || project.objects.iter().all(|o| o.shape == Shape::Cube),
                 || "verze starší než 4 koule neobsahují.".into(),
             )?;
             check(project.version >= 2 || project.groups.is_empty(), || {
@@ -441,6 +481,32 @@ fn syntax_error(e: serde_json::Error) -> ProjectError {
         e.line(),
         e.column()
     ))
+}
+
+fn check_material(material: &Material) -> Result<(), ProjectError> {
+    check(!material.name.trim().is_empty(), || {
+        format!("materiál „{}“ má prázdný název.", material.id)
+    })?;
+    for key in material.params.keys() {
+        check(material.effect.param(key).is_some(), || {
+            format!("materiál „{}“ má neznámý parametr „{key}“.", material.name)
+        })?;
+    }
+    for def in material.effect.params() {
+        check(
+            material
+                .params
+                .get(def.key)
+                .is_some_and(|v| v.is_finite() && (def.min..=def.max).contains(v)),
+            || {
+                format!(
+                    "materiál „{}“: parametr „{}“ chybí nebo není v rozsahu {}–{}.",
+                    material.name, def.key, def.min, def.max
+                )
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn check(ok: bool, message: impl FnOnce() -> String) -> Result<(), ProjectError> {
