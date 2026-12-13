@@ -147,14 +147,14 @@ fn two_materials_with_one_shader_keep_their_own_values() {
     let shader = |s: &Session, id: &str| s.project.material(id).unwrap().shader.clone();
     assert_eq!(shader(&s, SIDE), shader(&s, &copy));
 
-    s.set_default_param(&copy, "rozestup", 0.8);
-    s.set_live(SIDE, "rozestup", 0.15);
+    s.set_param(&copy, "rozestup", 0.8);
+    s.set_param(SIDE, "rozestup", 0.15);
     s.set_color(&copy, "pas", [1, 2, 3]);
     assert_eq!(s.param(SIDE, "rozestup"), 0.15);
     assert_eq!(s.param(&copy, "rozestup"), 0.8);
     assert_ne!(s.project.material(SIDE).unwrap().colors["pas"], [1, 2, 3]);
     // Mimo rozsah deklarovaný v kódu se hodnota ořízne.
-    s.set_live(SIDE, "rozestup", 50.0);
+    s.set_param(SIDE, "rozestup", 50.0);
     assert_eq!(s.param(SIDE, "rozestup"), 1.0);
     s.commit_history();
 
@@ -238,18 +238,18 @@ fn custom_shader_survives_saving_and_reopening() {
     assert!(reopened.open(&path).is_err());
     assert_eq!(reopened.project, before);
     // Starší verze formátu vlastní shadery nezná.
-    assert!(Project::from_json(&text.replace("\"version\": 7", "\"version\": 6")).is_err());
+    assert!(Project::from_json(&text.replace("\"version\": 8", "\"version\": 6")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn custom_phase_follows_the_speed_parameter_without_jumps() {
     let mut s = workshop();
-    s.set_default_param(SIDE, "speed", 1.0);
+    s.set_param(SIDE, "speed", 1.0);
     s.tick_effects(0.5);
     let phase = s.phase(SIDE);
     assert!((phase - 0.5).abs() < 1e-6);
-    s.set_default_param(SIDE, "speed", 0.0);
+    s.set_param(SIDE, "speed", 0.0);
     s.tick_effects(0.5);
     assert_eq!(s.phase(SIDE), phase);
 }

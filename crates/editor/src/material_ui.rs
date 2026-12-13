@@ -1,10 +1,10 @@
 //! Panel materiálů a Monster mód. Nic zde nemění klíče ani transformace.
 
-use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
+use bevy_egui::egui::{self, Color32, RichText, Ui, vec2};
 use tms_core::{Face, Mapping, Object, ParamSpec, Session, Shape};
 
 use crate::actions::{Action, Editor, View};
-use crate::looks_ui::{effect_row, looks_bar, preset_bar};
+use crate::looks_ui::{effect_picker, looks_bar, preset_bar};
 use crate::ui::{SliderSpec, slider_row};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
@@ -50,7 +50,7 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
         .min_size(vec2(ui.available_width(), 32.0));
     if ui
         .add(monster)
-        .on_hover_text("Živé hraní s aktivním materiálem")
+        .on_hover_text("Živé hraní po skupinách")
         .clicked()
     {
         editor.queue.push(Action::SetView(View::Monster));
@@ -329,46 +329,22 @@ fn param_spec(def: &ParamSpec) -> SliderSpec {
     SliderSpec::new(def.min..=def.max, def.min..=def.max, 0.01, def.step, 130.0)
 }
 
-fn live_buttons(ui: &mut Ui, session: &mut Session, id: &str) {
-    let live = session.has_live(id);
-    // S aktivním vzhledem nejsou žádné dočasné hodnoty: vše se hned ukládá.
-    let stored = session
-        .project
-        .material(id)
-        .is_some_and(|m| m.preset.is_some());
-    if session.active_look().is_some() || stored {
-        return;
-    }
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(
-                live,
-                egui::Button::new("Použít jako výchozí hodnoty materiálu"),
-            )
-            .clicked()
-        {
-            session.apply_live(id);
-        }
-        if ui
-            .add_enabled(live, egui::Button::new("Vrátit živé změny"))
-            .clicked()
-        {
-            session.revert_live(id);
-        }
-        if live {
-            ui.colored_label(
-                ACCENT,
-                "Živé hodnoty se do souboru neuloží, dokud je nepotvrdíš.",
-            );
-        }
-    });
-}
-
 fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
     ui.strong("Pozice materiálu");
-    preset_bar(ui, editor, id);
+    let Some(material) = editor.session.project.material(id) else {
+        return;
+    };
+    let (presets, current) = (material.presets.clone(), material.preset);
+    let modified = editor.session.preset_modified(id);
+    preset_bar(ui, editor, &presets, current, modified);
     let session = &mut editor.session;
-    effect_row(ui, session, id);
+    let effect = session
+        .project
+        .material(id)
+        .map(|m| (m.effect, m.shader.as_deref()));
+    if let Some(choice) = effect_picker(ui, session, effect) {
+        choice.apply(session, id);
+    }
     let Some(material) = session.project.material(id) else {
         return;
     };
@@ -430,7 +406,7 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
     shader_colors(ui, session, id);
 
     ui.add_space(4.0);
-    ui.label("Uložené výchozí hodnoty");
+    ui.label("Hodnoty materiálu");
     for def in &specs {
         let Some(material) = session.project.material(id) else {
             return;
@@ -444,108 +420,7 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
         }
         slider_row(ui, "", &mut value, &param_spec(def));
         if value != before {
-            session.set_default_param(id, &def.key, value);
+            session.set_param(id, &def.key, value);
         }
-    }
-    if session.has_live(id) {
-        ui.colored_label(
-            ACCENT,
-            "Běží živé změny z Monster módu; do souboru se neukládají.",
-        );
-        live_buttons(ui, session, id);
-    }
-}
-
-/// Monster mód: název aktivního materiálu a jeho živé parametry.
-pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
-    keep_active_valid(editor);
-    let Some(id) = editor.materials.active.clone() else {
-        ui.label("Žádný materiál k živému ovládání.");
-        return;
-    };
-
-    let mut chosen = None;
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.strong("MATERIÁL");
-        for other in editor.session.shown_materials() {
-            let [r, g, b] = other.color;
-            let text = RichText::new(format!(" {} ", other.name))
-                .size(18.0)
-                .strong()
-                .color(Color32::from_rgb(r, g, b));
-            if ui
-                .add(egui::Button::selectable(other.id == id, text))
-                .on_hover_text("Ovládat tento materiál posuvníky a klávesami 1–9")
-                .clicked()
-            {
-                chosen = Some(other.id.clone());
-            }
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Zpět do editoru (Esc)").clicked() {
-                editor.queue.push(Action::SetView(View::Work));
-            }
-        });
-    });
-    if let Some(chosen) = chosen {
-        editor.materials.active = Some(chosen);
-        return;
-    }
-
-    ui.weak("Pozice tohoto materiálu – klávesy 1–9 nad písmeny");
-    preset_bar(ui, editor, &id);
-    let session = &mut editor.session;
-    effect_row(ui, session, &id);
-    let Some(specs) = session
-        .shown_material(&id)
-        .map(|m| session.project.param_specs(m))
-    else {
-        return;
-    };
-    shader_colors(ui, session, &id);
-
-    ui.add_space(6.0);
-    for def in &specs {
-        let mut value = session.param(&id, &def.key);
-        let before = value;
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                vec2(190.0, 36.0),
-                egui::Label::new(RichText::new(&def.label).size(19.0)),
-            );
-            let arrow = |text: &str| egui::Button::new(RichText::new(text).size(20.0));
-            if ui.add_sized(vec2(40.0, 40.0), arrow("◀")).clicked() {
-                value = (((value - def.step) * 1000.0).round() / 1000.0).max(def.min);
-            }
-            // Velký cíl pro rychlý zásah.
-            ui.spacing_mut().slider_width = (ui.available_width() - 260.0).max(200.0);
-            ui.spacing_mut().interact_size.y = 40.0;
-            ui.spacing_mut().slider_rail_height = 14.0;
-            ui.add(
-                Slider::new(&mut value, def.min..=def.max)
-                    .show_value(false)
-                    .trailing_fill(true),
-            );
-            if ui.add_sized(vec2(40.0, 40.0), arrow("▶")).clicked() {
-                value = (((value + def.step) * 1000.0).round() / 1000.0).min(def.max);
-            }
-            ui.label(RichText::new(format!("{value:.2}")).size(20.0).monospace());
-            ui.weak(&def.unit);
-        });
-        if value != before {
-            session.set_live(&id, &def.key, value);
-        }
-    }
-
-    ui.add_space(6.0);
-    live_buttons(ui, session, &id);
-    egui::CollapsingHeader::new("Vzhledy celé sestavy (Shift + 1–9)")
-        .show(ui, |ui| looks_bar(ui, editor));
-    ui.weak("Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.");
-    if let Some(status) = &editor.status
-        && status.is_error
-    {
-        ui.colored_label(Color32::from_rgb(255, 110, 100), &status.text);
     }
 }

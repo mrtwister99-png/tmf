@@ -1,0 +1,156 @@
+{
+  "format": "tms-project",
+  "version": 8,
+  "clip": {
+    "duration_s": 4.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      3.2,
+      1.9,
+      5.0
+    ],
+    "rotation_deg": [
+      -8.5,
+      32.6,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-a",
+      "name": "Horní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.55,
+          1.55,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": "zaklad",
+      "keys": []
+    },
+    {
+      "id": "cube-b",
+      "name": "Horní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.55,
+          1.55,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": "zaklad",
+      "keys": [],
+      "face_materials": {
+        "right": "bok"
+      }
+    },
+    {
+      "id": "cube-c",
+      "name": "Spodní",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": "zaklad",
+      "keys": []
+    }
+  ],
+  "groups": [
+    {
+      "id": "group-1",
+      "name": "Horní kostky",
+      "members": [
+        "cube-a",
+        "cube-b"
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "zaklad",
+      "name": "Základ",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        30,
+        170,
+        255
+      ],
+      "background": [
+        10,
+        30,
+        90
+      ],
+      "params": {
+        "density": 2.0,
+        "speed": 0.3,
+        "width": 0.5
+      }
+    },
+    {
+      "id": "bok",
+      "name": "Barevný bok",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        255,
+        70,
+        40
+      ],
+      "background": [
+        40,
+        8,
+        8
+      ],
+      "params": {
+        "density": 2.0,
+        "speed": 0.3,
+        "width": 0.5
+      }
+    }
+  ]
+}

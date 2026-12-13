@@ -114,7 +114,12 @@ impl Draft {
             return;
         };
         self.asset = None;
-        self.name = (*name).to_owned();
+        // Ať se vlastní kopie v seznamu efektů neplete s vestavěným efektem.
+        self.name = if Effect::ALL.iter().any(|e| e.label() == *name) {
+            format!("{name} – vlastní")
+        } else {
+            (*name).to_owned()
+        };
         self.text = (*source).to_owned();
         self.values.clear();
         self.colors.clear();

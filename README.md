@@ -1,12 +1,12 @@
 # tomo mefekr studio – TMS
 
-Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Hotové jsou etapy **M1 (scéna bez projektoru)** a **M2 (první VJ efekt)** a z M3 **vzhledy 1–9**.
+Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekty. Dlouhodobý cíl popisuje [VIZE.md](VIZE.md). Práce s ním má tři fáze: **Scéna a animace** → **Projektor** (virtuální záběr) → **Monster mód** (živé hraní po skupinách). Shaderová dílna je nástroj vedle nich.
 
 ## Co aplikace umí
 
 - Čtyři samostatné bílé kostky (dvě dole, dvě na nich), výběr v seznamu i kliknutím.
 - Přidávání krychlí a koulí, duplikace, mazání a přejmenování objektů i skupin; Zpět a Znovu (`Ctrl+Z`, `Ctrl+Y`).
-- Tři záložky pohledů – Pracovní pohled, Projekční výstup, Monster mód – vždy jedna scéna přes celý střed.
+- Tři fáze, každá s vlastním rozhraním a vlastními klávesami; mimo fázi Scéna a animace nejde omylem smazat objekt ani vložit klíč.
 - Označení více kostek, pojmenované skupiny a jejich společná úprava; velikost se mění v procentech u každé kostky zvlášť.
 - Úprava pozice, rotace (ve stupních) a měřítka každé kostky posuvníky i přesnými čísly.
 - Oddělené režimy **Rozmístění** (základní poloha) a **Animace** (póza vůči základu).
@@ -15,9 +15,9 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - Pracovní pohled s obletem, posunem a přiblížením a čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
 - Vestavěné procedurální efekty **Pruhy**, **Bubliny** a **Kolečka**: pojmenované materiály (barvy, rychlost, hustota, šířka/velikost), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
-- **9 pozic na každý materiál**: každý materiál si pamatuje až devět vlastních podob (i s různými efekty), v Monster módu přepínaných klávesami nad písmeny (česky `+ ě š č ř ž ý á í`).
-- **Vzhledy celé sestavy 1–9**: zachycená podoba všech materiálů najednou, `Shift` + klávesa nad písmeny.
-- **Monster mód**: velký projekční obraz, přepínač materiálů a živé posuvníky se šipkami; živé změny se samy neukládají.
+- **9 pozic na každý materiál** a **9 vzhledů celé sestavy**: klávesy nad písmeny (česky `+ ě š č ř ž ý á í`) vyvolávají, se `Shift` vzhledy. Přepíše je jen výslovné **Uložit** / **Aktualizovat**.
+- **Projektor**: poloha, směr pohledu a velikost záběru virtuálního projektoru; Monster mód ukazuje přesně tentýž obraz.
+- **Monster mód**: vlevo **cíl** (skupina, objekt, nebo sdílený materiál), vpravo **materiál / efekt**. Skupina si vytvoří vlastní kopii materiálu až při první změně; ostatní objekty a stěny s vlastním materiálem zůstanou.
 - **Shaderová dílna**: vlastní WGSL shader pro materiál s náhledem na kostce a vlastními parametry ([návod](docs/SHADEROVA_DILNA.md)).
 
 Import modelů a souborů se shadery, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
@@ -47,13 +47,28 @@ První sestavení trvá několik minut (Bevy), další jsou rychlé. Plynulejš�
 cargo run --release
 ```
 
+## Ukázka show
+
+```powershell
+cargo run -- examples/show.tms.json
+```
+
+Tři kostky: **Horní kostky** (skupina dvou) a jedna mimo; všechny mají stejný základní materiál a jedna horní má barevný bok. **Od skupiny k první živé změně:**
+
+1. Nahoře **3 · Monster mód**.
+2. Vlevo pod **CÍL** klikněte na **Horní kostky (2)**.
+3. Vpravo u **Efekt** klikněte na **Bubliny**.
+4. Táhněte posuvník **Rychlost**. Reagují jen horní kostky; spodní a barevný bok zůstanou.
+
+`Mezerník` spouští animaci (nejdřív ji připravte ve fázi 1: označte skupinu, **Animace**, vložte klíč v čase 0 a druhý s jiným otočením).
+
 ## Ukázka efektu (M2)
 
 ```powershell
 cargo run -- examples/m2-pruhy.tms.json
 ```
 
-Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** nahoře záložka **Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
+Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** **3 · Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do scény.
 
 ## Ukázka Shaderové dílny
 
@@ -69,7 +84,7 @@ Postup prvního pokusu je v [docs/SHADEROVA_DILNA.md](docs/SHADEROVA_DILNA.md).
 cargo run -- examples/m3-cue.tms.json
 ```
 
-Nahoře záložka **Monster mód**, `Mezerník` spustí smyčku. Klávesy nad písmeny (na české klávesnici `+`, `ě`, `š`) přepínají pozice vybraného materiálu: u **Modrého čela** pruhy, bubliny a kolečka, **Červený bok** si zvolte nahoře a má vlastní tři. `Shift` + klávesa vyvolá vzhled celé sestavy **1 · Klid** nebo **2 · Náraz**.
+Nahoře **3 · Monster mód**, `Mezerník` spustí smyčku. Vlevo vyberte pod **Sdílený materiál** **Modré čelo** a klávesami nad písmeny (`+`, `ě`, `š`) přepínejte jeho pozice; **Červený bok** má vlastní tři. `Shift` + klávesa vyvolá vzhled celé sestavy **1 · Klid** nebo **2 · Náraz**.
 
 ## Ukázkový projekt s animací
 

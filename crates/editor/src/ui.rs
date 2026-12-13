@@ -15,8 +15,9 @@ use tms_core::project::{
 };
 use tms_core::{Mode, Object, Session, Shape};
 
-use crate::actions::{Action, Editor, Rename, RenameTarget, Tab, View};
-use crate::material_ui::{material_tab, monster_panel};
+use crate::actions::{Action, Editor, Rename, RenameTarget, View, allowed};
+use crate::material_ui::material_tab;
+use crate::monster_ui;
 use crate::scene::Views;
 use crate::workshop_ui;
 
@@ -70,12 +71,29 @@ pub fn draw(
 
     if editor.view == View::Monster {
         Panel::bottom("monster")
-            .exact_size(400.0)
-            .show(&mut root, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| monster_panel(ui, editor));
-            });
+            .exact_size(470.0)
+            .show(&mut root, |ui| monster_ui::panel(ui, editor));
         egui::CentralPanel::default().show(&mut root, |ui| {
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
+        });
+        confirm_dialog(ctx, editor);
+        record_history(ctx, editor);
+        return Ok(());
+    }
+
+    if editor.view == View::Projector {
+        Panel::right("projector-controls")
+            .exact_size(340.0)
+            .show(&mut root, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| projector_settings(ui, editor));
+            });
+        Panel::bottom("transport").show(&mut root, |ui| transport(ui, editor));
+        egui::CentralPanel::default().show(&mut root, |ui| {
+            if editor.flying {
+                fly_view(ui, editor, projector_texture, resolution);
+            } else {
+                projector_view(ui, editor, projector_texture, resolution);
+            }
         });
         confirm_dialog(ctx, editor);
         record_history(ctx, editor);
@@ -103,26 +121,16 @@ pub fn draw(
     Panel::bottom("timeline")
         .exact_size(150.0)
         .show(&mut root, |ui| timeline(ui, editor));
-    Panel::right("settings")
+    Panel::right("materials")
         .exact_size(300.0)
         .show(&mut root, |ui| {
-            ui.horizontal(|ui| {
-                for (label, tab) in [("Projektor", Tab::Projector), ("Materiál", Tab::Material)] {
-                    let text = RichText::new(label).size(15.0).strong();
-                    ui.selectable_value(&mut editor.tab, tab, text);
-                }
-            });
+            ui.strong("Materiály a stěny");
             ui.separator();
-            egui::ScrollArea::vertical().show(ui, |ui| match editor.tab {
-                Tab::Projector => projector_settings(ui, editor),
-                Tab::Material => material_tab(ui, editor),
-            });
+            egui::ScrollArea::vertical().show(ui, |ui| material_tab(ui, editor));
         });
     // Vždy jen jedna scéna přes celý střed.
-    egui::CentralPanel::default().show(&mut root, |ui| match editor.view {
-        View::Projector if editor.flying => fly_view(ui, editor, projector_texture, resolution),
-        View::Projector => projector_view(ui, editor, projector_texture, resolution),
-        _ => work_view(ui, editor, &mut views, work_texture),
+    egui::CentralPanel::default().show(&mut root, |ui| {
+        work_view(ui, editor, &mut views, work_texture);
     });
 
     confirm_dialog(ctx, editor);
@@ -144,39 +152,42 @@ fn record_history(ctx: &egui::Context, editor: &mut Editor) {
 }
 
 fn projector_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
-    ui.horizontal(|ui| {
-        ui.strong("Projekční výstup");
-        if ui
-            .button("Vstoupit do kamery")
-            .on_hover_text("Ruční řízení projektoru šipkami a myší")
-            .clicked()
-        {
-            editor.queue.push(Action::ToggleProjectorControl);
-        }
-    });
-    ui.weak("Čistý obraz z virtuálního projektoru");
+    ui.strong("Projekční náhled");
+    ui.weak("Co tady zarámuješ, přesně tak uvidíš v Monster módu.");
     projector_image(ui, texture, resolution, Sense::hover(), true);
+    let _ = editor;
+}
+
+/// Spodní lišta fáze Projektor: jen přehrávání, žádné klíče.
+fn transport(ui: &mut Ui, editor: &mut Editor) {
+    ui.horizontal(|ui| {
+        let label = if editor.session.is_playing() {
+            "⏸ Pozastavit"
+        } else {
+            "▶ Přehrát"
+        };
+        if ui.button("⏮ Na začátek").clicked() {
+            editor.queue.push(Action::Rewind);
+        }
+        if ui.button(label).on_hover_text("Mezerník").clicked() {
+            editor.queue.push(Action::TogglePlay);
+        }
+        ui.monospace(format!("{:.3} s", editor.session.time()));
+        ui.weak("Objekty ani klíče se v této fázi neupravují.");
+    });
 }
 
 fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     if ctx.text_edit_focused() || editor.confirm.is_some() {
         return;
     }
-    if editor.view == View::Monster {
-        // Při hraní jen zkratky, které nemohou omylem upravit scénu ani klíče.
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            editor.queue.push(Action::SetView(View::Work));
-        }
-        for (modifiers, key, action) in [
-            (Modifiers::COMMAND, Key::S, Action::Save),
-            (Modifiers::NONE, Key::Space, Action::TogglePlay),
-            (Modifiers::NONE, Key::Home, Action::Rewind),
-        ] {
-            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key))) {
-                editor.queue.push(action);
-            }
-        }
-        return;
+    if editor.flying && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        editor.queue.push(Action::ToggleProjectorControl);
+    }
+    // Při hraní jen zkratky, které nemohou omylem upravit scénu.
+    let playing = editor.view == View::Monster;
+    if playing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        editor.queue.push(Action::SetView(View::Work));
     }
     let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
     // Specifičtější zkratky musí být první.
@@ -196,10 +207,11 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
         (Modifiers::NONE, Key::K, Action::InsertKey),
         (Modifiers::NONE, Key::F, Action::ResetWorkView),
     ];
-    if editor.flying && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        editor.queue.push(Action::ToggleProjectorControl);
-    }
     for (modifiers, key, action) in table {
+        let live = matches!(action, Action::Save | Action::TogglePlay | Action::Rewind);
+        if (playing && !live) || !allowed(editor.view, action) {
+            continue;
+        }
         if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key))) {
             editor.queue.push(action);
         }
@@ -215,13 +227,21 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     }
     ui.horizontal(|ui| {
         for (label, view, color) in [
-            ("Pracovní pohled", View::Work, Color32::from_rgb(255, 85, 0)),
             (
-                "Projekční výstup",
+                "1 · Scéna a animace",
+                View::Work,
+                Color32::from_rgb(255, 85, 0),
+            ),
+            (
+                "2 · Projektor",
                 View::Projector,
                 Color32::from_rgb(255, 230, 0),
             ),
-            ("Monster mód", View::Monster, Color32::from_rgb(0, 150, 95)),
+            (
+                "3 · Monster mód",
+                View::Monster,
+                Color32::from_rgb(0, 150, 95),
+            ),
         ] {
             let text = RichText::new(format!("   {label}   ")).size(16.0).strong();
             let response = ui.selectable_label(editor.view == view, text);
@@ -234,6 +254,17 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
             if response.clicked() && editor.view != view {
                 editor.queue.push(Action::SetView(view));
             }
+        }
+        // Dílna je nástroj vedle fází, ne další fáze.
+        ui.add_space(24.0);
+        ui.separator();
+        ui.add_space(8.0);
+        if ui
+            .button("Shaderová dílna")
+            .on_hover_text("Shader právě ovládaného materiálu")
+            .clicked()
+        {
+            editor.queue.push(Action::OpenWorkshop);
         }
     });
     ui.add_space(8.0);
@@ -289,15 +320,17 @@ fn file_bar(ui: &mut Ui, editor: &mut Editor) {
             }
         }
         ui.separator();
-        ui.label("Režim:");
-        let mode = editor.session.mode();
-        for (label, target) in [("Rozmístění", Mode::Layout), ("Animace", Mode::Animation)] {
-            let text = RichText::new(label).size(15.0).strong();
-            if ui.selectable_label(mode == target, text).clicked() {
-                editor.queue.push(Action::SetMode(target));
+        if editor.view == View::Work {
+            ui.label("Režim:");
+            let mode = editor.session.mode();
+            for (label, target) in [("Rozmístění", Mode::Layout), ("Animace", Mode::Animation)] {
+                let text = RichText::new(label).size(15.0).strong();
+                if ui.selectable_label(mode == target, text).clicked() {
+                    editor.queue.push(Action::SetMode(target));
+                }
             }
+            ui.separator();
         }
-        ui.separator();
         let dirty = if editor.session.is_dirty() {
             " • neuložené změny"
         } else {
@@ -496,7 +529,7 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
 }
 
 fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
-    ui.heading("Virtuální projektor");
+    ui.heading("Projektor — virtuální příprava");
     let label = if editor.flying {
         "Opustit kameru (Esc)"
     } else {
@@ -517,7 +550,7 @@ fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
         &mut projector.position,
         SliderSpec::new(-15.0..=15.0, -MAX_POSITION..=MAX_POSITION, 0.02, 0.1, 110.0),
     );
-    ui.label("Rotace [°]");
+    ui.label("Směr pohledu [°]");
     ui.weak("X sklon, Y otočení, Z náklon");
     axis_sliders(
         ui,
@@ -530,7 +563,8 @@ fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
             110.0,
         ),
     );
-    ui.label("Svislý zorný úhel [°]");
+    ui.label("Velikost záběru – svislý zorný úhel [°]");
+    ui.weak("Menší úhel = přiblížení, větší = širší záběr.");
     slider_row(
         ui,
         "",
@@ -547,15 +581,6 @@ fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
     ui.weak(format!("Rozlišení výstupu {w}×{h}"));
     if ui.button("Výchozí poloha projektoru").clicked() {
         editor.queue.push(Action::ResetProjector);
-    }
-
-    ui.separator();
-    if ui
-        .button("Výchozí pracovní pohled (F)")
-        .on_hover_text("Nemění projektor")
-        .clicked()
-    {
-        editor.queue.push(Action::ResetWorkView);
     }
 }
 
@@ -1137,6 +1162,13 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             .changed()
         {
             editor.hide_edges = !edges;
+        }
+        if ui
+            .button("Výchozí pracovní pohled (F)")
+            .on_hover_text("Nemění projektor")
+            .clicked()
+        {
+            editor.queue.push(Action::ResetWorkView);
         }
     });
     ui.weak("Klik: výběr (Ctrl přidá) · tažení levým: oblet · pravým/středním: posun · kolečko: přiblížení");

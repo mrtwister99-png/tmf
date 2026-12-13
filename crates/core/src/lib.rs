@@ -9,6 +9,7 @@ pub mod math;
 pub mod project;
 pub mod session;
 pub mod shader;
+pub mod target;
 pub mod timeline;
 
 pub use draft::Draft;
@@ -18,3 +19,4 @@ pub use math::{Pose, Xform};
 pub use project::{Clip, Group, Keyframe, Object, Project, ProjectError, Projector, Shape};
 pub use session::{GroupDelta, Mode, Place, Session};
 pub use shader::{ColorSpec, ParamSpec, ShaderAsset, ShaderError};
+pub use target::Target;

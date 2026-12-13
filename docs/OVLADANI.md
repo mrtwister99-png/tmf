@@ -1,17 +1,16 @@
 # Ovládání
 
-## Okno
+## Tři fáze
 
-| Část | Obsah |
-|---|---|
-| Horní lišta | Nový, Otevřít…, Uložit, Uložit jako…, **Zpět**, **Znovu**, přepínač režimu, název souboru |
-| Pod ní | záložky pohledů: **Pracovní pohled** (oranžová), **Projekční výstup** (žlutá), **Monster mód** (zelená) a řádek zpráv |
-| Vlevo | tlačítka **+ Krychle**, **+ Koule**, **Duplikovat**, **Smazat**, seznam objektů a vlastnosti výběru |
-| Uprostřed | právě jedna scéna podle zvolené záložky |
-| Vpravo | záložky **Projektor** a **Materiál** |
-| Dole | časová osa (jen v režimu Animace) |
+Nahoře se přepíná **1 · Scéna a animace**, **2 · Projektor**, **3 · Monster mód**. Fáze mění, co je vidět, co se dá vybrat a co dělají klávesy. **Shaderová dílna** je samostatné tlačítko vedle nich.
 
-**Pracovní pohled** ukazuje mřížku, obrysy a jehlan projektoru. **Projekční výstup** jen to, co by vysílal projektor.
+| Fáze | Co vidíte | Co se dá měnit |
+|---|---|---|
+| **1 · Scéna a animace** | pracovní pohled, seznam objektů a skupin, vlastnosti, časová osa, vpravo **Materiály a stěny** | objekty, skupiny, klíče, přiřazení materiálů |
+| **2 · Projektor** | projekční náhled, ovládání projektoru, přehrávání | jen virtuální projektor |
+| **3 · Monster mód** | projekční obraz, **CÍL** a **MATERIÁL / EFEKT** | vzhled zvoleného cíle |
+
+Ve fázích 2 a 3 `Delete`, `K`, `Ctrl+D` ani `Ctrl+G` nic neudělají. Výběr ze scény zůstane, jak byl.
 
 ## Objekty
 
@@ -23,11 +22,11 @@
 
 ## Zpět a Znovu
 
-`Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Vrací se vše, co se ukládá do projektu: polohy, klíče, objekty, skupiny, materiály, projektor, délka klipu a smyčka. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok. Pamatuje se 200 kroků; nový nebo otevřený projekt historii vymaže. Nevrací se výběr, pohled, čas ani dočasné živé hodnoty z Monster módu. Při psaní do pole se `Ctrl+Z` týká textu. V Monster módu je vypnuté.
+`Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Ve fázi 1 se vrací vše, co se ukládá do projektu (i změny udělané v Monster módu). Ve fázi **Projektor** vrátí jen kroky, které měnily pouze projektor. V Monster módu je vypnuté. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok; pamatuje se 200 kroků.
 
 ## Posuvníky
 
-Vlastnosti i záložka Projektor mají u každé osy šipky **◀ ▶**, posuvník a číselné pole. Kliknutí na šipku posune hodnotu o kousek (poloha 0,05 m, rotace 5°, měřítko 0,05, velikost skupiny 5 %; u projektoru 0,1 m, 2° a 1° zorného úhlu). Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
+Vlastnosti i fáze Projektor mají u každé osy šipky **◀ ▶**, posuvník a číselné pole. Kliknutí na šipku posune hodnotu o kousek (poloha 0,05 m, rotace 5°, měřítko 0,05, velikost skupiny 5 %; u projektoru 0,1 m, 2° a 1° zorného úhlu). Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
 
 Číselná pole: klikněte, napište hodnotu a potvrďte Enterem (nebo klikněte jinam), případně hodnotu měňte tažením myší do stran. Desetinný oddělovač je tečka nebo čárka.
 
@@ -49,11 +48,11 @@ Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0`
 
 ## Materiály
 
-Vše je v záložce **Materiál** vpravo. Materiály ani živé zásahy nikdy nevytvářejí, neposouvají ani nemažou klíče.
+Vše je ve fázi 1 v panelu **Materiály a stěny** vpravo. Úprava materiálu tady platí **všude, kde je použitý**; úpravu jen pro skupinu nebo objekt dělá Monster mód. Materiály ani živé zásahy nikdy nevytvářejí, neposouvají ani nemažou klíče.
 
 1. **+ Nový materiál** vytvoří variantu. **Duplikovat** udělá nezávislou kopii (vypadá jako originál, ale není nikde přiřazená). **Smazat** se potvrzuje druhým klikem; plochy s materiálem ho ztratí.
 2. Označte objekty (jeden, více, nebo celou skupinu). V části **Přiřazení** vyberte v rozbalovacím seznamu **Celý povrch** materiál. **Bílý vzhled označeným** odebere materiál objektu i všech stěn.
-3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu vzoru a pozadí a výchozí rychlost, hustotu a šířku (velikost). U posuvníků jsou šipky **◀ ▶** (rychlost a šířka 0,05, hustota 0,1). Úprava se projeví všude, kde je materiál použit.
+3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu vzoru a pozadí a rychlost, hustotu a šířku (velikost). U posuvníků jsou šipky **◀ ▶** (rychlost a šířka 0,05, hustota 0,1). Úprava se projeví všude, kde je materiál použit.
 
 **Efekty.** Volba **Efekt** nad nastavením materiálu; po změně dostanou posuvníky výchozí hodnoty nového efektu.
 
@@ -78,65 +77,42 @@ Efekt svítí přímo zvolenými barvami, bez stínování. Aby byl v pracovním
 
 Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka klipu ho nerestartují.
 
-## Pozice materiálu (klávesy 1–9)
+## Monster mód
 
-Každý materiál má vlastních devět pozic. Pozice pamatuje efekt, barvy, mapování a parametry toho jednoho materiálu; přiřazení objektům a stěnám se přepnutím nemění.
+Vlevo **CÍL — kde hraju**, vpravo **MATERIÁL / EFEKT — co měním**. Vyberte cíl, klikněte na efekt a hrajte posuvníky; nic se nemusí označovat ani kopírovat ručně.
 
-| Akce | Výsledek |
+| Cíl | Jak se změna projeví |
 |---|---|
-| klik na **prázdnou** pozici | uloží do ní současnou podobu (i s živými hodnotami) |
-| klik na obsazenou pozici | přepne na ni |
-| klávesa nad písmeny (Monster mód) | totéž pro materiál vybraný nahoře; prázdná pozice nic neudělá |
-| **Smazat pozici N** | pozici vyprázdní; materiál vypadá dál stejně, ostatní čísla zůstanou |
+| **Skupina** | jen na členech skupiny; objekt mimo ni se nezmění, ani když měl stejný materiál |
+| **Objekt** | jen na tom jednom objektu |
+| **Sdílený materiál** | všude, kde je materiál použitý; panel místa vypíše |
 
-Po uložení nebo přepnutí se **všechny úpravy materiálu hned ukládají do té pozice** (lišta píše **Úpravy se ukládají do pozice N**). Ostatní pozice se nemění. Nová podoba se tedy dělá takto: klik na prázdnou pozici (vznikne kopie současné) → změnit efekt, barvy, posuvníky.
+- **Místní kopie.** Skupina a objekt mění materiál celého povrchu. Používá-li ho i něco jiného, vznikne při první změně kopie jen pro cíl (`Základ · Horní kostky`) a ta se pak používá dál. Po vyvolání vzhledu se znovu použije tatáž, nehromadí se.
+- **Stěny.** Výslovně přiřazené stěny zůstanou. **Na celé objekty včetně stěn** je přepíše, jen uvnitř cíle.
+- Mají-li členové skupiny různé materiály, první změna je sjednotí podle prvního; panel to píše.
+- **Převzít vzhled z materiálu** dá cíli efekt, barvy a hodnoty jiného materiálu.
+- Posuvníky mění **živý výsledek scény**. Ten se uloží s projektem (`Ctrl+S`); pozice a vzhledy se jím nepřepíšou.
+- `Mezerník` přehraje/pozastaví, `Home` na začátek, `Ctrl+S` uloží, `Esc` vrátí do scény. Přepnutí cíle, materiálu ani efektu nezastaví přehrávání, nepřevine čas a nezmění záběr.
 
-Přepnutí pozice nezmění čas, přehrávání ani klíče a nepočítá se jako neuložená změna. Do souboru se pozice uloží pomocí **Uložit** (`Ctrl+S`).
+## Pozice materiálu (klávesy 1–9) a vzhledy sestavy (Shift + 1–9)
 
-## Vzhledy celé sestavy (Shift + 1–9)
+Jedno pravidlo pro obojí: **vyvolání načte, posuvník mění živý výsledek, uložené přepíše jen Uložit / Aktualizovat.**
 
-Na rozdíl od pozice materiálu mění vzhled **všechny materiály i přiřazení najednou**. Je v záložce **Materiál** i v Monster módu pod rozbalovacím nadpisem.
+| Akce | Pozice materiálu | Vzhled celé sestavy |
+|---|---|---|
+| co obsahuje | efekt, barvy, mapování, hodnoty jednoho materiálu | všechny použité materiály a přiřazení objektům a stěnám |
+| uložit poprvé | klik na prázdnou pozici | **Zachytit nový** |
+| vyvolat | klávesa nebo klik | `Shift` + klávesa nebo klik |
+| přepsat | **Aktualizovat pozici N** | **Aktualizovat** |
+| smazat | **Smazat pozici N** | **Smazat** (druhým klikem) |
 
-Vzhled je zachycená podoba materiálů celé sestavy: přiřazení objektům a stěnám, barvy, mapování a parametry, jak jsou právě vidět (včetně živých). Neobsahuje polohy, klíče, kamery ani polohu pruhu. Lišta vzhledů je v Monster módu a nahoře v záložce Materiál.
+Panel ukazuje, když se živý výsledek od uloženého liší. U skupiny patří pozice jejímu vlastnímu materiálu; dokud ho nemá, nabízí pozice toho výchozího. Klávesy v Monster módu míří na vybraný cíl; prázdná pozice nic neudělá.
 
-| Akce | Význam |
-|---|---|
-| **Zachytit nový** | uloží viditelný stav do vybrané pozice; je-li obsazená, do první volné |
-| klik na obsazenou pozici, **Vyvolat** | okamžitě zobrazí vzhled |
-| **Aktualizovat** | přepíše vybraný vzhled tím, co je vidět; číslo a název zůstanou |
-| **Přejmenovat** | `Enter` potvrdí, `Esc` zruší |
-| **Smazat** | potvrzuje se druhým klikem; ostatní vzhledy si nechají čísla a obraz se nezmění |
-
-Prázdnou pozici vyberete kliknutím; na obraze se nic nestane. Aktivní vzhled je zvýrazněný a lišta píše **Úpravy se ukládají do: …**.
-
-**Ukládání úprav.** Jakmile vzhled vyvoláte (klávesou nebo klikem), všechny úpravy materiálů – posuvníky, barvy, mapování, přiřazení stěn – se do něj hned ukládají:
-
-- co mají ostatní vzhledy **stejné**, změní se i v nich (modré čelo upravené ve vzhledu 1 je upravené i ve 2),
-- čím se vzhledy **liší**, změní se jen v tom aktivním (červený bok).
-
-**Zachytit nový** vzhled neaktivuje, takže další úpravy jsou jen ve scéně. Nový rozdíl vytvoříte takto: nastavit → **Zachytit nový** → změnit → **Zachytit nový**. Potom vzhledy vyvolávejte a dolaďujte. Když mají dva vzhledy něco stejného a chcete to rozlišit: **Neukládat**, upravit a **Aktualizovat** vybranou pozici. Nechtěnou úpravu vrátí `Ctrl+Z` v editoru (v Monster módu je vypnuté).
-
-**Klávesy.** V Monster módu `Shift` + klávesa horní číselné řady vyvolá vzhled 1–9, samotná klávesa přepne pozici materiálu. Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`), bez ohledu na Num Lock; numerický blok nefunguje. Klávesa nikdy nic neuloží ani nesmaže, držení ji neopakuje. Při psaní názvu nebo čísla do pole patří klávesy poli.
-
-**Vzhled a pozice materiálu** se navzájem nepřepisují: přepnutí pozice vzhled odpojí a vyvolání vzhledu odpojí pozice. Uložené obojí zůstává.
-
-**Vzhled a scéna.** Vyvolání nastaví materiály a přiřazení scény podle vzhledu; čas, přehrávání, klíče ani poloha pruhů se nemění a samotné přepnutí se nepočítá jako neuložená změna. Při otevření projektu se vzhled shodný se scénou rovnou aktivuje. Úpravy si uložte pomocí **Uložit** (`Ctrl+S`).
+Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`), bez ohledu na Num Lock; numerický blok nefunguje. Držení neopakuje; při psaní do pole patří klávesy poli. Vyvolání nemění čas, přehrávání, klíče ani fázi vzoru; úpravu, kterou přepsalo, vrátí `Ctrl+Z` ve fázi 1.
 
 ## Shaderová dílna
 
-**Materiál → Otevřít v Shaderové dílně**. Vlastní shadery se pak objeví i v řádku **Efekt**. Podrobně v [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
-
-## Monster mód
-
-Klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, volba materiálu, jeho devět pozic, **Efekt** a tři posuvníky s velkými šipkami **◀ ▶**.
-
-- **Materiál:** tlačítka s názvy (v barvě materiálu); vybraný ovládají posuvníky i klávesy `1`–`9`.
-
-- Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
-- **Bez aktivní pozice a vzhledu** jsou posuvníky dočasné a uložení projektu zapíše jen uložené výchozí hodnoty. **S aktivní pozicí nebo vzhledem** se zapisují hned.
-- **Použít jako výchozí hodnoty materiálu** je přenese do projektu (pak ho uložte). **Vrátit živé změny** je zahodí.
-- Dočasné hodnoty platí i po návratu do editoru, dokud je nepotvrdíte nebo nevrátíte. Při novém/otevřeném projektu a po zavření aplikace zaniknou **bez dotazu**.
-- `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `1`–`9` přepínají pozice materiálu, `Shift+1`–`9` vzhledy, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.
+Tlačítko **Shaderová dílna** vedle fází, nebo **Otevřít v Shaderové dílně** u ovládaného materiálu. Otevřena z Monsteru ze skupiny či objektu nabízí **Použít na „…“** – shader dostane jen ten cíl. Po zavření se vrátíte do stejné fáze se stejným cílem. Podrobně v [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
 
 ## Rozmístění a animace
 
@@ -190,11 +166,13 @@ Pracovní pohled:
 | Přiblížení | kolečko |
 | Výchozí pohled | `F` nebo tlačítko vlevo |
 
-Virtuální projektor se pracovní kamerou **nemění**. Nastavuje se čísly vpravo: pozice v metrech, rotace ve stupních (X sklon, Y otočení, Z náklon) a svislý zorný úhel. Pracovní kamera se neukládá do projektu.
+## Fáze Projektor
+
+Připravuje se bez připojeného projektoru: **Pozice**, **Směr pohledu** (X sklon, Y otočení, Z náklon) a **Velikost záběru** (svislý zorný úhel; menší = přiblížení). Objekty se nemění. Nastavení se ukládá s projektem a Monster mód ukazuje přesně tentýž obraz. Dole je jen přehrávání. Pracovní kamera se projektorem nemění a neukládá se.
 
 ### Vstup do kamery projektoru
 
-Tlačítko **Vstoupit do kamery** (vpravo v záložce Projektor nebo nad projekčním výstupem) přepne na projekční výstup a umožní projektor řídit jako postavu ve hře:
+Tlačítko **Vstoupit do kamery** ve fázi Projektor umožní projektor řídit jako postavu ve hře:
 
 | Akce | Ovládání |
 |---|---|
@@ -230,8 +208,8 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Delete` | smazat objekty |
 | `F` | výchozí pracovní pohled |
 | `Esc` | opustit kameru projektoru nebo Monster mód |
-| `1`–`9` (horní řada) | v Monster módu přepnout pozici vybraného materiálu |
+| `1`–`9` (horní řada) | v Monster módu vyvolat pozici materiálu cíle |
 | `Shift+1`–`9` | v Monster módu vyvolat vzhled celé sestavy |
 | `Ctrl+Enter` | v dílně Vyzkoušet |
 
-Zkratky neplatí, když píšete do pole.
+`K`, `Ctrl+G`, `Ctrl+D`, `Delete` a `F` platí jen ve fázi 1. Zkratky neplatí, když píšete do pole.

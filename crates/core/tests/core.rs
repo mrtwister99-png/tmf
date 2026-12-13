@@ -214,7 +214,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 7", "\"version\": 99"),
+            good.replace("\"version\": 8", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -682,8 +682,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let red = s.duplicate_material(&blue).unwrap();
     let first = s.project.objects[0].id.clone();
     s.set_face_material(&first, Face::Right, Some(&red));
-    s.set_live(&blue, SPEED, 2.0);
-    s.apply_live(&blue);
+    s.set_param(&blue, SPEED, 2.0);
     s.tick_effects(0.5);
     let after: Vec<_> = s.project.objects.iter().map(|o| o.keys.clone()).collect();
     assert_eq!(after, keys);
@@ -693,7 +692,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 7);
+    assert_eq!(reopened.project.version, 8);
     assert_eq!(
         reopened
             .project
@@ -800,51 +799,32 @@ fn invalid_material_data_is_rejected() {
 }
 
 #[test]
-fn live_changes_do_not_overwrite_saved_material() {
-    let dir = TempDir::new("live");
+fn a_slider_changes_the_scene_and_can_be_undone() {
+    let dir = TempDir::new("slider");
     let (mut s, id) = four_with_material();
-    let path = dir.path("live.tms.json");
+    let path = dir.path("slider.tms.json");
     s.save_as(&path).unwrap();
-    let saved = s.project.material(&id).unwrap().default_value(SPEED);
-    s.set_live(&id, SPEED, 2.5);
-    assert!(s.has_live(&id));
-    assert_eq!(s.param(&id, SPEED), 2.5);
-    assert_eq!(s.project.material(&id).unwrap().default_value(SPEED), saved);
-    assert!(!s.is_dirty());
-    s.save_as(&path).unwrap();
-    assert_eq!(
-        Project::load(&path)
-            .unwrap()
-            .material(&id)
-            .unwrap()
-            .default_value(SPEED),
-        saved
-    );
-
-    s.revert_live(&id);
-    assert_eq!(s.param(&id, SPEED), saved);
-    // Mimo rozsah se ořízne; potvrzení teprve změní projekt.
-    s.set_live(&id, SPEED, 100.0);
-    assert_eq!(s.param(&id, SPEED), 3.0);
-    s.apply_live(&id);
-    assert!(!s.has_live(&id));
+    let saved = s.param(&id, SPEED);
+    s.set_param(&id, SPEED, 100.0);
+    assert_eq!(s.param(&id, SPEED), 3.0, "mimo rozsah se ořízne");
     assert!(s.is_dirty());
-    assert_eq!(s.project.material(&id).unwrap().default_value(SPEED), 3.0);
+    assert!(s.undo());
+    assert_eq!(s.param(&id, SPEED), saved);
 }
 
 #[test]
 fn changing_speed_never_jumps_the_phase() {
     let (mut s, id) = four_with_material();
-    s.set_live(&id, SPEED, 0.5);
+    s.set_param(&id, SPEED, 0.5);
     s.tick_effects(0.5);
     assert!((s.phase(&id) - 0.25).abs() < 1e-9);
     // Zastavení: pruh zůstane, kde je.
-    s.set_live(&id, SPEED, 0.0);
+    s.set_param(&id, SPEED, 0.0);
     assert!((s.phase(&id) - 0.25).abs() < 1e-9);
     s.tick_effects(10.0);
     assert!((s.phase(&id) - 0.25).abs() < 1e-9);
     // Rozběh ze stejného místa, i po dlouhé době.
-    s.set_live(&id, SPEED, 2.0);
+    s.set_param(&id, SPEED, 2.0);
     assert!((s.phase(&id) - 0.25).abs() < 1e-9);
     s.tick_effects(0.01);
     assert!((s.phase(&id) - 0.27).abs() < 1e-9);
@@ -981,7 +961,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 7", "\"version\": 3");
+    let old = text.replace("\"version\": 8", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1064,8 +1044,8 @@ fn cue_scene() -> (Session, String, String) {
     s.set_surface_material(Some(&blue));
     let side = s.add_material().unwrap();
     s.set_selection_face(Face::Right, Some(&side));
-    s.set_default_param(&side, WIDTH, 0.15);
-    s.set_default_param(&side, SPEED, 0.2);
+    s.set_param(&side, WIDTH, 0.15);
+    s.set_param(&side, SPEED, 0.2);
     (s, blue, side)
 }
 
@@ -1090,15 +1070,13 @@ fn switching_1_2_1_restores_each_variant_of_the_same_material() {
     s.rename_look(1, "Klid");
 
     // Úprava téhož materiálu a zachycení do druhé pozice.
-    s.set_live(&side, WIDTH, 0.8);
-    s.set_live(&side, SPEED, 2.5);
+    s.set_param(&side, WIDTH, 0.8);
+    s.set_param(&side, SPEED, 2.5);
     assert_eq!(s.capture_look(None), Ok(2));
     s.rename_look(2, "Náraz");
-    // Zachycení nepřepsalo výchozí hodnoty materiálu ani vzhled 1.
-    assert_eq!(
-        s.project.material(&side).unwrap().default_value(WIDTH),
-        0.15
-    );
+    // Zachycení druhé pozice nepřepsalo vzhled 1.
+    let first = s.project.look(1).unwrap().material(&side).unwrap();
+    assert_eq!(first.default_value(WIDTH), 0.15);
 
     s.save_as(&dir.path("cue.tms.json")).unwrap();
     let keys = s.project.objects[3].keys.clone();
@@ -1147,88 +1125,52 @@ fn switching_1_2_1_restores_each_variant_of_the_same_material() {
 fn two_looks() -> (Session, String, String) {
     let (mut s, blue, side) = cue_scene();
     s.capture_look(None).unwrap();
-    s.set_default_param(&side, WIDTH, 0.8);
+    s.set_param(&side, WIDTH, 0.8);
     s.capture_look(None).unwrap();
     (s, blue, side)
 }
 
 #[test]
-fn edits_stay_and_shared_parts_change_in_every_look() {
+fn looks_change_only_on_explicit_update() {
     let (mut s, blue, side) = two_looks();
-    // Zachycení samo vzhled neaktivuje, takže úprava boku vzhled 1 nezměnila.
-    assert_eq!(
-        s.project
-            .look(1)
-            .unwrap()
-            .material(&side)
-            .unwrap()
-            .default_value(WIDTH),
-        0.15
-    );
-    let speed = |s: &Session, id: &str| s.param(id, SPEED);
-
-    // Modrá je ve vzhledech stejná: úprava platí v obou.
+    let original = s.param(&blue, SPEED);
     s.recall_look(1);
-    s.set_live(&blue, SPEED, 2.0);
-    s.recall_look(2);
-    assert_eq!(speed(&s, &blue), 2.0);
-    assert_eq!(shown(&s, Face::Right).2, 0.8);
+    s.set_param(&blue, SPEED, 2.0);
+    s.commit_history();
+    assert!(s.look_modified());
+    // Znovu vyvolat = uložená hodnota.
     s.recall_look(1);
-    assert_eq!(speed(&s, &blue), 2.0);
+    assert_eq!(s.param(&blue, SPEED), original);
+    assert!(!s.look_modified());
+    // Úpravu, kterou vyvolání přepsalo, jde vrátit.
+    assert!(s.undo());
+    assert_eq!(s.param(&blue, SPEED), 2.0);
 
-    // Bok se liší: šířka se mění jen v aktuálním.
-    s.set_live(&side, WIDTH, 0.3);
-    s.recall_look(2);
-    assert_eq!(shown(&s, Face::Right).2, 0.8);
+    // Aktualizovat přepíše jen ten jeden vzhled.
     s.recall_look(1);
-    assert_eq!(shown(&s, Face::Right).2, 0.3);
-
-    // Barva a přiřazení stěny z editoru se chovají stejně.
-    s.project.material_mut(&blue).unwrap().color = [1, 2, 3];
+    s.set_param(&blue, SPEED, 1.5);
     s.set_selection_face(Face::Top, Some(&side));
+    assert!(s.update_look(1));
     s.recall_look(2);
-    assert_eq!(shown(&s, Face::Front).1, [1, 2, 3]);
+    assert_eq!(s.param(&blue, SPEED), original);
+    s.recall_look(1);
+    assert_eq!(s.param(&blue, SPEED), 1.5);
     assert_eq!(shown(&s, Face::Top).0, side);
     assert!(s.project.validate().is_ok());
-
-    // Po odpojení se úpravy do vzhledů neukládají.
-    s.detach_look();
-    s.set_default_param(&blue, DENSITY, 3.0);
-    s.recall_look(1);
-    assert_eq!(s.param(&blue, DENSITY), 1.2);
 }
 
 #[test]
-fn opening_activates_the_matching_look_and_switching_is_not_a_change() {
+fn opening_marks_the_matching_look_and_switching_is_not_a_change() {
     let dir = TempDir::new("cue-open");
-    let (mut s, blue, _) = two_looks();
+    let (mut s, _, _) = two_looks();
     s.recall_look(1);
-    let path = dir.path("v5.tms.json");
+    let path = dir.path("v.tms.json");
     s.save_as(&path).unwrap();
     let mut reopened = Session::default();
     reopened.open(&path).unwrap();
     assert_eq!(reopened.active_look(), Some(1));
     reopened.recall_look(2);
     assert!(!reopened.is_dirty(), "přepnutí není neuložená změna");
-    // Úprava hned po otevření se neztratí.
-    reopened.open(&path).unwrap();
-    reopened.set_live(&blue, SPEED, 1.5);
-    reopened.recall_look(2);
-    reopened.recall_look(1);
-    assert_eq!(reopened.param(&blue, SPEED), 1.5);
-    assert!(reopened.is_dirty());
-}
-
-#[test]
-fn undo_reverts_an_edit_in_the_look_too() {
-    let (mut s, blue, _) = two_looks();
-    s.recall_look(1);
-    let original = s.param(&blue, SPEED);
-    s.set_live(&blue, SPEED, 2.0);
-    s.commit_history();
-    assert!(s.undo());
-    s.recall_look(2);
-    assert_eq!(s.param(&blue, SPEED), original);
 }
 
 #[test]
@@ -1255,7 +1197,6 @@ fn looks_survive_restart_and_keep_their_numbers() {
     reopened.recall_look(3);
     assert_ne!(shown(&reopened, Face::Right).0, side);
     // Smazání materiálu ve scéně vzhled nepoškodí.
-    reopened.detach_look();
     reopened.remove_material(&side);
     reopened.recall_look(1);
     assert_eq!(shown(&reopened, Face::Right).2, 0.15);
@@ -1324,13 +1265,11 @@ fn cue_example_has_two_different_looks_on_an_animated_cube() {
 fn three_presets() -> (Session, String) {
     let (mut s, blue, _) = cue_scene();
     s.save_preset(&blue, 1);
-    // Další pozice začíná jako kopie a úpravy jdou už jen do ní.
-    s.save_preset(&blue, 2);
     s.set_effect(&blue, Effect::Bubbles);
     s.project.material_mut(&blue).unwrap().color = [9, 8, 7];
-    s.save_preset(&blue, 3);
+    s.save_preset(&blue, 2);
     s.set_effect(&blue, Effect::Circles);
-    s.commit_history();
+    s.save_preset(&blue, 3);
     (s, blue)
 }
 
@@ -1358,9 +1297,22 @@ fn every_material_keeps_nine_of_its_own_looks() {
     assert_eq!(s.phase(&blue), phase);
     assert!(!s.recall_preset(&blue, 7));
 
-    // Posuvník se uloží jen do aktivní pozice.
-    s.set_live(&blue, SPEED, 2.0);
+    // Posuvník pozici nepřepíše, ani když je aktivní.
+    let stored = s
+        .project
+        .material(&blue)
+        .unwrap()
+        .preset_at(1)
+        .unwrap()
+        .params[SPEED];
+    s.set_param(&blue, SPEED, 2.0);
     s.commit_history();
+    assert!(s.preset_modified(&blue));
+    s.recall_preset(&blue, 1);
+    assert_eq!(s.param(&blue, SPEED), stored);
+    // Teprve výslovné Aktualizovat.
+    s.set_param(&blue, SPEED, 2.0);
+    s.save_preset(&blue, 1);
     s.recall_preset(&blue, 2);
     assert_eq!(
         s.param(&blue, SPEED),
@@ -1432,7 +1384,7 @@ fn bad_presets_and_old_versions_are_rejected() {
             .insert(DENSITY.into(), 100.0);
     });
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 7", "\"version\": 5");
+    let old = text.replace("\"version\": 8", "\"version\": 5");
     assert!(Project::from_json(&old).is_err());
     for effect in Effect::ALL {
         for def in effect.params() {

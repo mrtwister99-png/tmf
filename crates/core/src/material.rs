@@ -203,10 +203,14 @@ pub struct Material {
     /// Barvy, které si vlastní shader deklaruje.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, [u8; 3]>,
+    /// Místní kopie vzniklá pro cíl hraní (`group:…` / `object:…`), aby se
+    /// při dalším zásahu znovu použila.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<String>,
     /// Vlastní pozice materiálu (1–9), mezi kterými se přepíná klávesami.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<Preset>,
-    /// Pozice, do které se právě ukládají úpravy.
+    /// Naposledy uložená nebo vyvolaná pozice; do ní míří „Aktualizovat“.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<u8>,
 }
@@ -249,6 +253,7 @@ impl Material {
             params: Effect::Stripes.default_params(),
             shader: None,
             colors: BTreeMap::new(),
+            local: None,
             presets: Vec::new(),
             preset: None,
         }

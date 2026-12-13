@@ -5,6 +5,7 @@ mod custom;
 mod effect;
 mod looks_ui;
 mod material_ui;
+mod monster_ui;
 mod scene;
 mod ui;
 mod workshop_ui;

@@ -28,14 +28,28 @@ pub fn draw(ctx: &egui::Context, root: &mut Ui, editor: &mut Editor, preview: Te
         .map_or_else(|| "?".to_owned(), |m| m.name.clone());
     let places = editor.session.material_places(&workshop.draft.material);
     let mut actions = Vec::new();
+    let target = workshop
+        .target
+        .as_ref()
+        .map(|t| editor.session.target_name(t));
+    let apply_label = target.as_ref().map_or_else(
+        || "✔ Použít na materiál".to_owned(),
+        |name| format!("✔ Použít na „{name}“"),
+    );
 
-    Panel::top("workshop-bar").show(root, |ui| header(ui, workshop, &material, &mut actions));
+    Panel::top("workshop-bar").show(root, |ui| {
+        header(ui, workshop, &material, &apply_label, &mut actions);
+    });
     Panel::right("workshop-preview")
         .exact_size(520.0)
         .show(root, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 preview_column(ui, workshop, preview);
                 ui.separator();
+                if let Some(target) = &target {
+                    ui.colored_label(ACCENT, format!("Použije se jen na „{target}“."));
+                    ui.weak("Ostatní výskyty materiálu a stěny s vlastním materiálem zůstanou.");
+                }
                 ui.strong(format!("Materiál „{material}“ je přiřazený:"));
                 if places.is_empty() {
                     ui.weak("nikde");
@@ -70,7 +84,13 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     }
 }
 
-fn header(ui: &mut Ui, workshop: &mut Workshop, material: &str, actions: &mut Vec<Action>) {
+fn header(
+    ui: &mut Ui,
+    workshop: &mut Workshop,
+    material: &str,
+    apply_label: &str,
+    actions: &mut Vec<Action>,
+) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.heading("Shaderová dílna");
@@ -115,7 +135,7 @@ fn header(ui: &mut Ui, workshop: &mut Workshop, material: &str, actions: &mut Ve
             actions.push(Action::TryDraft);
         }
         let current = workshop.draft.preview_is_current();
-        let apply = egui::Button::new(RichText::new("✔ Použít na materiál").size(16.0).strong());
+        let apply = egui::Button::new(RichText::new(apply_label).size(16.0).strong());
         if ui
             .add_enabled(current, apply)
             .on_disabled_hover_text("Kód se od náhledu liší. Nejdřív dej Vyzkoušet.")

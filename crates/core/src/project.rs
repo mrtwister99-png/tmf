@@ -16,9 +16,9 @@ use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
-/// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery. Starší soubory se
+/// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery, verze 8 místní kopie materiálů pro cíl. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -420,6 +420,12 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
+            let shared = |m: &Material| m.local.is_none();
+            check(
+                project.materials.iter().all(shared)
+                    && project.looks.iter().all(|l| l.materials.iter().all(shared)),
+                || "verze starší než 8 místní kopie materiálů neobsahují.".into(),
+            )?;
             let built_in = |m: &Material| {
                 m.effect != Effect::Custom
                     && m.shader.is_none()
@@ -427,12 +433,13 @@ impl Project {
                     && m.presets.iter().all(|p| p.shader.is_none())
             };
             check(
-                project.shaders.is_empty()
-                    && project.materials.iter().all(built_in)
-                    && project
-                        .looks
-                        .iter()
-                        .all(|l| l.materials.iter().all(built_in)),
+                project.version >= 7
+                    || (project.shaders.is_empty()
+                        && project.materials.iter().all(built_in)
+                        && project
+                            .looks
+                            .iter()
+                            .all(|l| l.materials.iter().all(built_in))),
                 || "verze starší než 7 vlastní shadery neobsahují.".into(),
             )?;
             let plain = |m: &Material| {

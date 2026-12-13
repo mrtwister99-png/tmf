@@ -248,11 +248,17 @@ fn preview_layer(
 pub fn preview_transform(editor: &Editor) -> Transform {
     let session = &editor.session;
     let object = editor.workshop.as_ref().and_then(|w| {
-        let place = session
-            .material_places(&w.draft.material)
-            .into_iter()
-            .next()?;
-        session.project.object(&place.object)
+        let first = match &w.target {
+            Some(target) => session.target_members(target).into_iter().next()?,
+            None => {
+                session
+                    .material_places(&w.draft.material)
+                    .into_iter()
+                    .next()?
+                    .object
+            }
+        };
+        session.project.object(&first)
     });
     object.map_or_else(
         || Transform::from_xyz(0.0, 1.0, 0.0),

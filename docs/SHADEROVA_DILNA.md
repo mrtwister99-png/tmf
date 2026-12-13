@@ -8,8 +8,8 @@ Dílna slouží k psaní vlastního shaderu pro jeden materiál: zdrojový kód,
 cargo run -- examples/shaderova-dilna.tms.json
 ```
 
-1. Nahoře záložka **Projekční výstup** (pravý bok je vidět odtud; výchozí pracovní kamera na něj nevidí).
-2. Vpravo záložka **Materiál** → **Červený bok** → **Otevřít v Shaderové dílně**.
+1. Nahoře **2 · Projektor** (pravý bok je vidět odtud; výchozí pracovní kamera na něj nevidí).
+2. Zpět na **1 · Scéna a animace**, vpravo **Materiály a stěny** → **Červený bok** → **Otevřít v Shaderové dílně**.
 3. **Duplikovat**.
 4. Na řádku 16 změňte `let pole = s.pos.y;` na `let pole = s.pos.y + s.pos.x - s.pos.z;`
 5. **▶ Vyzkoušet** (`Ctrl+Enter`) – v náhledu jsou šikmé pásy, scéna zatím beze změny.
@@ -28,6 +28,10 @@ Když se text od náhledu liší, píše to náhled oranžově a **Použít na m
 **Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
 
 Odchod s nepoužitým návrhem se zeptá **Vrátit se do dílny / Zahodit změny**. Nepoužitý návrh se do projektu neukládá.
+
+## Otevření z Monster módu
+
+Dílna si převezme materiál i cíl. Ze skupiny nebo objektu je tlačítko **Použít na „…“**: shader dostane jen cíl (podle potřeby s místní kopií materiálu), stěny s vlastním materiálem zůstanou. Návrat vede zpět do Monsteru se stejným cílem a běžící animací.
 
 ## Sdílený materiál a sdílený shader
 
@@ -80,6 +84,6 @@ Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže z
 
 ## Monster mód a ukládání
 
-Posuvníky v Monster módu jsou jako dosud **dočasné**, dokud nemá materiál aktivní pozici nebo vzhled. Před uložením dejte **Použít jako výchozí hodnoty materiálu**. Barvy se ukládají rovnou.
+Posuvníky v Monster módu mění rovnou hodnoty materiálu, takže se uloží s projektem. Uložené pozice a vzhledy přepíše jen **Aktualizovat**.
 
 Shader se ukládá do projektu i se zdrojovým kódem, soubor nezávisí na žádné cestě na disku. Soubor s kódem, který neprojde překladem, se neotevře.

@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (57 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (67 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -104,6 +104,16 @@ Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nov
 ### Ukládání úprav do vzhledů (po hlášení uživatele, 13. 12. 2026)
 
 Uživatel zjistil, že úprava modré se při přepnutí 1/2 ztratila, a zvolil: úprava se hned ukládá, společné ve všech vzhledech, rozdílné jen v aktivním. Tím se mění dřívější pravidlo „posuvník vzhled nepřepíše“ (platí jen po **Neukládat** nebo bez vyvolaného vzhledu). V okně (viděl Claude): po otevření `m3-cue` aktivní vzhled 1; šířka modré změněná ve 1 platila i ve 2; šířka boku změněná ve 1 zůstala ve 2 původní. Okno se otevírá maximalizované (ověřeno dotazem na Windows).
+
+### Tři fáze a hraní po skupinách (13. 12. 2026)
+
+**Automaticky** ([crates/core/tests/target.rs](../crates/core/tests/target.rs)): změna skupiny se neprojeví mimo ni ani při sdíleném materiálu; další pohyby posuvníku nevytvářejí materiály; objekt ve skupině; sdílený materiál; výjimky stěn; pozice a vzhled se přepíší jen výslovně; místní kopie se znovu použije; čas, klíče, výběr a projektor beze změny; Zpět projektoru nevrací objekty; shader jen na skupinu; uložení a načtení; starší ukázky. V editoru test, že mazání a klíče jsou mimo fázi 1 nemožné.
+
+**V okně** (viděl Claude; myš a klávesy posílal dočasný testovací kód): pět kroků na `show` – dva klíče skupině a smyčka; `Delete` a `K` ve fázi Projektor bez účinku; posun a přiblížení, stejný obraz v Monsteru; Bubliny jen na skupině, bok zůstal; **Na celé objekty včetně stěn**; pozice 1: uložit → posuvník → klávesa vrátí → Aktualizovat → klávesa vrátí novou; totéž vzhled se `Shift`; šablona z dílny použitá na skupinu a návrat; uložení, ukončení procesu, nové otevření se shodnými daty.
+
+**Neověřeno:** skutečná myš a česká klávesnice, dialogy Uložit jako / Otevřít, **Převzít vzhled z materiálu** a cíl „sdílený materiál“ klikáním (kryjí testy bez okna), přejmenování skupiny a jeho promítnutí do Monsteru očima, menší okno než maximalizované.
+
+- [ ] Pět kroků ze zadání na skutečné klávesnici a myši.
 
 ### Vzor na koulích (po hlášení uživatele, 13. 12. 2026)
 

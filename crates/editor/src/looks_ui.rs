@@ -4,7 +4,7 @@ use bevy::prelude::{ButtonInput, KeyCode, Res, ResMut};
 use bevy_egui::egui::text::{CCursor, CCursorRange};
 use bevy_egui::egui::{self, Color32, Key, RichText, Ui};
 use tms_core::look::LOOK_SLOTS;
-use tms_core::{Effect, Session};
+use tms_core::{Effect, Preset, Session};
 
 use crate::actions::{Action, Editor, View};
 
@@ -69,17 +69,19 @@ pub fn look_keys(keys: Res<ButtonInput<KeyCode>>, mut editor: ResMut<Editor>) {
     }
 }
 
-/// Devět pozic aktivního materiálu: klik na obsazenou přepne, klik na
-/// prázdnou do ní uloží současnou podobu.
-pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
-    let Some(material) = editor.session.project.material(id) else {
-        return;
-    };
-    let current = material.preset;
+/// Devět pozic ovládaného materiálu. Klik na obsazenou ji vyvolá, klik na
+/// prázdnou do ní uloží; obsazenou přepíše jen „Aktualizovat“.
+pub fn preset_bar(
+    ui: &mut Ui,
+    editor: &mut Editor,
+    presets: &[Preset],
+    current: Option<u8>,
+    modified: bool,
+) {
     let project = &editor.session.project;
     ui.horizontal_wrapped(|ui| {
         for slot in 1..=LOOK_SLOTS {
-            let preset = material.preset_at(slot);
+            let preset = presets.iter().find(|p| p.slot == slot);
             let text = match preset {
                 Some(preset) => {
                     let [r, g, b] = preset.color;
@@ -91,9 +93,9 @@ pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
                 None => RichText::new(format!("{slot} · prázdná")).weak(),
             };
             let hint = if preset.is_some() {
-                "Přepnout na tuto pozici (klávesa v Monster módu)"
+                "Vyvolat uloženou pozici (klávesa v Monster módu)"
             } else {
-                "Uložit sem současnou podobu materiálu"
+                "Uložit sem současnou podobu"
             };
             let button = egui::Button::selectable(current == Some(slot), text);
             if ui.add(button).on_hover_text(hint).clicked() {
@@ -107,49 +109,71 @@ pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
     });
     ui.horizontal_wrapped(|ui| match current {
         Some(slot) => {
-            ui.colored_label(ACCENT, format!("Úpravy se ukládají do pozice {slot}."));
+            if modified {
+                ui.colored_label(ACCENT, format!("Pozice {slot} upravená, neuložená."));
+            } else {
+                ui.weak(format!("Odpovídá pozici {slot}."));
+            }
+            if ui
+                .add_enabled(
+                    modified,
+                    egui::Button::new(format!("Aktualizovat pozici {slot}")),
+                )
+                .on_hover_text("Teprve tohle uloženou pozici přepíše")
+                .clicked()
+            {
+                editor.queue.push(Action::SavePreset(slot));
+            }
             if ui.small_button(format!("Smazat pozici {slot}")).clicked() {
                 editor.queue.push(Action::DeletePreset(slot));
             }
         }
         None => {
-            ui.weak("Klikni na prázdnou pozici a podoba se do ní uloží.");
+            ui.weak("Klik na prázdnou pozici = Uložit. Klik na obsazenou = vyvolat.");
         }
     });
 }
 
-/// Volba efektu materiálu.
-pub fn effect_row(ui: &mut Ui, session: &mut Session, id: &str) {
-    let Some((effect, shader)) = session
-        .project
-        .material(id)
-        .map(|m| (m.effect, m.shader.clone()))
-    else {
-        return;
-    };
-    let custom: Vec<(String, String)> = session
-        .project
-        .shaders
-        .iter()
-        .map(|s| (s.id.clone(), s.name.clone()))
-        .collect();
+/// Co uživatel vybral v řádku efektů.
+pub enum EffectChoice {
+    Builtin(Effect),
+    Shader(String),
+}
+
+impl EffectChoice {
+    pub fn apply(&self, session: &mut Session, id: &str) {
+        match self {
+            Self::Builtin(effect) => session.set_effect(id, *effect),
+            Self::Shader(shader) => session.set_shader(id, shader),
+        }
+    }
+}
+
+/// Vestavěné efekty a vlastní shadery projektu.
+pub fn effect_picker(
+    ui: &mut Ui,
+    session: &Session,
+    current: Option<(Effect, Option<&str>)>,
+) -> Option<EffectChoice> {
+    let mut chosen = None;
     ui.horizontal_wrapped(|ui| {
         ui.label("Efekt:");
         for option in Effect::ALL {
-            let text = RichText::new(option.label()).size(15.0).strong();
-            if ui.selectable_label(effect == option, text).clicked() {
-                session.set_effect(id, option);
+            let text = RichText::new(option.label()).size(16.0).strong();
+            let active = current.is_some_and(|(e, _)| e == option);
+            if ui.selectable_label(active, text).clicked() && !active {
+                chosen = Some(EffectChoice::Builtin(option));
             }
         }
-        // Vlastní shadery uložené v projektu.
-        for (shader_id, name) in custom {
-            let text = RichText::new(name).size(15.0).strong();
-            let active = shader.as_deref() == Some(shader_id.as_str());
-            if ui.selectable_label(active, text).clicked() {
-                session.set_shader(id, &shader_id);
+        for shader in &session.project.shaders {
+            let text = RichText::new(&shader.name).size(16.0).strong();
+            let active = current.is_some_and(|(_, s)| s == Some(shader.id.as_str()));
+            if ui.selectable_label(active, text).clicked() && !active {
+                chosen = Some(EffectChoice::Shader(shader.id.clone()));
             }
         }
     });
+    chosen
 }
 
 pub fn looks_bar(ui: &mut Ui, editor: &mut Editor) {
@@ -186,29 +210,26 @@ pub fn looks_bar(ui: &mut Ui, editor: &mut Editor) {
         }
     });
 
-    // Musí být vidět, kam právě jdou úpravy.
-    let target = active.and_then(|slot| {
+    // Posuvníky vzhled nepřepisují; musí být vidět, jestli se od něj liší.
+    let shown = active.and_then(|slot| {
         editor
             .session
             .project
             .look(slot)
-            .map(|look| format!("{slot} · {}", look.name))
+            .map(|look| format!("„{}“ (pozice {slot})", look.name))
     });
-    ui.horizontal_wrapped(|ui| match target {
-        Some(target) => {
-            ui.colored_label(ACCENT, format!("Úpravy se ukládají do: {target}"));
-            if ui
-                .small_button("Neukládat")
-                .on_hover_text("Další úpravy budou jen ve scéně, vzhledy zůstanou")
-                .clicked()
-            {
-                editor.queue.push(Action::DetachLook);
-            }
+    let modified = editor.session.look_modified();
+    match shown {
+        Some(shown) if modified => {
+            ui.colored_label(ACCENT, format!("Vzhled {shown} je upravený a neuložený."));
+        }
+        Some(shown) => {
+            ui.weak(format!("Vyvolaný vzhled {shown}."));
         }
         None => {
-            ui.weak("Úpravy jsou jen ve scéně. Po vyvolání vzhledu se ukládají do něj.");
+            ui.weak("Vzhled se přepíše jen tlačítkem Aktualizovat.");
         }
-    });
+    }
 
     let selected = editor.looks.selected;
     let exists = editor.session.project.look(selected).is_some();

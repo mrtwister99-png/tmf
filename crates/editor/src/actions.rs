@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Draft, Mode, Place, Project, Session, Shape};
+use tms_core::{Draft, Mode, Place, Project, Session, Shape, Target};
 
 use crate::looks_ui::LookPanel;
 
@@ -30,7 +30,7 @@ pub enum Action {
     CreateGroup,
     ResetProjector,
     SetView(View),
-    /// Přepne pozici materiálu, který ovládají posuvníky.
+    /// Vyvolá pozici právě ovládaného materiálu (cíle).
     RecallPreset(u8),
     SavePreset(u8),
     DeletePreset(u8),
@@ -39,7 +39,6 @@ pub enum Action {
     CaptureLook,
     UpdateLook(u8),
     DeleteLook(u8),
-    DetachLook,
     /// Otevře shader aktivního materiálu v dílně.
     OpenWorkshop,
     CloseWorkshop,
@@ -78,14 +77,6 @@ pub struct Rename {
     pub focus: bool,
 }
 
-/// Záložka pravého panelu.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Tab {
-    #[default]
-    Projector,
-    Material,
-}
-
 /// Stav panelu materiálů; neukládá se do projektu.
 #[derive(Default)]
 pub struct MaterialPanel {
@@ -107,6 +98,8 @@ pub struct Workshop {
     pub pitch: f32,
     /// Pohled, do kterého se z dílny vrací.
     pub back: View,
+    /// Skupina nebo objekt z Monsteru, na který se shader použije.
+    pub target: Option<Target>,
     /// Čeká se na rozhodnutí o neuloženém návrhu.
     pub confirm_leave: bool,
     /// Materiál je na více místech: kam shader použít.
@@ -116,10 +109,11 @@ pub struct Workshop {
 }
 
 impl Workshop {
-    fn new(draft: Draft, back: View) -> Self {
+    fn new(draft: Draft, back: View, target: Option<Target>) -> Self {
         Self {
             draft,
             back,
+            target,
             playing: true,
             time: 0.0,
             phase: 0.0,
@@ -163,7 +157,8 @@ pub struct Editor {
     pub orbit: Orbit,
     /// Ruční řízení kamery projektoru („vstup do kamery“).
     pub flying: bool,
-    pub tab: Tab,
+    /// Cíl hraní v Monster módu; nezávislý na výběru ve scéně.
+    pub target: Option<Target>,
     pub materials: MaterialPanel,
     pub view: View,
     pub workshop: Option<Workshop>,
@@ -225,9 +220,8 @@ impl Editor {
 
     /// Po výměně projektu zapomene odkazy na jeho obsah.
     fn reset_panels(&mut self) {
-        if matches!(self.view, View::Monster | View::Workshop) {
-            self.view = View::Work;
-        }
+        self.view = View::Work;
+        self.target = None;
         self.workshop = None;
         self.rename = None;
         self.key_drag = None;
@@ -299,8 +293,65 @@ impl Editor {
         false
     }
 
+    /// Cíl hraní musí existovat; jinak se vezme první skupina nebo objekt.
+    pub fn ensure_target(&mut self) {
+        let valid = self
+            .target
+            .as_ref()
+            .is_some_and(|t| self.session.target_exists(t));
+        if !valid {
+            let project = &self.session.project;
+            self.target = project
+                .groups
+                .first()
+                .map(|g| Target::Group(g.id.clone()))
+                .or_else(|| {
+                    project
+                        .objects
+                        .first()
+                        .map(|o| Target::Object(o.id.clone()))
+                });
+        }
+    }
+
+    /// Na co míří klávesy 1–9 a tlačítka pozic: v Monsteru cíl, v editoru
+    /// vybraný materiál.
+    fn controlled(&self) -> Option<Target> {
+        if self.view == View::Monster {
+            self.target.clone()
+        } else {
+            self.materials.active.clone().map(Target::Material)
+        }
+    }
+
+    fn open_workshop(&mut self) {
+        let controlled = self.controlled();
+        let material = controlled
+            .as_ref()
+            .and_then(|t| self.session.target_material(t));
+        let Some(id) = material else {
+            self.error("Nejdřív vyber materiál nebo v Monsteru efekt cíle.");
+            return;
+        };
+        // Sdílený materiál se chová jako v editoru; skupina a objekt drží cíl.
+        let target = controlled.filter(|t| !matches!(t, Target::Material(_)));
+        match self.session.open_draft(&id) {
+            Ok(draft) => {
+                self.workshop = Some(Workshop::new(draft, self.view, target));
+                self.view = View::Workshop;
+                self.flying = false;
+                self.status = None;
+            }
+            Err(message) => self.error(format!("Dílnu nejde otevřít: {message}")),
+        }
+    }
+
     /// Vrací `true`, pokud se má aplikace ukončit.
     fn apply(&mut self, action: Action) -> bool {
+        // Zkratka ani tlačítko z jiné fáze nesmí upravit scénu.
+        if !allowed(self.view, action) {
+            return false;
+        }
         match action {
             Action::NewProject | Action::OpenProject | Action::Quit => {
                 // Zahodila by se i póza, která ještě není v klíči, a návrh
@@ -346,52 +397,57 @@ impl Editor {
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
-            Action::ToggleProjectorControl => {
-                self.flying = !self.flying;
-                if self.flying {
-                    self.view = View::Projector;
-                }
-            }
+            Action::ToggleProjectorControl => self.flying = !self.flying,
             Action::CreateGroup => match self.session.create_group() {
                 Ok(name) => self.info(format!("Vytvořena {name}.")),
                 Err(message) => self.error(message),
             },
             Action::SetView(view) => {
-                if view == View::Monster {
-                    if self.materials.active.is_none() && self.session.project.looks.is_empty() {
-                        self.tab = Tab::Material;
-                        self.error(
-                            "Monster mód potřebuje materiál. Vytvoř ho vpravo v záložce Materiál.",
-                        );
-                        return false;
-                    }
-                    // Aby šla mezerníkem spustit animace kostek.
+                if view == View::Monster && self.session.project.objects.is_empty() {
+                    self.error("Monster mód potřebuje aspoň jeden objekt.");
+                    return false;
+                }
+                // Projektor i Monster ukazují totéž: animaci v čase.
+                if matches!(view, View::Projector | View::Monster) {
                     self.session.set_mode(Mode::Animation);
                     self.session.set_preview(true);
+                }
+                self.flying = false;
+                self.rename = None;
+                self.key_drag = None;
+                self.view = view;
+                if view == View::Monster {
+                    self.ensure_target();
                     self.status = None;
                 }
-                if view != View::Projector {
-                    self.flying = false;
-                }
-                self.view = view;
             }
             Action::RecallPreset(slot) => {
                 // Prázdná pozice nechá obraz beze změny.
-                if let Some(id) = self.materials.active.clone()
-                    && self.session.recall_preset(&id, slot)
-                {
-                    self.status = None;
+                if let Some(target) = self.controlled() {
+                    match self.session.recall_target_preset(&target, slot) {
+                        Ok(true) => self.status = None,
+                        Ok(false) => {}
+                        Err(message) => self.error(message),
+                    }
                 }
             }
             Action::SavePreset(slot) => {
-                if let Some(id) = self.materials.active.clone() {
-                    self.session.save_preset(&id, slot);
-                    self.info(format!("Uloženo do pozice {slot}."));
+                if let Some(target) = self.controlled() {
+                    match self.session.isolate(&target) {
+                        Ok(id) => {
+                            self.session.save_preset(&id, slot);
+                            self.info(format!("Uloženo do pozice {slot}."));
+                        }
+                        Err(message) => self.error(message),
+                    }
                 }
             }
             Action::DeletePreset(slot) => {
-                if let Some(id) = self.materials.active.clone() {
-                    self.session.delete_preset(&id, slot);
+                if let Some(target) = self.controlled() {
+                    match self.session.isolate(&target) {
+                        Ok(id) => self.session.delete_preset(&id, slot),
+                        Err(message) => self.error(message),
+                    }
                 }
             }
             Action::RecallLook(slot) => {
@@ -419,21 +475,7 @@ impl Editor {
                 self.session.delete_look(slot);
                 self.info(format!("Vzhled {slot} smazán."));
             }
-            Action::DetachLook => self.session.detach_look(),
-            Action::OpenWorkshop => {
-                let Some(id) = self.materials.active.clone() else {
-                    return false;
-                };
-                match self.session.open_draft(&id) {
-                    Ok(draft) => {
-                        self.workshop = Some(Workshop::new(draft, self.view));
-                        self.view = View::Workshop;
-                        self.flying = false;
-                        self.status = None;
-                    }
-                    Err(message) => self.error(format!("Dílnu nejde otevřít: {message}")),
-                }
-            }
+            Action::OpenWorkshop => self.open_workshop(),
             Action::CloseWorkshop => {
                 if let Some(workshop) = &mut self.workshop {
                     if workshop.draft.is_changed() {
@@ -454,7 +496,19 @@ impl Editor {
                 }
             }
             Action::ApplyDraft => {
-                if let Some(workshop) = &mut self.workshop {
+                if let Some(workshop) = &mut self.workshop
+                    && let Some(target) = workshop.target.clone()
+                {
+                    workshop.note = match self.session.apply_draft_to(&mut workshop.draft, &target)
+                    {
+                        Ok(()) => format!(
+                            "Použito jen na „{}“. Shader: {}.",
+                            self.session.target_name(&target),
+                            workshop.draft.name
+                        ),
+                        Err(message) => message,
+                    };
+                } else if let Some(workshop) = &mut self.workshop {
                     let material = workshop.draft.material.clone();
                     let places = self.session.material_places(&material);
                     if !workshop.draft.preview_is_current() {
@@ -464,6 +518,16 @@ impl Editor {
                     } else {
                         workshop.apply(&mut self.session, &material);
                     }
+                }
+            }
+            Action::Undo if self.view == View::Projector => {
+                if !self.session.undo_projector() {
+                    self.info("Ve fázi Projektor jde vrátit jen změny projektoru.");
+                }
+            }
+            Action::Redo if self.view == View::Projector => {
+                if !self.session.redo_projector() {
+                    self.info("Ve fázi Projektor jde zopakovat jen změny projektoru.");
                 }
             }
             Action::Undo => {
@@ -508,6 +572,28 @@ impl Editor {
             self.session.pause();
             self.session.seek(time);
         }
+    }
+}
+
+/// Smí se akce v této fázi provést? Objekty, klíče a skupiny se upravují jen
+/// ve fázi Scéna a animace, projektor jen ve fázi Projektor.
+pub fn allowed(view: View, action: Action) -> bool {
+    match action {
+        Action::SetMode(_)
+        | Action::InsertKey
+        | Action::DeleteKey
+        | Action::PreviousKey
+        | Action::NextKey
+        | Action::ResetWorkView
+        | Action::CreateGroup
+        | Action::AddObject(_)
+        | Action::Duplicate
+        | Action::DeleteObjects => view == View::Work,
+        Action::RecallPreset(_) | Action::SavePreset(_) | Action::DeletePreset(_) => {
+            matches!(view, View::Work | View::Monster)
+        }
+        Action::ResetProjector | Action::ToggleProjectorControl => view == View::Projector,
+        _ => true,
     }
 }
 
@@ -576,5 +662,23 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
     }
     if let Some(workshop) = &mut editor.workshop {
         workshop.tick(time.delta_secs_f64());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, View, allowed};
+
+    #[test]
+    fn scene_edits_are_impossible_outside_the_scene_phase() {
+        for view in [View::Projector, View::Monster, View::Workshop] {
+            for action in [Action::DeleteObjects, Action::InsertKey, Action::Duplicate] {
+                assert!(!allowed(view, action), "{view:?} {action:?}");
+            }
+        }
+        assert!(allowed(View::Work, Action::DeleteObjects));
+        assert!(!allowed(View::Monster, Action::ResetProjector));
+        assert!(!allowed(View::Projector, Action::RecallPreset(1)));
+        assert!(allowed(View::Monster, Action::RecallPreset(1)));
     }
 }
