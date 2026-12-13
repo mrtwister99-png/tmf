@@ -82,6 +82,10 @@ pub struct Session {
     preview: bool,
     time_s: f64,
     playing: bool,
+    /// Upravené pózy, které ještě nejsou v klíči (ID objektu → relativní
+    /// póza). Zůstávají i po změně času, dokud je uživatel nevloží nebo
+    /// nezahodí. Neukládají se.
+    drafts: BTreeMap<String, Xform>,
     /// Dočasné živé hodnoty parametrů (materiál → parametr → hodnota).
     /// Neukládají se.
     live: BTreeMap<String, BTreeMap<String, f32>>,
@@ -116,6 +120,7 @@ impl Session {
             preview: true,
             time_s: 0.0,
             playing: false,
+            drafts: BTreeMap::new(),
             live: BTreeMap::new(),
             phases: BTreeMap::new(),
         }
@@ -167,14 +172,21 @@ impl Session {
     }
 
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty() || self.project != self.committed
+        !self.drafts.is_empty() || !self.undo.is_empty() || self.project != self.committed
     }
 
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty() && self.project == self.committed
     }
 
+    /// Nejdřív zahodí pózy bez klíče (jsou to nejnovější úpravy), teprve
+    /// potom vrací kroky projektu.
     pub fn undo(&mut self) -> bool {
+        if !self.drafts.is_empty() {
+            self.drafts.clear();
+            self.group_edit = None;
+            return true;
+        }
         self.commit_history();
         let Some(previous) = self.undo.pop() else {
             return false;
@@ -308,6 +320,7 @@ impl Session {
             return Err("Ve scéně musí zůstat aspoň jeden objekt.".into());
         }
         self.project.objects.retain(|o| !doomed.contains(&o.id));
+        self.drafts.retain(|id, _| !doomed.contains(id));
         for group in &mut self.project.groups {
             group.members.retain(|m| !doomed.contains(m));
         }
@@ -853,12 +866,16 @@ impl Session {
     // --- pózy a klíče -----------------------------------------------------
 
     /// Transformace, se kterou se má objekt právě vykreslit v obou pohledech.
+    /// Během přehrávání se ukazuje čistá animace bez rozpracovaných póz.
     pub fn displayed_pose(&self, object: &Object) -> Pose {
         let base = object.base.pose();
         if self.mode == Mode::Layout || !self.preview {
             return base;
         }
-        let offset = timeline::evaluate(&object.keys, self.time_s);
+        let offset = match self.drafts.get(&object.id) {
+            Some(draft) if !self.playing => draft.pose(),
+            _ => timeline::evaluate(&object.keys, self.time_s),
+        };
         Pose::compose(&base, &offset)
     }
 
@@ -867,7 +884,10 @@ impl Session {
         let object = self.project.object(id)?;
         Some(match self.mode {
             Mode::Layout => object.base,
-            Mode::Animation => timeline::evaluate_xform(&object.keys, self.time_s),
+            Mode::Animation => match self.drafts.get(id) {
+                Some(draft) if !self.playing => *draft,
+                _ => timeline::evaluate_xform(&object.keys, self.time_s),
+            },
         })
     }
 
@@ -876,7 +896,8 @@ impl Session {
         self.mode == Mode::Layout || (self.preview && !self.playing)
     }
 
-    /// V rozmístění mění základ. V animaci rovnou zapíše klíč v aktuálním čase.
+    /// V rozmístění mění základ. V animaci jen rozpracovanou pózu; klíč
+    /// vzniká výhradně přes [`Session::insert_key`].
     pub fn set_values(&mut self, id: &str, values: Xform) {
         if !self.can_edit() {
             return;
@@ -889,27 +910,42 @@ impl Session {
             }
             Mode::Animation => {
                 // Číselné pole po opuštění vrací zaokrouhlené zobrazené číslo;
-                // to není úprava a nesmí vytvořit klíč.
+                // to není úprava.
                 if self
                     .editable_values(id)
-                    .is_some_and(|current| !current.approx_eq(&values))
+                    .is_none_or(|current| current.approx_eq(&values))
                 {
-                    self.write_key(id, values);
+                    return;
+                }
+                let Some(object) = self.project.object(id) else {
+                    return;
+                };
+                if timeline::evaluate_xform(&object.keys, self.time_s).approx_eq(&values) {
+                    self.drafts.remove(id);
+                } else {
+                    self.drafts.insert(id.to_owned(), values);
                 }
             }
         }
     }
 
-    /// Zapíše klíč v aktuálním čase. První klíč objektu mimo čas 0 doplní
-    /// o klíč v čase 0 se základní pózou, aby bylo odkud animovat.
-    /// Vrací `Some(true)`, pokud nahradil existující klíč.
-    fn write_key(&mut self, id: &str, values: Xform) -> Option<bool> {
-        let time = quantize(self.time_s);
-        let keys = &mut self.project.object_mut(id)?.keys;
-        if keys.is_empty() && time > 0.0 {
-            timeline::insert(keys, 0.0, Xform::IDENTITY);
+    pub fn has_draft(&self, id: &str) -> bool {
+        self.drafts.contains_key(id)
+    }
+
+    pub fn has_drafts(&self) -> bool {
+        !self.drafts.is_empty()
+    }
+
+    pub fn selection_has_draft(&self) -> bool {
+        self.selection.iter().any(|id| self.has_draft(id))
+    }
+
+    /// Zahodí rozpracované pózy označených objektů.
+    pub fn discard_selection_drafts(&mut self) {
+        for id in &self.selection {
+            self.drafts.remove(id);
         }
-        Some(timeline::insert(keys, time, values))
     }
 
     pub fn has_key_here(&self, id: &str) -> bool {
@@ -941,10 +977,12 @@ impl Session {
             return None;
         }
         self.pause();
+        let time = self.time_s;
         let mut replaced = false;
         for id in self.selection.clone() {
             let values = self.editable_values(&id)?;
-            replaced |= self.write_key(&id, values)?;
+            replaced |= timeline::insert(&mut self.project.object_mut(&id)?.keys, time, values);
+            self.drafts.remove(&id);
         }
         Some(replaced)
     }
@@ -963,5 +1001,38 @@ impl Session {
             }
         }
         removed
+    }
+
+    /// Přesune klíče označených objektů z času `from` na `to`. Cizí klíč
+    /// nepřepíše. Vrací počet přesunutých klíčů.
+    pub fn move_selection_keys(&mut self, from: f64, to: f64) -> Result<usize, String> {
+        if self.mode != Mode::Animation || !to.is_finite() {
+            return Ok(0);
+        }
+        self.pause();
+        let to = quantize(to.clamp(0.0, self.project.clip.duration_s));
+        if same_time(from, to) {
+            return Ok(0);
+        }
+        let has =
+            |object: &Object, time: f64| object.keys.iter().any(|k| same_time(k.time_s, time));
+        if let Some(blocked) = self.selected_objects().find(|o| has(o, from) && has(o, to)) {
+            return Err(format!(
+                "Klíč nelze přesunout: „{}“ už v čase {to:.3} s klíč má.",
+                blocked.name
+            ));
+        }
+        let mut moved = 0;
+        for id in &self.selection {
+            let Some(object) = self.project.object_mut(id) else {
+                continue;
+            };
+            if let Some(index) = object.keys.iter().position(|k| same_time(k.time_s, from)) {
+                let key = object.keys.remove(index);
+                timeline::insert(&mut object.keys, to, key.offset);
+                moved += 1;
+            }
+        }
+        Ok(moved)
     }
 }

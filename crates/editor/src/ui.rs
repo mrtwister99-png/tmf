@@ -369,11 +369,14 @@ fn object_row(
             return;
         }
         let keys = object.keys.len();
-        let label = if keys == 0 {
+        let mut label = if keys == 0 {
             object.name.clone()
         } else {
             format!("{}  (klíčů: {keys})", object.name)
         };
+        if session.has_draft(&object.id) {
+            label.push_str("  • póza bez klíče");
+        }
         let shape = match object.shape {
             Shape::Cube => "krychle",
             Shape::Sphere => "koule",
@@ -706,7 +709,7 @@ fn mode_note(ui: &mut Ui, session: &Session) {
             ui.strong("ANIMACE – póza vůči základu");
             ui.colored_label(
                 KEY_COLOR,
-                "Každá změna se hned uloží do klíče v aktuálním čase.",
+                "Klíč vzniká jen tlačítkem + Vložit klíč (K) v aktuálním čase.",
             );
             if !session.preview() {
                 ui.colored_label(ACCENT, "Náhled animace je vypnutý – pózu nelze upravit.");
@@ -766,7 +769,39 @@ fn multi_inspector(ui: &mut Ui, session: &mut Session) {
     }
 }
 
+/// Upozornění na pózu, která ještě není v klíči, a na osamocený klíč.
+fn key_notice(ui: &mut Ui, editor: &mut Editor) {
+    let session = &mut editor.session;
+    if session.mode() != Mode::Animation || session.selection().is_empty() {
+        return;
+    }
+    if session.selection_has_draft() {
+        ui.add_space(4.0);
+        ui.colored_label(
+            ACCENT,
+            "Upravená póza ještě není v klíči. Zvol čas a vlož klíč; do té doby se \
+             ukazuje místo animace a neuloží se.",
+        );
+        ui.horizontal(|ui| {
+            if ui.button("+ Vložit klíč").on_hover_text("K").clicked() {
+                editor.queue.push(Action::InsertKey);
+            }
+            if ui.button("Zahodit úpravu").clicked() {
+                session.discard_selection_drafts();
+            }
+        });
+    } else if session.selected_objects().any(|o| o.keys.len() == 1) {
+        ui.add_space(4.0);
+        ui.weak("Jen jeden klíč = objekt se nehýbe. Pro pohyb vlož druhý v jiném čase.");
+    }
+}
+
 fn inspector(ui: &mut Ui, editor: &mut Editor) {
+    inspector_fields(ui, editor);
+    key_notice(ui, editor);
+}
+
+fn inspector_fields(ui: &mut Ui, editor: &mut Editor) {
     ui.heading("Vlastnosti");
     let session = &mut editor.session;
     let id = match session.selection() {
@@ -870,6 +905,9 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
 
         ui.label("Délka klipu");
         let mut new_duration = duration;
+        if ui.button("◀").on_hover_text("Zkrátit o 1 s").clicked() {
+            new_duration = (duration - 1.0).max(MIN_DURATION_S);
+        }
         let response = ui.add(
             DragValue::new(&mut new_duration)
                 .speed(0.05)
@@ -880,15 +918,27 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
                 .custom_parser(parse_number)
                 .suffix(" s"),
         );
-        if response.changed()
-            && new_duration != duration
+        let typed = response.changed();
+        if ui.button("▶").on_hover_text("Prodloužit o 1 s").clicked() {
+            new_duration = (duration + 1.0).min(MAX_DURATION_S);
+        }
+        if ui
+            .button("+5 s")
+            .on_hover_text("Prodloužit o 5 s")
+            .clicked()
+        {
+            new_duration = (duration + 5.0).min(MAX_DURATION_S);
+        }
+        // Zaokrouhlení pole po opuštění není změna délky.
+        if (typed || new_duration != duration)
+            && (new_duration - duration).abs() > 6e-4
             && let Err(message) = editor.session.set_duration(new_duration)
         {
             editor.error(message);
         }
     });
 
-    ruler(ui, &mut editor.session);
+    ruler(ui, editor);
 
     let session = &mut editor.session;
     ui.horizontal(|ui| {
@@ -946,28 +996,74 @@ fn timeline(ui: &mut Ui, editor: &mut Editor) {
 }
 
 /// Grafická časová osa: klik/tažení nastaví čas, kosočtverce jsou klíče
-/// označených kostek.
-fn ruler(ui: &mut Ui, session: &mut Session) {
+/// označených objektů. Tažením kosočtverce se klíč přesune na jiný čas.
+fn ruler(ui: &mut Ui, editor: &mut Editor) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click_and_drag());
     let inner = rect.shrink2(vec2(10.0, 0.0));
-    let duration = session.project.clip.duration_s;
+    let duration = editor.session.project.clip.duration_s;
     let x_of = |t: f64| inner.left() + (t / duration) as f32 * inner.width();
+    let key_times = editor.session.selection_key_times();
+    // Kosočtverce leží ve spodní části osy.
+    let diamond_at = |pos: Pos2| {
+        key_times
+            .iter()
+            .copied()
+            .filter(|t| pos.y >= rect.bottom() - 22.0 && (x_of(*t) - pos.x).abs() <= 9.0)
+            .min_by(|a, b| {
+                (x_of(*a) - pos.x)
+                    .abs()
+                    .total_cmp(&(x_of(*b) - pos.x).abs())
+            })
+    };
+
+    if response.drag_started()
+        && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+    {
+        editor.key_drag = diamond_at(origin);
+    }
+    if response
+        .hover_pos()
+        .is_some_and(|pos| diamond_at(pos).is_some())
+        || editor.key_drag.is_some()
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
 
     if (response.dragged() || response.clicked())
         && let Some(pointer) = response.interact_pointer_pos()
     {
         let raw = f64::from((pointer.x - inner.left()) / inner.width()) * duration;
-        // Přichytí na klíč do 6 bodů, jinak na setiny sekundy.
-        let snapped = session
-            .selection_key_times()
-            .into_iter()
-            .find(|t| (x_of(*t) - pointer.x).abs() <= 6.0)
-            .unwrap_or_else(|| (raw * 100.0).round() / 100.0);
-        session.pause();
-        session.seek(snapped);
+        let hundredths = (raw * 100.0).round() / 100.0;
+        // Při posouvání času se přichytí na klíč do 6 bodů; tažený klíč ne.
+        let snapped = match editor.key_drag {
+            Some(_) => hundredths,
+            None => key_times
+                .iter()
+                .copied()
+                .find(|t| (x_of(*t) - pointer.x).abs() <= 6.0)
+                .unwrap_or(hundredths),
+        };
+        editor.session.pause();
+        editor.session.seek(snapped);
     }
 
+    // Klíč se přesune až po puštění, takže cestou nepřejede jiné klíče.
+    if response.drag_stopped()
+        && let Some(from) = editor.key_drag.take()
+    {
+        let to = editor.session.time();
+        match editor.session.move_selection_keys(from, to) {
+            Ok(0) => {}
+            Ok(_) => editor.info(format!("Klíč přesunut z {from:.3} s na {to:.3} s.")),
+            Err(message) => {
+                editor.session.seek(from);
+                editor.error(message);
+            }
+        }
+    }
+
+    let session = &editor.session;
     let painter = ui.painter_at(rect);
     let visuals = ui.visuals();
     painter.rect_filled(rect, 4.0, visuals.extreme_bg_color);
@@ -997,7 +1093,7 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
         );
     }
 
-    for time in session.selection_key_times() {
+    let diamond = |time: f64, color: Color32| {
         let center = Pos2::new(x_of(time), rect.bottom() - 11.0);
         let r = 7.0;
         painter.add(egui::Shape::convex_polygon(
@@ -1007,9 +1103,23 @@ fn ruler(ui: &mut Ui, session: &mut Session) {
                 center + vec2(0.0, r),
                 center + vec2(-r, 0.0),
             ],
-            KEY_COLOR,
+            color,
             Stroke::new(1.0, Color32::BLACK),
         ));
+    };
+    for time in session.selection_key_times() {
+        let dragged = editor
+            .key_drag
+            .is_some_and(|from| tms_core::timeline::same_time(from, time));
+        let color = if dragged {
+            KEY_COLOR.gamma_multiply(0.35)
+        } else {
+            KEY_COLOR
+        };
+        diamond(time, color);
+    }
+    if editor.key_drag.is_some() {
+        diamond(session.time(), ACCENT);
     }
 
     let x = x_of(session.time());
@@ -1196,6 +1306,9 @@ fn confirm_dialog(ctx: &egui::Context, editor: &mut Editor) {
     egui::Modal::new("unsaved".into()).show(ctx, |ui| {
         ui.heading("Neuložené změny");
         ui.label("Aktuální projekt má změny, které nejsou uložené.");
+        if editor.session.has_drafts() {
+            ui.colored_label(ACCENT, "Póza bez klíče se neuloží ani volbou Uložit.");
+        }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if ui.button("Uložit a pokračovat").clicked() {

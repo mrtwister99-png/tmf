@@ -159,11 +159,10 @@ fn acceptance_scenario_without_gui() {
     s.seek(2.0);
     let moved = key(2.0, 1.0, 45.0).offset;
     s.set_values(TOP_RIGHT, moved);
-    // Úprava už klíč zapsala, tlačítko ho jen nahradí.
-    assert_eq!(s.insert_key(), Some(true));
-    s.seek(4.0);
     assert_eq!(s.insert_key(), Some(false));
+    s.seek(4.0);
     s.set_values(TOP_RIGHT, Xform::IDENTITY);
+    assert_eq!(s.insert_key(), Some(false));
     // Klíčování nepřepsalo rozmístění.
     assert_eq!(s.project.object(TOP_RIGHT).unwrap().base, base);
     assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 3);
@@ -272,8 +271,7 @@ fn shortening_clip_never_drops_keys() {
     let message = s.set_duration(4.0).unwrap_err();
     assert!(message.contains("4.5"));
     assert_eq!(s.project.clip.duration_s, 5.0);
-    // Klíč v 4,5 s a automaticky doplněný klíč v 0 s.
-    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 2);
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 1);
     s.set_duration(4.5).unwrap();
     assert!(s.set_duration(0.0).is_err());
     assert!(s.set_duration(f64::NAN).is_err());
@@ -296,32 +294,106 @@ fn playback_without_loop_stops_at_end_and_delete_works() {
     assert!(!s.delete_key());
 }
 
-/// Hlášená chyba: nastavit čas, zvětšit kostku a přehrát.
+/// Klíč nikdy nevznikne sám; úprava se ale změnou času neztratí.
 #[test]
-fn editing_in_animation_creates_keys_including_start() {
+fn keys_are_created_only_on_request() {
     let mut s = Session::default();
     s.select_only(TOP_RIGHT);
     s.set_mode(Mode::Animation);
-    let base = s.project.object(TOP_RIGHT).unwrap().base;
-    s.seek(5.0);
+    let pose = |s: &Session| s.displayed_pose(s.project.object(TOP_RIGHT).unwrap());
     let mut big = Xform::IDENTITY;
     big.scale = [2.0; 3];
     s.set_values(TOP_RIGHT, big);
+    assert!(s.project.object(TOP_RIGHT).unwrap().keys.is_empty());
+    assert!(s.has_draft(TOP_RIGHT));
+    assert!(!s.is_dirty());
 
+    // Nejdřív póza, potom čas, potom klíč.
+    s.seek(5.0);
+    assert!(close(pose(&s).scale, Vec3::splat(2.0)));
+    assert_eq!(s.insert_key(), Some(false));
+    assert!(!s.has_drafts());
     let object = s.project.object(TOP_RIGHT).unwrap();
-    assert_eq!(object.base, base);
-    let times: Vec<f64> = object.keys.iter().map(|k| k.time_s).collect();
-    assert_eq!(times, [0.0, 5.0]);
-    assert_eq!(object.keys[0].offset, Xform::IDENTITY);
-    assert!(s.is_dirty());
-    // Změna času úpravu nezahodí a mezi klíči se plynule zvětšuje.
+    assert_eq!(object.keys.len(), 1);
+    assert_eq!(object.keys[0].time_s, 5.0);
+
+    // Druhý klíč v nule a mezi nimi se plynule zvětšuje.
+    s.seek(0.0);
+    s.set_values(TOP_RIGHT, Xform::IDENTITY);
+    s.insert_key().unwrap();
     s.seek(2.5);
-    let pose = s.displayed_pose(s.project.object(TOP_RIGHT).unwrap());
-    assert!(close(pose.scale, Vec3::splat(1.5)));
+    assert!(close(pose(&s).scale, Vec3::splat(1.5)));
+
+    // Přehrávání ukazuje animaci, ne rozpracovanou pózu; ta zůstane.
+    s.set_values(TOP_RIGHT, Xform::at(3.0, 0.0, 0.0));
+    s.play();
+    assert!(close(
+        pose(&s).position,
+        s.project.object(TOP_RIGHT).unwrap().base.pose().position
+    ));
+    s.pause();
+    assert!(s.has_draft(TOP_RIGHT));
+    s.discard_selection_drafts();
+    assert!(!s.has_drafts());
 }
 
 #[test]
-fn rounding_from_number_fields_does_not_create_keys() {
+fn undo_first_discards_the_unkeyed_pose() {
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    s.set_mode(Mode::Animation);
+    s.insert_key().unwrap();
+    s.commit_history();
+    s.set_values(TOP_RIGHT, Xform::at(1.0, 0.0, 0.0));
+    assert!(s.can_undo());
+    assert!(s.undo());
+    assert!(!s.has_drafts());
+    assert_eq!(s.project.object(TOP_RIGHT).unwrap().keys.len(), 1);
+    assert!(s.undo());
+    assert!(s.project.object(TOP_RIGHT).unwrap().keys.is_empty());
+}
+
+#[test]
+fn keys_can_be_moved_but_never_overwrite_another() {
+    let mut s = Session::default();
+    s.set_selection([TOP_LEFT.into(), TOP_RIGHT.into()]);
+    s.set_mode(Mode::Animation);
+    s.insert_key().unwrap();
+    s.seek(2.0);
+    s.set_values(TOP_RIGHT, Xform::at(1.0, 0.0, 0.0));
+    s.insert_key().unwrap();
+
+    assert_eq!(s.move_selection_keys(2.0, 3.5), Ok(2));
+    assert_eq!(s.selection_key_times(), [0.0, 3.5]);
+    let right = s.project.object(TOP_RIGHT).unwrap();
+    assert_eq!(right.keys[1].offset, Xform::at(1.0, 0.0, 0.0));
+    // Na obsazený čas to nejde a nic se nezmění.
+    let before = s.project.clone();
+    assert!(s.move_selection_keys(3.5, 0.0).is_err());
+    assert_eq!(s.project, before);
+    // Mimo klip se čas ořízne na jeho konec; pořadí klíčů zůstane platné.
+    assert_eq!(s.move_selection_keys(0.0, 99.0), Ok(2));
+    assert_eq!(s.selection_key_times(), [3.5, 5.0]);
+    assert!(s.project.validate().is_ok());
+    assert_eq!(s.move_selection_keys(1.0, 2.0), Ok(0));
+}
+
+#[test]
+fn longer_clip_keeps_keys_and_allows_later_ones() {
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    s.set_mode(Mode::Animation);
+    s.seek(5.0);
+    s.insert_key().unwrap();
+    s.set_duration(20.0).unwrap();
+    s.seek(18.0);
+    assert_eq!(s.time(), 18.0);
+    s.insert_key().unwrap();
+    assert_eq!(s.selection_key_times(), [5.0, 18.0]);
+}
+
+#[test]
+fn rounding_from_number_fields_is_not_an_edit() {
     let mut s = Session::default();
     s.select_only(TOP_RIGHT);
     s.set_mode(Mode::Animation);
@@ -329,7 +401,7 @@ fn rounding_from_number_fields_does_not_create_keys() {
     let mut values = s.editable_values(TOP_RIGHT).unwrap();
     values.position[0] += 0.0004;
     s.set_values(TOP_RIGHT, values);
-    assert!(s.project.object(TOP_RIGHT).unwrap().keys.is_empty());
+    assert!(!s.has_drafts());
     assert!(!s.is_dirty());
 }
 
@@ -493,7 +565,7 @@ fn group_move_keeps_relative_positions_and_resets_after_other_changes() {
 }
 
 #[test]
-fn group_edit_in_animation_keys_every_member() {
+fn group_edit_in_animation_poses_every_member_without_keys() {
     let mut s = two_selected();
     s.set_mode(Mode::Animation);
     s.seek(4.0);
@@ -502,6 +574,11 @@ fn group_edit_in_animation_keys_every_member() {
         ..GroupDelta::default()
     });
     for id in [TOP_LEFT, TOP_RIGHT] {
+        assert!(s.has_draft(id));
+        assert!(s.project.object(id).unwrap().keys.is_empty());
+    }
+    assert_eq!(s.insert_key(), Some(false));
+    for id in [TOP_LEFT, TOP_RIGHT] {
         let object = s.project.object(id).unwrap();
         assert_eq!(object.base.scale, [1.0; 3]);
         let keys: Vec<_> = object
@@ -509,14 +586,10 @@ fn group_edit_in_animation_keys_every_member() {
             .iter()
             .map(|k| (k.time_s, k.offset.scale))
             .collect();
-        assert_eq!(keys, [(0.0, [1.0; 3]), (4.0, [2.0; 3])]);
+        assert_eq!(keys, [(4.0, [2.0; 3])]);
     }
-    assert_eq!(s.selection_key_times(), [0.0, 4.0]);
-    s.seek(2.0);
-    assert_eq!(s.group_delta(), GroupDelta::default());
-    assert_eq!(s.insert_key(), Some(false));
     assert!(s.delete_key());
-    assert_eq!(s.selection_key_times(), [0.0, 4.0]);
+    assert!(s.selection_key_times().is_empty());
 }
 
 #[test]
@@ -878,6 +951,7 @@ fn objects_can_be_added_duplicated_renamed_and_removed() {
     s.set_mode(Mode::Animation);
     s.seek(2.0);
     s.set_values(TOP_LEFT, Xform::at(0.0, 1.0, 0.0));
+    s.insert_key().unwrap();
     assert_eq!(s.duplicate_selection().unwrap(), 2);
     let copies: Vec<_> = s.selected_objects().cloned().collect();
     let left = s.project.object(TOP_LEFT).unwrap();

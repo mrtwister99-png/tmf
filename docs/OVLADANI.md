@@ -45,7 +45,7 @@ Vlastnosti i záložka Projektor mají u každé osy šipky **◀ ▶**, posuvn�
 | Posunout všechny o [m] | stejný posun pro všechny, vzájemné polohy zůstanou |
 | Otočit každou o [°] | každá se otočí kolem vlastního středu |
 
-Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** dostane klíč každá označená kostka; **+ Vložit klíč** a **Smazat klíč** platí také pro všechny označené.
+Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** jde o rozpracovanou pózu všech označených; **+ Vložit klíč** a **Smazat klíč** platí pro všechny.
 
 ## Materiál „Pruhy“
 
@@ -87,26 +87,34 @@ Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo 
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
 - **Animace** mění *pózu vůči základu*. Posun 0, rotace 0 a měřítko 1 znamenají „beze změny“. Posun je v osách scény (X doprava, Y nahoru, Z k divákovi), rotace v osách kostky. Klíče základní polohu nikdy nepřepíšou.
 
-**V režimu Animace se každá změna hned uloží do klíče v aktuálním čase.** Když kostka ještě žádný klíč nemá a vy ji upravíte v jiném čase než 0, doplní se automaticky i klíč v 0 s se základní pózou, takže je rovnou odkud animovat. Nechtěnou úpravu vrátí `Ctrl+Z`.
+**Klíč nikdy nevznikne sám.** V režimu Animace upravíte pózu, zvolíte čas a stisknete **+ Vložit klíč** (`K`). Dokud to neuděláte, je póza jen rozpracovaná:
+
+- zůstane zobrazená i po posunu času (takže lze nejdřív upravit a teprve potom zvolit čas), jen během přehrávání se ukazuje animace,
+- u objektu v seznamu je „• póza bez klíče“ a ve vlastnostech upozornění s tlačítky **+ Vložit klíč** a **Zahodit úpravu**,
+- neukládá se do souboru; před Nový, Otevřít a zavřením se aplikace zeptá.
+
+`Ctrl+Z` nejdřív zahodí rozpracované pózy, teprve další stisk vrací kroky projektu. **K pohybu jsou potřeba aspoň dva klíče v různých časech** – obvykle jeden v čase 0 v základní póze a druhý později.
 
 ## Od spuštění k první vlastní animaci
 
 1. Spusťte `cargo run`. Uvidíte čtyři kostky.
 2. V režimu **Rozmístění** klikněte na horní pravou kostku. Vpravo nastavte `Pozice Z` na `-0.4` (dozadu) a `Rotace Y` na `20`.
 3. Nahoře přepněte na **Animace**. Dole nastavte **Délka klipu** na `4`.
-4. Do pole **Čas** zadejte `2` (nebo klikněte na osu). Vlevo nastavte `Posun X` na `0.8` a `Rotace Y` na `45`. Klíče v 0 s a 2 s vzniknou samy.
-5. **Čas** `4`: vraťte `Posun X` na `0` a `Rotace Y` na `0`.
+4. V čase `0` stiskněte **+ Vložit klíč** (výchozí póza). Do pole **Čas** zadejte `2`, vlevo nastavte `Posun X` na `0.8` a `Rotace Y` na `45` a znovu vložte klíč.
+5. **Čas** `4`: vraťte `Posun X` na `0` a `Rotace Y` na `0` a vložte třetí klíč.
 6. Zaškrtněte **Smyčka** a stiskněte **▶ Přehrát**.
 
 **Nejdřív nastavte čas, potom upravte kostku.**
 
-Zvětšování: v čase `5` posuňte **Měřítko – Vše** na `2` a přehrajte; kostka se z původní velikosti plynule zvětší.
+Zvětšování: v čase `0` vložte klíč, přejděte na čas `5`, dejte **Měřítko – Vše** na `2`, vložte klíč a přehrajte.
 
 ## Časová osa
 
 - Klik nebo tažení po ose nastaví čas (po 0,01 s; v blízkosti klíče vybrané kostky se přichytí na klíč).
 - Pole **Čas** přijímá přesnou hodnotu s rozlišením 1 ms.
-- Žluté kosočtverce jsou klíče označených kostek; pod osou jsou i jako tlačítka s časem.
+- Žluté kosočtverce jsou klíče označených objektů; pod osou jsou i jako tlačítka s časem.
+- **Přesun klíče:** chytněte kosočtverec myší a přetáhněte na jiný čas; klíč se přesune po puštění. Na čas, kde už ten objekt klíč má, přesunout nelze. Při více označených se přesunou klíče všech v tom čase. Vrátí ho `Ctrl+Z`.
+- **Délka klipu:** pole, šipky **◀ ▶** (o 1 s) a **+5 s**; nejvýše 3600 s.
 - **+ Vložit klíč** zapíše právě zobrazenou pózu i beze změny (hodí se, když má kostka chvíli stát). **Nahradit klíč** se zobrazí, když v aktuálním čase klíč už je. **Smazat klíč** ho odstraní.
 - **◀ Předchozí / Další ▶** skáčou po klíčích.
 - **Náhled animace** vypnutý = obě kamery ukazují čisté rozmístění a pózu nelze upravovat. Přehrávání náhled zase zapne.

@@ -46,13 +46,14 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 |---|---|---|
 | 1 | `cargo run` | čtyři bílé kostky ve dvou řadách v obou pohledech |
 | 2 | Klik na horní pravou; `Pozice Z = -0.4`, `Rotace Y = 20` | pohne se jen ona; obrys jen v pracovním pohledu |
-| 3 | Režim Animace, délka 4. Klíč v 0; v 2 s `Posun X 0.8`, `Rotace Y 45`; ve 4 s vynulovat (klíče vznikají samy) | tři kosočtverce na ose, u kostky „klíčů: 3“ |
+| 3 | Režim Animace, délka 4. Klíč v 0; v 2 s `Posun X 0.8`, `Rotace Y 45`, klíč; ve 4 s vynulovat, klíč | tři kosočtverce na ose, u kostky „klíčů: 3“ |
 | 4 | Přetáhnout na 1 s; zapnout Smyčka a Přehrát | v 1 s posun 0,4 a rotace 22,5°; ve smyčce plynule tam a zpět bez skoku |
 | 5 | Během přehrávání oblet, posun, zoom; pak změnit `Pozice X` projektoru | projekční kompozice se při pohybu pracovní kamery nemění; změna projektoru ji změní |
 | 6 | Vypnout Náhled animace | kostka přesně v poloze z kroku 2 |
 | 7 | Uložit, Nový, Otevřít uložený soubor | stejné rozmístění, klíče, průběh, projektor i smyčka |
 | 8 | Otevřít soubor s obsahem `{ poskozeny` | červená chybová zpráva, projekt beze změny |
-| 9 | Nový, Animace, čas 5 s, Měřítko – Vše na 2, přehrát | klíče v 0 a 5 s, kostka se plynule zvětšuje |
+| 9 | Nový, Animace, klíč v 0; čas 5 s, Měřítko – Vše na 2, klíč, přehrát | bez stisku tlačítka klíč nevznikne; s klíči v 0 a 5 s se kostka plynule zvětšuje |
+| 15 | Přetáhnout kosočtverec na jiný čas, pak na obsazený; prodloužit klip **+5 s** a zkusit zkrátit pod poslední klíč | klíč se přesune; obsazený čas a zkrácení aplikace odmítne se zprávou |
 | 14 | Krychli v panelu Materiál dát každé stěně jiný materiál (i **+ Nové pruhy**), uložit a otevřít; v Monster módu přepínat materiály tlačítky a klávesami 1–9 a šipkami měnit hodnoty | stěny drží své materiály; živé hodnoty zůstávají u svých materiálů |
 | 12 | Přidat kouli, posunout šipkou ▶, `Ctrl+Z`, `Ctrl+Y`; duplikovat, přejmenovat dvojklikem, smazat a vrátit | každý krok se vrátí a zopakuje |
 | 13 | Přepínat záložky Pracovní pohled / Projekční výstup / Monster mód | vždy jedna scéna; Monster bez materiálu napíše, co chybí |
@@ -63,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (36 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (39 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -89,6 +90,10 @@ Po přidání záložek se znovu neprocházely kroky A–E převzetí M2.
 ### Stěny a přepínání materiálů (stejným způsobem, viděl Claude)
 
 Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nové materiály přímo ze seznamů stěn; barvy se liší). Monster mód: přepínač materiálů tlačítkem a klávesami `1`/`2`, šipka ▶ posunula živou rychlost z 0,4 na 0,55 při nezměněné uložené hodnotě a živá hodnota přežila přepnutí na jiný materiál. Automatické testy kryjí šest různých stěn, uložení a načtení, přednost přepsání, odebrání přepsání a odlišné barvy nových materiálů. Klávesy `3`–`9` a ukládání takto nastavené krychle po restartu se v okně neprošly (ukládání kryje test).
+
+### Ruční klíče, přesun klíče a délka klipu (13. 12. 2026, stejným způsobem, viděl Claude)
+
+Šipky upravily pózu bez vzniku klíče; klíč vznikl až tlačítkem. Kosočtverec přetažený ze 3 s na 4 s se přesunul; na obsazený čas 0 s ho aplikace odmítla přesunout. **+5 s** prodloužilo klip, zkracování se zastavilo na 4 s se zprávou. Upozornění na pózu bez klíče se zobrazilo. Tím se ruší dřívější automatické klíčování popsané u starších ověření.
 
 ### Zavření okna (křížek)
 

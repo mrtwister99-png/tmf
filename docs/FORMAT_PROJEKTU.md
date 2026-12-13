@@ -78,7 +78,7 @@ Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "fro
 | `groups[].name` | název | neprázdný |
 | `groups[].members` | ID členů | neprázdný seznam existujících objektů; objekt nejvýše v jedné skupině |
 
-Skupina nemá vlastní transformaci. Společná úprava přepíše hodnoty (nebo klíče) jednotlivých objektů.
+Skupina nemá vlastní transformaci. Společná úprava přepíše hodnoty jednotlivých objektů.
 
 | Pole materiálů | Význam | Platné hodnoty |
 |---|---|---|

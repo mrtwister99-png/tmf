@@ -93,6 +93,8 @@ pub struct Editor {
     pub tab: Tab,
     pub materials: MaterialPanel,
     pub view: View,
+    /// Čas klíče, který se právě táhne po časové ose.
+    pub key_drag: Option<f64>,
     pub rename: Option<Rename>,
     /// Hlavní okno jako vlastník nativních dialogů; nastavuje se v systému
     /// `run`, který běží na hlavním vlákně.
@@ -150,6 +152,7 @@ impl Editor {
             self.view = View::Work;
         }
         self.rename = None;
+        self.key_drag = None;
         self.flying = false;
         self.materials = MaterialPanel::default();
         self.materials.active = self.session.project.materials.first().map(|m| m.id.clone());
@@ -171,9 +174,15 @@ impl Editor {
                 }
             },
         };
+        let had_drafts = self.session.has_drafts();
         match self.session.save_as(&path) {
             Ok(()) => {
-                self.info(format!("Uloženo: {}", path.display()));
+                let note = if had_drafts {
+                    " Pozor: póza bez klíče se do souboru neukládá."
+                } else {
+                    ""
+                };
+                self.info(format!("Uloženo: {}{note}", path.display()));
                 true
             }
             Err(e) => {
@@ -215,7 +224,8 @@ impl Editor {
     fn apply(&mut self, action: Action) -> bool {
         match action {
             Action::NewProject | Action::OpenProject | Action::Quit => {
-                if self.session.is_dirty() {
+                // Zahodila by se i póza, která ještě není v klíči.
+                if self.session.is_dirty() || self.session.has_drafts() {
                     self.confirm = Some(action);
                 } else {
                     return self.discard_and_run(action);

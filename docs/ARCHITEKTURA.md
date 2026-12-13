@@ -58,7 +58,7 @@ Změna zdrojového kódu shaderu vyžaduje nové sestavení.
 
 ## Skupiny a společná úprava
 
-Skupina (`Group`) je jen pojmenovaný seznam ID objektů; nemá vlastní transformaci ani entitu. Společná úprava (`Session::set_group_delta`) si při prvním pohybu zapamatuje výchozí hodnoty označených objektů a každou další hodnotu počítá z nich (`GroupDelta::apply`: posun a rotace se přičtou, měřítko se vynásobí `1 + procenta/100`). Výsledek se zapisuje běžnou cestou `set_values`, tedy do základu, nebo do klíčů. Zapamatovaný stav platí, jen dokud sedí výběr, režim, čas a hodnoty objektů.
+Skupina (`Group`) je jen pojmenovaný seznam ID objektů; nemá vlastní transformaci ani entitu. Společná úprava (`Session::set_group_delta`) si při prvním pohybu zapamatuje výchozí hodnoty označených objektů a každou další hodnotu počítá z nich (`GroupDelta::apply`: posun a rotace se přičtou, měřítko se vynásobí `1 + procenta/100`). Výsledek se zapisuje běžnou cestou `set_values`, tedy do základu, nebo do rozpracovaných póz. Zapamatovaný stav platí, jen dokud sedí výběr, režim, čas a hodnoty objektů.
 
 ## Transformace
 
@@ -83,7 +83,8 @@ Pro vykreslení se z výsledku složí standardní `translace · rotace · měř
 - Důsledek reprezentace: rozdíl dvou sousedních klíčů o 360° není otáčka. Celou otáčku je potřeba rozdělit do kroků menších než 180°. Při rozdílu přesně 180° není směr určen.
 - Mimo rozsah klíčů se drží krajní póza; bez klíčů je póza neutrální.
 - Čas posouvá `Session::tick(dt)` voláný systémem `actions::playback`. Ve smyčce `čas = (čas + dt) mod délka`, jinak se zastaví na konci.
-- Úprava pózy v režimu Animace (`Session::set_values`) rovnou zapíše klíč v aktuálním čase. První klíč objektu mimo čas 0 doplní neutrální klíč v 0 s. Rozdíl menší než 0,0006 se za úpravu nepovažuje, protože číselné pole po opuštění vrací zaokrouhlenou zobrazenou hodnotu.
+- Úprava pózy v režimu Animace (`Session::set_values`) klíč nevytváří; uloží se do `Session::drafts` (ID objektu → relativní póza). Draft platí pro libovolný čas, dokud ho nespotřebuje `insert_key` nebo ho uživatel nezahodí; při přehrávání se nezobrazuje. Neukládá se. Rozdíl menší než 0,0006 se za úpravu nepovažuje.
+- `Session::move_selection_keys` přesouvá klíče na jiný čas a odmítne přepsat existující.
 
 Zobrazená póza (`displayed_pose`):
 

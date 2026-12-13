@@ -15,12 +15,12 @@ Cestu „klíče na dvou objektech → uložit → zavřít → otevřít → p�
 - Skupina nemá vlastní střed ani animaci: otáčí a zvětšuje se každý člen kolem svého středu; nelze otočit či zvětšit sestavu jako celek.
 - Skupiny nelze vnořovat a do existující skupiny nelze objekt jen přidat (vytvoří se nová).
 - Chybí manipulátor v prostoru; transformace se zadávají posuvníky a čísly.
-- V režimu Animace nelze kostku „jen zkusit“ posunout bez zapsání klíče.
+- Rozpracovaná póza bez klíče se neukládá a po zavření zaniká.
 - Pohyb projektoru nelze animovat klíči.
 - Pracovní pohled a projekční výstup nelze vidět současně (jsou to záložky).
 - Zamčení základní polohy (zmíněné ve VIZE) není.
 - Interpolace je jen lineární, bez rozjezdu/dojezdu a přehrávání tam a zpět.
-- Klíč obsahuje celou transformaci; osy nemají samostatné křivky. Klíč nelze přetáhnout na jiný čas (smazat a vložit znovu).
+- Klíč obsahuje celou transformaci; osy nemají samostatné křivky. Na ose nelze vybrat a posunout víc klíčů v různých časech najednou.
 - Rotace mezi dvěma klíči nikdy neudělá víc než 180°.
 - Rozlišení projektoru lze změnit jen úpravou souboru.
 - Projekční náhled nesimuluje světlo projektoru ani stíny; ukazuje scénu z jeho pohledu s náhledovým osvětlením.
