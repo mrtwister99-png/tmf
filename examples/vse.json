@@ -1,0 +1,606 @@
+{
+  "format": "tms-project",
+  "version": 10,
+  "clip": {
+    "duration_s": 5.0,
+    "loop": false
+  },
+  "projector": {
+    "position": [
+      3.2,
+      1.9,
+      5.0
+    ],
+    "rotation_deg": [
+      -8.5,
+      32.6,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-bottom-left",
+      "name": "Dolní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -1.3199999,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-3"
+    },
+    {
+      "id": "cube-bottom-right",
+      "name": "Dolní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.28000003,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    },
+    {
+      "id": "cube-top-left",
+      "name": "Horní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -1.3199999,
+          1.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-right",
+      "name": "Horní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.28000003,
+          1.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-2"
+    },
+    {
+      "id": "object-1",
+      "name": "Koule 1",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          0.92,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-5"
+    },
+    {
+      "id": "object-2",
+      "name": "Koule 2",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          2.1200001,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-6"
+    },
+    {
+      "id": "object-3",
+      "name": "Krychle 1",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -2.4,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-6"
+    },
+    {
+      "id": "object-4",
+      "name": "Krychle 2",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -3.3999999,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-5"
+    },
+    {
+      "id": "object-5",
+      "name": "Krychle 2 – kopie",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -3.3999999,
+          1.9000001,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-7"
+    },
+    {
+      "id": "object-6",
+      "name": "Krychle 1 – kopie",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -2.4,
+          1.9000001,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-8"
+    },
+    {
+      "id": "object-7",
+      "name": "Koule 2 – kopie",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          2.1200004,
+          1.9000001,
+          0.1
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-7"
+    },
+    {
+      "id": "object-8",
+      "name": "Koule 1 – kopie",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          0.9200005,
+          1.9000001,
+          0.1
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    },
+    {
+      "id": "object-9",
+      "name": "Koule 1 – kopie 1",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          3.2200005,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-8"
+    },
+    {
+      "id": "object-10",
+      "name": "Koule 1 – kopie – kopie",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          3.2200005,
+          1.9000001,
+          0.1
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-1"
+    },
+    {
+      "id": "object-11",
+      "name": "Koule 2 – kopie – kopie",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          4.42,
+          1.9000001,
+          0.1
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-2"
+    },
+    {
+      "id": "object-12",
+      "name": "Koule 2 – kopie 1",
+      "shape": "sphere",
+      "base": {
+        "position": [
+          4.42,
+          0.8,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-3"
+    }
+  ],
+  "groups": [],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Neon hrany",
+      "effect": "neon",
+      "mapping": "assembly",
+      "color": [
+        0,
+        240,
+        255
+      ],
+      "background": [
+        0,
+        0,
+        0
+      ],
+      "params": {
+        "density": 0.45,
+        "speed": 0.5,
+        "width": 0.25
+      }
+    },
+    {
+      "id": "material-2",
+      "name": "Pixely",
+      "effect": "pixels",
+      "mapping": "assembly",
+      "color": [
+        255,
+        0,
+        0
+      ],
+      "background": [
+        6,
+        16,
+        28
+      ],
+      "params": {
+        "density": 4.2,
+        "speed": 1.7,
+        "width": 0.31
+      }
+    },
+    {
+      "id": "material-3",
+      "name": "Láva",
+      "effect": "lava",
+      "mapping": "assembly",
+      "color": [
+        255,
+        90,
+        0
+      ],
+      "background": [
+        42,
+        6,
+        0
+      ],
+      "params": {
+        "density": 2.5,
+        "speed": 0.25,
+        "width": 0.5
+      }
+    },
+    {
+      "id": "material-4",
+      "name": "Oheň 2",
+      "effect": "fire",
+      "mapping": "assembly",
+      "color": [
+        255,
+        85,
+        0
+      ],
+      "background": [
+        8,
+        2,
+        4
+      ],
+      "params": {
+        "density": 3.5,
+        "speed": 1.4,
+        "width": 0.6
+      }
+    },
+    {
+      "id": "material-5",
+      "name": "Mráz",
+      "effect": "frost",
+      "mapping": "assembly",
+      "color": [
+        232,
+        251,
+        255
+      ],
+      "background": [
+        42,
+        111,
+        168
+      ],
+      "params": {
+        "density": 7.0,
+        "speed": 0.12,
+        "width": 0.7
+      }
+    },
+    {
+      "id": "material-6",
+      "name": "Sníh 2",
+      "effect": "snow",
+      "mapping": "assembly",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "background": [
+        11,
+        23,
+        54
+      ],
+      "params": {
+        "density": 5.0,
+        "speed": 0.5,
+        "width": 0.5
+      }
+    },
+    {
+      "id": "material-7",
+      "name": "Voda",
+      "effect": "water",
+      "mapping": "assembly",
+      "color": [
+        143,
+        233,
+        255
+      ],
+      "background": [
+        4,
+        48,
+        110
+      ],
+      "params": {
+        "density": 3.0,
+        "speed": 0.6,
+        "width": 0.45
+      }
+    },
+    {
+      "id": "material-8",
+      "name": "Pixely 2",
+      "effect": "pixels",
+      "mapping": "assembly",
+      "color": [
+        53,
+        255,
+        160
+      ],
+      "background": [
+        6,
+        16,
+        28
+      ],
+      "params": {
+        "density": 8.0,
+        "speed": 2.0,
+        "width": 0.45
+      },
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "pixels",
+          "mapping": "assembly",
+          "color": [
+            53,
+            255,
+            160
+          ],
+          "background": [
+            6,
+            16,
+            28
+          ],
+          "params": {
+            "density": 8.0,
+            "speed": 2.0,
+            "width": 0.45
+          }
+        }
+      ],
+      "preset": 1
+    }
+  ],
+  "looks": []
+}

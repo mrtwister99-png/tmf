@@ -1,0 +1,1605 @@
+{
+  "format": "tms-project",
+  "version": 10,
+  "clip": {
+    "duration_s": 4.8,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      3.814058,
+      5.3811884,
+      8.740695
+    ],
+    "rotation_deg": [
+      -23.299995,
+      19.890518,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-bottom-left",
+      "name": "Dolní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.5,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    },
+    {
+      "id": "cube-bottom-right",
+      "name": "Dolní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 0.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -90.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -90.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -180.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.4,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -180.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -270.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -270.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -360.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              -360.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-left",
+      "name": "Horní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.5,
+          1.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 0.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              90.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              90.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              180.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.4,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              180.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              270.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              270.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              360.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              360.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-right",
+      "name": "Horní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          1.5,
+          1.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 0.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -180.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.4,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -180.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -270.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -270.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -360.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -360.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-1"
+    },
+    {
+      "id": "object-1",
+      "name": "Krychle 1",
+      "shape": "cube",
+      "base": {
+        "position": [
+          1.5,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    },
+    {
+      "id": "object-2",
+      "name": "Horní pravá – kopie",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.5,
+          2.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 0.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              90.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              90.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 1.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              180.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.4,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              180.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              270.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 3.6,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              270.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.2,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              360.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.8,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              360.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-1"
+    },
+    {
+      "id": "object-3",
+      "name": "Horní pravá – kopie – kopie",
+      "shape": "cube",
+      "base": {
+        "position": [
+          1.5,
+          2.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    },
+    {
+      "id": "object-4",
+      "name": "Horní pravá – kopie – kopie – kopie",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.5,
+          2.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [],
+      "material": "material-4"
+    }
+  ],
+  "groups": [
+    {
+      "id": "group-1",
+      "name": "nehejbajíc",
+      "members": [
+        "cube-bottom-left",
+        "object-1",
+        "object-3",
+        "object-4"
+      ]
+    },
+    {
+      "id": "group-2",
+      "name": "hejbajíc",
+      "members": [
+        "cube-bottom-right",
+        "cube-top-left",
+        "cube-top-right",
+        "object-2"
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "jedna",
+      "effect": "pixels",
+      "mapping": "assembly",
+      "color": [
+        250,
+        250,
+        250
+      ],
+      "background": [
+        0,
+        158,
+        255
+      ],
+      "params": {
+        "density": 8.0,
+        "speed": 2.0,
+        "width": 0.45
+      }
+    },
+    {
+      "id": "material-2",
+      "name": "Bubliny 2",
+      "effect": "bubbles",
+      "mapping": "assembly",
+      "color": [
+        255,
+        0,
+        119
+      ],
+      "background": [
+        123,
+        125,
+        157
+      ],
+      "params": {
+        "density": 3.0,
+        "speed": 0.5,
+        "width": 0.7
+      }
+    },
+    {
+      "id": "material-3",
+      "name": "Bubliny",
+      "effect": "bubbles",
+      "mapping": "assembly",
+      "color": [
+        60,
+        220,
+        110
+      ],
+      "background": [
+        226,
+        0,
+        69
+      ],
+      "params": {
+        "density": 3.0,
+        "speed": 0.5,
+        "width": 0.7
+      }
+    },
+    {
+      "id": "material-4",
+      "name": "Sníh 2 · nehejbajíc",
+      "effect": "snow",
+      "mapping": "assembly",
+      "color": [
+        255,
+        255,
+        255
+      ],
+      "background": [
+        11,
+        23,
+        54
+      ],
+      "params": {
+        "density": 5.0,
+        "speed": 0.5,
+        "width": 0.5
+      },
+      "local": "group:group-1",
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "fire",
+          "mapping": "assembly",
+          "color": [
+            255,
+            85,
+            0
+          ],
+          "background": [
+            8,
+            2,
+            4
+          ],
+          "params": {
+            "density": 3.5,
+            "speed": 1.4,
+            "width": 0.6
+          }
+        },
+        {
+          "slot": 2,
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            255,
+            0,
+            119
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        },
+        {
+          "slot": 3,
+          "effect": "circles",
+          "mapping": "assembly",
+          "color": [
+            255,
+            0,
+            119
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 6.9,
+            "speed": 1.93,
+            "width": 0.393
+          }
+        },
+        {
+          "slot": 4,
+          "effect": "water",
+          "mapping": "assembly",
+          "color": [
+            143,
+            233,
+            255
+          ],
+          "background": [
+            4,
+            48,
+            110
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.6,
+            "width": 0.45
+          }
+        },
+        {
+          "slot": 5,
+          "effect": "pixels",
+          "mapping": "assembly",
+          "color": [
+            53,
+            255,
+            160
+          ],
+          "background": [
+            6,
+            16,
+            28
+          ],
+          "params": {
+            "density": 8.0,
+            "speed": 2.0,
+            "width": 0.45
+          }
+        },
+        {
+          "slot": 6,
+          "effect": "frost",
+          "mapping": "assembly",
+          "color": [
+            232,
+            251,
+            255
+          ],
+          "background": [
+            42,
+            111,
+            168
+          ],
+          "params": {
+            "density": 7.0,
+            "speed": 0.12,
+            "width": 0.7
+          }
+        },
+        {
+          "slot": 7,
+          "effect": "custom",
+          "mapping": "assembly",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 0.25,
+            "speed": 3.0,
+            "width": 0.546
+          },
+          "shader": "shader-1",
+          "colors": {
+            "pozadi": [
+              12,
+              14,
+              40
+            ],
+            "vzor": [
+              30,
+              170,
+              255
+            ]
+          }
+        },
+        {
+          "slot": 8,
+          "effect": "snow",
+          "mapping": "assembly",
+          "color": [
+            255,
+            255,
+            255
+          ],
+          "background": [
+            11,
+            23,
+            54
+          ],
+          "params": {
+            "density": 5.0,
+            "speed": 0.5,
+            "width": 0.5
+          }
+        },
+        {
+          "slot": 9,
+          "effect": "lava",
+          "mapping": "assembly",
+          "color": [
+            255,
+            90,
+            0
+          ],
+          "background": [
+            42,
+            6,
+            0
+          ],
+          "params": {
+            "density": 2.5,
+            "speed": 0.25,
+            "width": 0.5
+          }
+        }
+      ],
+      "preset": 8
+    }
+  ],
+  "looks": [
+    {
+      "slot": 1,
+      "name": "Vzhled 1",
+      "materials": [
+        {
+          "id": "material-1",
+          "name": "Pruhy – vlastní",
+          "effect": "custom",
+          "mapping": "assembly",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            12,
+            14,
+            40
+          ],
+          "params": {
+            "density": 5.9,
+            "speed": 2.42,
+            "width": 0.95
+          },
+          "shader": "shader-1",
+          "colors": {
+            "pozadi": [
+              12,
+              14,
+              40
+            ],
+            "vzor": [
+              30,
+              170,
+              255
+            ]
+          }
+        },
+        {
+          "id": "material-2",
+          "name": "Bubliny 2",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            255,
+            0,
+            119
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        },
+        {
+          "id": "material-3",
+          "name": "Bubliny",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            60,
+            220,
+            110
+          ],
+          "background": [
+            226,
+            0,
+            69
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        }
+      ],
+      "surfaces": [
+        {
+          "object": "cube-bottom-left",
+          "material": "material-2"
+        },
+        {
+          "object": "cube-bottom-right",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-left",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-right",
+          "material": "material-1"
+        },
+        {
+          "object": "object-1",
+          "material": "material-2"
+        },
+        {
+          "object": "object-2",
+          "material": "material-1"
+        },
+        {
+          "object": "object-3",
+          "material": "material-3"
+        },
+        {
+          "object": "object-4",
+          "material": "material-3"
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "name": "Vzhled 2",
+      "materials": [
+        {
+          "id": "material-1",
+          "name": "Pruhy – vlastní",
+          "effect": "custom",
+          "mapping": "assembly",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            12,
+            14,
+            40
+          ],
+          "params": {
+            "density": 5.9,
+            "speed": 2.42,
+            "width": 0.95
+          },
+          "shader": "shader-1",
+          "colors": {
+            "pozadi": [
+              12,
+              14,
+              40
+            ],
+            "vzor": [
+              30,
+              170,
+              255
+            ]
+          }
+        },
+        {
+          "id": "material-2",
+          "name": "Bubliny 2",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            255,
+            0,
+            119
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        },
+        {
+          "id": "material-3",
+          "name": "Bubliny",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            60,
+            220,
+            110
+          ],
+          "background": [
+            226,
+            0,
+            69
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        }
+      ],
+      "surfaces": [
+        {
+          "object": "cube-bottom-left",
+          "material": "material-2"
+        },
+        {
+          "object": "cube-bottom-right",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-left",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-right",
+          "material": "material-1"
+        },
+        {
+          "object": "object-1",
+          "material": "material-2"
+        },
+        {
+          "object": "object-2",
+          "material": "material-1"
+        },
+        {
+          "object": "object-3",
+          "material": "material-3"
+        },
+        {
+          "object": "object-4",
+          "material": "material-3"
+        }
+      ]
+    },
+    {
+      "slot": 3,
+      "name": "Vzhled 3",
+      "materials": [
+        {
+          "id": "material-1",
+          "name": "Pruhy – vlastní",
+          "effect": "custom",
+          "mapping": "assembly",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            12,
+            14,
+            40
+          ],
+          "params": {
+            "density": 5.9,
+            "speed": 2.42,
+            "width": 0.95
+          },
+          "shader": "shader-1",
+          "colors": {
+            "pozadi": [
+              12,
+              14,
+              40
+            ],
+            "vzor": [
+              30,
+              170,
+              255
+            ]
+          }
+        },
+        {
+          "id": "material-2",
+          "name": "Bubliny 2",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            255,
+            0,
+            119
+          ],
+          "background": [
+            123,
+            125,
+            157
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        },
+        {
+          "id": "material-3",
+          "name": "Bubliny",
+          "effect": "bubbles",
+          "mapping": "assembly",
+          "color": [
+            60,
+            220,
+            110
+          ],
+          "background": [
+            226,
+            0,
+            69
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.7
+          }
+        }
+      ],
+      "surfaces": [
+        {
+          "object": "cube-bottom-left",
+          "material": "material-2"
+        },
+        {
+          "object": "cube-bottom-right",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-left",
+          "material": "material-1"
+        },
+        {
+          "object": "cube-top-right",
+          "material": "material-1"
+        },
+        {
+          "object": "object-1",
+          "material": "material-2"
+        },
+        {
+          "object": "object-2",
+          "material": "material-1"
+        },
+        {
+          "object": "object-3",
+          "material": "material-3"
+        },
+        {
+          "object": "object-4",
+          "material": "material-3"
+        }
+      ]
+    }
+  ],
+  "shaders": [
+    {
+      "id": "shader-1",
+      "name": "Pruhy – vlastní",
+      "source": "// Vlastní kopie vestavěných Pruhů.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param density \"Hustota\" 0.25 6 1.2\n//! param width \"Šířka pruhu\" 0.05 0.95 0.4\n//! color vzor \"Barva pruhu\" #1eaaff\n//! color pozadi \"Pozadí\" #0c0e28\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    // VZOR: směr, podle kterého se pruhy střídají.\n    let smer = vec3<f32>(0.6154575, 0.492366, -0.6154575);\n    // POHYB\n    let poloha = dot(s.pos, smer) * p.density - s.phase;\n    // BARVA\n    return mix(p.pozadi, p.vzor, band(poloha, p.width));\n}\n"
+    }
+  ]
+}
