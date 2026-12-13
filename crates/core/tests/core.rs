@@ -69,13 +69,58 @@ fn interpolates_between_keys() {
 }
 
 #[test]
-fn rotation_takes_the_shorter_way() {
-    let keys = [key(0.0, 0.0, 170.0), key(2.0, 0.0, -170.0)];
-    let pose = evaluate(&keys, 1.0);
-    assert!(same_rotation(
-        pose.rotation,
-        quat_from_deg([0.0, 180.0, 0.0])
-    ));
+fn rotation_follows_the_numbers_between_keys() {
+    let halfway = |from: f32, to: f32| {
+        let keys = [key(0.0, 0.0, from), key(2.0, 0.0, to)];
+        (
+            evaluate(&keys, 1.0).rotation,
+            evaluate_xform(&keys, 1.0).rotation_deg[1],
+        )
+    };
+    for (from, to, middle) in [
+        (0.0, 360.0, 180.0),
+        (180.0, 270.0, 225.0),
+        (360.0, 450.0, 405.0),
+        (90.0, -90.0, 0.0),
+        (180.0, -180.0, 0.0),
+    ] {
+        let (rotation, degrees) = halfway(from, to);
+        assert_eq!(degrees, middle, "{from} → {to}");
+        assert!(same_rotation(rotation, quat_from_deg([0.0, middle, 0.0])));
+    }
+}
+
+#[test]
+fn older_files_keep_turning_the_way_they_did() {
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    s.set_mode(Mode::Animation);
+    for (time, yaw) in [(0.0, 170.0), (1.0, -170.0), (2.0, -80.0)] {
+        s.seek(time);
+        s.set_values(
+            TOP_RIGHT,
+            Xform {
+                rotation_deg: [0.0, yaw, 0.0],
+                ..Xform::IDENTITY
+            },
+        );
+        s.insert_key().unwrap();
+    }
+    let old = s
+        .project
+        .to_json()
+        .unwrap()
+        .replace("\"version\": 9", "\"version\": 8");
+    let yaws: Vec<f32> = Project::from_json(&old)
+        .unwrap()
+        .object(TOP_RIGHT)
+        .unwrap()
+        .keys
+        .iter()
+        .map(|k| k.offset.rotation_deg[1])
+        .collect();
+    // Dřív šlo z 170° na −170° o 20° dopředu; čísla to teď říkají přímo.
+    assert_eq!(yaws, [170.0, 190.0, 280.0]);
 }
 
 #[test]
@@ -214,7 +259,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 8", "\"version\": 99"),
+            good.replace("\"version\": 9", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -692,7 +737,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 8);
+    assert_eq!(reopened.project.version, 9);
     assert_eq!(
         reopened
             .project
@@ -961,7 +1006,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 8", "\"version\": 3");
+    let old = text.replace("\"version\": 9", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1384,7 +1429,7 @@ fn bad_presets_and_old_versions_are_rejected() {
             .insert(DENSITY.into(), 100.0);
     });
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 8", "\"version\": 5");
+    let old = text.replace("\"version\": 9", "\"version\": 5");
     assert!(Project::from_json(&old).is_err());
     for effect in Effect::ALL {
         for def in effect.params() {

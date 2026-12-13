@@ -23,6 +23,17 @@ impl Xform {
         scale: [1.0; 3],
     };
 
+    /// Mezi dvěma klíči se mění čísla, jak jsou napsaná: 0° → 360° je celá
+    /// otáčka a 90° → −90° jde zpátky přes nulu.
+    pub fn lerp(&self, other: &Self, t: f32) -> Self {
+        let mix = |a: [f32; 3], b: [f32; 3]| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t);
+        Self {
+            position: mix(self.position, other.position),
+            rotation_deg: mix(self.rotation_deg, other.rotation_deg),
+            scale: mix(self.scale, other.scale),
+        }
+    }
+
     pub fn at(x: f32, y: f32, z: f32) -> Self {
         Self {
             position: [x, y, z],
@@ -70,15 +81,6 @@ impl Pose {
             position: base.position + offset.position,
             rotation: (base.rotation * offset.rotation).normalize(),
             scale: base.scale * offset.scale,
-        }
-    }
-
-    /// Posun a měřítko lineárně, rotace slerpem po kratší cestě.
-    pub fn interpolate(a: &Pose, b: &Pose, t: f32) -> Pose {
-        Pose {
-            position: a.position.lerp(b.position, t),
-            rotation: a.rotation.slerp(b.rotation, t),
-            scale: a.scale.lerp(b.scale, t),
         }
     }
 

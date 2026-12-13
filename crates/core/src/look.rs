@@ -46,7 +46,16 @@ impl Look {
 
     /// Stejný obsah bez ohledu na pozici a název.
     pub fn same_content(&self, other: &Look) -> bool {
-        self.materials == other.materials && self.surfaces == other.surfaces
+        let unnamed = |materials: &[Material]| -> Vec<Material> {
+            materials
+                .iter()
+                .map(|m| Material {
+                    name: String::new(),
+                    ..m.clone()
+                })
+                .collect()
+        };
+        unnamed(&self.materials) == unnamed(&other.materials) && self.surfaces == other.surfaces
     }
 }
 

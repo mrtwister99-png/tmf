@@ -1,4 +1,4 @@
-# Formát projektu, verze 8
+# Formát projektu, verze 9
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 8,
+  "version": 9,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -155,7 +155,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 8, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- jiná `version` než 1 až 9, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -174,5 +174,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **6** – přidává efekty `bubbles` a `circles` a `materials[].presets` / `preset`.
 - **7** – přidává `shaders`, efekt `custom`, `materials[].shader` a `colors`.
 - **8** – přidává `materials[].local`.
+- **9** – úhly mezi klíči se počítají přesně podle čísel (dřív nejkratší cestou). Při otevření staršího souboru se úhly v klíčích přepíšou tak, aby animace vypadala stejně (180° → −90° na 180° → 270°).
 
-Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 8 vznikne až uložením. Starší sestavení soubor verze 8 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 9 vznikne až uložením. Starší sestavení soubor verze 9 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

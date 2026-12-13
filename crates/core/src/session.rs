@@ -68,6 +68,18 @@ struct GroupEdit {
     delta: GroupDelta,
 }
 
+/// Přípona, kterou k druhu přidává sama aplikace.
+fn generated_suffix(rest: &str) -> bool {
+    rest.is_empty()
+        || rest.starts_with(" · ")
+        || rest.starts_with(" – ")
+        || rest.strip_prefix(' ').is_some_and(|r| {
+            r.split(' ')
+                .next()
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
 /// Jedno místo, kde je materiál přiřazený.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -935,6 +947,52 @@ impl Session {
         })
     }
 
+    /// Název, který jen říká druh („Pruhy 7“, „Pruhy 7 · Koule 1“), jde s
+    /// druhem. Vlastní název („Modré čelo“) zůstane.
+    pub(crate) fn follow_name(&mut self, id: &str) {
+        let Some(material) = self.project.material(id) else {
+            return;
+        };
+        let kind = self
+            .project
+            .effect_label(material.effect, material.shader.as_deref());
+        let name = material.name.clone();
+        // Nejdelší shoda, ať „Kolečka – vlastní“ není „Kolečka“ s příponou.
+        let rest = Effect::ALL
+            .iter()
+            .map(|e| e.label())
+            .chain(self.project.shaders.iter().map(|s| s.name.as_str()))
+            .filter_map(|label| name.strip_prefix(label))
+            .filter(|rest| generated_suffix(rest))
+            .min_by_key(|rest| rest.len());
+        let Some(rest) = rest else {
+            return;
+        };
+        let taken = |wanted: &str| {
+            self.project
+                .materials
+                .iter()
+                .any(|m| m.id != id && m.name == wanted)
+        };
+        let mut wanted = format!("{kind}{rest}");
+        if taken(&wanted) {
+            // Číslo je obsazené: vzít nejbližší volné, zbytek názvu nechat.
+            let tail = rest.trim_start_matches(|c: char| c == ' ' || c.is_ascii_digit());
+            let tail = if tail.is_empty() {
+                String::new()
+            } else {
+                format!(" {tail}")
+            };
+            wanted = (2..)
+                .map(|n| format!("{kind} {n}{tail}"))
+                .find(|n| !taken(n))
+                .unwrap_or_default();
+        }
+        if let Some(material) = self.project.material_mut(id) {
+            material.name = wanted;
+        }
+    }
+
     /// Změní efekt materiálu; parametry dostanou výchozí hodnoty nového.
     pub fn set_effect(&mut self, id: &str, effect: Effect) {
         let Some(material) = self.project.material_mut(id) else {
@@ -945,6 +1003,7 @@ impl Session {
             material.params = effect.default_params();
             material.shader = None;
             material.colors.clear();
+            self.follow_name(id);
         }
     }
 
@@ -993,6 +1052,7 @@ impl Session {
         };
         material.apply(&preset);
         material.preset = Some(slot);
+        self.follow_name(id);
         if clean {
             self.saved = self.project.clone();
         }
@@ -1054,6 +1114,7 @@ impl Session {
         }
         material.effect = Effect::Custom;
         material.shader = Some(shader_id.to_owned());
+        self.follow_name(id);
     }
 
     /// Barva deklarovaná shaderem; první z nich je i barva materiálu v seznamech.
@@ -1171,6 +1232,7 @@ impl Session {
         if let Some(first) = draft.compiled.colors.first() {
             material.color = draft.colors[&first.key];
         }
+        self.follow_name(material_id);
         draft.name = name;
         draft.mark_applied(material_id.to_owned(), shader_id);
         self.commit_history();
@@ -1366,6 +1428,7 @@ impl Session {
                 }
                 None => self.project.materials.push(wanted.clone()),
             }
+            self.follow_name(&wanted.id);
         }
         for surface in &look.surfaces {
             if let Some(object) = self.project.object_mut(&surface.object) {
@@ -1446,6 +1509,19 @@ impl Session {
 
     /// V rozmístění mění základ. V animaci jen rozpracovanou pózu; klíč
     /// vzniká výhradně přes [`Session::insert_key`].
+    /// Úhly posledního klíče před aktuálním časem. Kolem nich má mít posuvník
+    /// rozsah, aby šlo otáčet dál přes 180° bez skoku do minusu.
+    pub fn rotation_anchor(&self, id: &str) -> [f32; 3] {
+        if self.mode != Mode::Animation {
+            return [0.0; 3];
+        }
+        let now = quantize(self.time_s);
+        self.project
+            .object(id)
+            .and_then(|o| o.keys.iter().rev().find(|k| k.time_s < now))
+            .map_or([0.0; 3], |k| k.offset.rotation_deg)
+    }
+
     pub fn set_values(&mut self, id: &str, values: Xform) {
         if !self.can_edit() {
             return;

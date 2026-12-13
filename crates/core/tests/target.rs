@@ -269,10 +269,44 @@ fn a_whole_show_survives_saving_and_reopening() {
 
     // Starší verze místní kopie neznají; starší ukázky se otevřou.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(Project::from_json(&text.replace("\"version\": 8", "\"version\": 7")).is_err());
+    assert!(Project::from_json(&text.replace("\"version\": 9", "\"version\": 7")).is_err());
     for name in ["ukazka", "m2-pruhy", "m3-cue", "shaderova-dilna"] {
         let project = Project::load(&example(&format!("{name}.tms.json"))).unwrap();
         assert!(project.validate().is_ok(), "{name}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_generated_name_follows_the_kind_and_a_custom_one_stays() {
+    let mut s = show();
+    let name = |s: &Session, id: &str| s.project.material(id).unwrap().name.clone();
+    let id = s.add_material().unwrap();
+    s.project.material_mut(&id).unwrap().name = "Pruhy 7".into();
+    s.set_effect(&id, Effect::Circles);
+    assert_eq!(name(&s, &id), "Kolečka 7");
+
+    // Obsazené číslo se nahradí volným.
+    let other = s.add_material().unwrap();
+    s.project.material_mut(&other).unwrap().name = "Pruhy 7".into();
+    s.set_effect(&other, Effect::Circles);
+    assert_eq!(name(&s, &other), "Kolečka 2");
+
+    // Vlastní název se nemění.
+    s.set_effect("zaklad", Effect::Bubbles);
+    assert_eq!(name(&s, "zaklad"), "Základ");
+
+    // Pozice a vzhled mění druh, takže i název; vzhled tím „upravený“ není.
+    s.save_preset(&id, 1);
+    s.set_effect(&id, Effect::Stripes);
+    s.save_preset(&id, 2);
+    s.recall_preset(&id, 1);
+    assert_eq!(name(&s, &id), "Kolečka 7");
+    s.set_surface_material(None);
+    s.set_face_material("cube-c", Face::Top, Some(&id));
+    s.capture_look(Some(1)).unwrap();
+    s.recall_preset(&id, 2);
+    s.recall_look(1);
+    assert_eq!(name(&s, &id), "Kolečka 7");
+    assert!(!s.look_modified());
 }

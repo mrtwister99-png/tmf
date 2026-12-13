@@ -261,6 +261,7 @@ impl Session {
             material.apply(&look);
             material.preset = None;
         }
+        self.follow_name(to);
         self.copy_phase(from, to);
     }
 

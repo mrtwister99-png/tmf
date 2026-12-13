@@ -43,17 +43,18 @@ pub fn evaluate(keys: &[Keyframe], time_s: f64) -> Pose {
     match sample(keys, time_s) {
         None => Pose::IDENTITY,
         Some(Sample::Key(k)) => k.offset.pose(),
-        Some(Sample::Between(a, b, t)) => Pose::interpolate(&a.offset.pose(), &b.offset.pose(), t),
+        Some(Sample::Between(a, b, t)) => a.offset.lerp(&b.offset, t).pose(),
     }
 }
 
 /// Totéž jako [`evaluate`], ale jako hodnoty pro inspektor. Na klíči vrací
-/// přesně uložená čísla (bez převodu přes kvaternion).
+/// přesně uložená čísla a mezi klíči čísla mezi nimi (nikdy převod přes
+/// kvaternion, který by z 270° udělal −90°).
 pub fn evaluate_xform(keys: &[Keyframe], time_s: f64) -> Xform {
     match sample(keys, time_s) {
         None => Xform::IDENTITY,
         Some(Sample::Key(k)) => k.offset,
-        Some(Sample::Between(..)) => evaluate(keys, time_s).to_xform(),
+        Some(Sample::Between(a, b, t)) => a.offset.lerp(&b.offset, t),
     }
 }
 
@@ -73,6 +74,22 @@ pub fn insert(keys: &mut Vec<Keyframe>, time_s: f64, offset: Xform) -> bool {
             keys.insert(i, key);
             false
         }
+    }
+}
+
+/// Starší verze otáčely mezi klíči nejkratší cestou. Přepíše úhly po osách
+/// tak, aby i po přesném počítání vypadala animace jako dřív (180° → −90°
+/// se zapíše jako 180° → 270°).
+pub fn keep_shortest_turns(keys: &mut [Keyframe]) {
+    let original: Vec<[f32; 3]> = keys.iter().map(|k| k.offset.rotation_deg).collect();
+    for i in 1..keys.len() {
+        let previous = keys[i - 1].offset.rotation_deg;
+        let (from, to) = (original[i - 1], original[i]);
+        keys[i].offset.rotation_deg = std::array::from_fn(|axis| {
+            let mut turn = to[axis] - from[axis];
+            turn -= 360.0 * (turn / 360.0).round();
+            previous[axis] + turn
+        });
     }
 }
 

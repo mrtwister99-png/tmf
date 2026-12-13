@@ -18,7 +18,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Kromě M2 (viz níže) pokrývají: interpolaci, rotaci po kratší cestě, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, automatický klíč včetně klíče v 0 s, skupiny a společnou úpravu (procenta, posun, klíče, uložení, validace), otevření souboru verze 1, řízení projektoru, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
+Testy jsou v [crates/core/tests/core.rs](../crates/core/tests/core.rs) a běží bez GPU. Kromě M2 (viz níže) pokrývají: interpolaci, rotaci přesně podle čísel (i přes 360°) a převod starších souborů, krajní časy, objekt bez klíčů, nahrazení klíče, skládání základu a animace, automatický klíč včetně klíče v 0 s, skupiny a společnou úpravu (procenta, posun, klíče, uložení, validace), otevření souboru verze 1, řízení projektoru, kroky 2–7 scénáře nad stavem editoru (včetně uložení a načtení), neúspěšné otevření (poškozený, useknutý, cizí, novější, neplatný a neexistující soubor), validaci hodnot, zákaz zkrácení klipu, smyčku, výběr paprskem a ukázkový soubor.
 
 Vrstva Bevy/egui (`crates/editor`) má jediný test – čtení čísel s desetinnou čárkou. Samotné rozhraní a vykreslování **automatické testy nemají**.
 
@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (67 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (69 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 

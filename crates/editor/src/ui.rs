@@ -684,8 +684,12 @@ fn position_spec() -> SliderSpec {
 }
 
 fn rotation_spec() -> SliderSpec {
+    turn_spec(-180.0..=180.0)
+}
+
+fn turn_spec(slider: std::ops::RangeInclusive<f32>) -> SliderSpec {
     SliderSpec::new(
-        -180.0..=180.0,
+        slider,
         -MAX_ROTATION_DEG..=MAX_ROTATION_DEG,
         0.5,
         5.0,
@@ -854,6 +858,8 @@ fn inspector_fields(ui: &mut Ui, editor: &mut Editor) {
     }
     ui.add_space(4.0);
 
+    let anchor = session.rotation_anchor(&id);
+    let animating = session.mode() == Mode::Animation;
     let before = values;
     ui.add_enabled_ui(session.can_edit(), |ui| {
         // Samostatné ID pro každý objekt a režim, aby se nepřenášel rozepsaný text.
@@ -862,7 +868,16 @@ fn inspector_fields(ui: &mut Ui, editor: &mut Editor) {
             ui.label(if relative { "Posun [m]" } else { "Pozice [m]" });
             axis_sliders(ui, &mut values.position, position_spec());
             ui.label("Rotace [°]");
-            axis_sliders(ui, &mut values.rotation_deg, rotation_spec());
+            if animating {
+                ui.weak("Točí se přesně podle čísel: dál pokračuj 270, 360, 450…");
+                // Posuvník sahá celou otáčku na obě strany od minulého klíče.
+                for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+                    let range = anchor[i] - 360.0..=anchor[i] + 360.0;
+                    slider_row(ui, axis, &mut values.rotation_deg[i], &turn_spec(range));
+                }
+            } else {
+                axis_sliders(ui, &mut values.rotation_deg, rotation_spec());
+            }
             ui.label("Měřítko [×]");
             let mut all = values.scale[0];
             slider_row(ui, "Vše", &mut all, &scale_spec());

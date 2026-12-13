@@ -54,6 +54,8 @@ Vše je ve fázi 1 v panelu **Materiály a stěny** vpravo. Úprava materiálu t
 2. Označte objekty (jeden, více, nebo celou skupinu). V části **Přiřazení** vyberte v rozbalovacím seznamu **Celý povrch** materiál. **Bílý vzhled označeným** odebere materiál objektu i všech stěn.
 3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu vzoru a pozadí a rychlost, hustotu a šířku (velikost). U posuvníků jsou šipky **◀ ▶** (rychlost a šířka 0,05, hustota 0,1). Úprava se projeví všude, kde je materiál použit.
 
+**Název jde s efektem.** Název, který dala aplikace (`Pruhy 7`), se po přepnutí efektu přejmenuje (`Kolečka 7`); vlastní název (`Modré čelo`) zůstane.
+
 **Efekty.** Volba **Efekt** nad nastavením materiálu; po změně dostanou posuvníky výchozí hodnoty nového efektu.
 
 | Efekt | Co dělá | Posuvníky |
@@ -118,6 +120,8 @@ Tlačítko **Shaderová dílna** vedle fází, nebo **Otevřít v Shaderové dí
 
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
 - **Animace** mění *pózu vůči základu*. Posun 0, rotace 0 a měřítko 1 znamenají „beze změny“. Posun je v osách scény (X doprava, Y nahoru, Z k divákovi), rotace v osách kostky. Klíče základní polohu nikdy nepřepíšou.
+
+**Otáčení** se mezi klíči počítá přesně podle čísel: `0 → 360` je celá otáčka, `90 → −90` jde zpátky přes nulu. Pro točení pořád stejným směrem přičítejte: `0, 90, 180, 270, 360, 450…`. Posuvník rotace v animaci sahá celou otáčku na obě strany od minulého klíče. Aby kostka chvíli stála, dejte dva klíče se stejným úhlem.
 
 **Klíč nikdy nevznikne sám.** V režimu Animace upravíte pózu, zvolíte čas a stisknete **+ Vložit klíč** (`K`). Dokud to neuděláte, je póza jen rozpracovaná:
 
