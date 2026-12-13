@@ -94,6 +94,27 @@ fn a_shader_file_loads_as_a_new_shader_even_with_an_error() {
 }
 
 #[test]
+fn an_added_effect_joins_the_list_and_leaves_the_scene_alone() {
+    let mut s = workshop();
+    let materials = s.project.materials.clone();
+    let before = s.project.shaders.len();
+    let mut draft = s.open_draft(SIDE).unwrap();
+    assert!(draft.use_file("Nový", TEMPLATES[1].1));
+    assert_eq!(s.add_effect(&mut draft).unwrap(), "Nový");
+    assert_eq!(s.project.shaders.len(), before + 1);
+    assert_eq!(s.project.materials, materials);
+    assert!(!draft.is_changed());
+    assert!(s.add_effect(&mut draft).is_err());
+
+    draft.text.push('\n');
+    assert!(s.add_effect(&mut draft).is_err());
+    assert!(draft.try_compile());
+    assert_eq!(s.add_effect(&mut draft).unwrap(), "Nový 2");
+    assert!(s.undo());
+    assert_eq!(s.project.shaders.len(), before + 1);
+}
+
+#[test]
 fn a_failed_compile_keeps_text_preview_and_scene() {
     let s = workshop();
     let scene = s.project.clone();

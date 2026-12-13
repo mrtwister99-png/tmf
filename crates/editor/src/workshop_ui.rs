@@ -150,6 +150,15 @@ fn header(
         {
             actions.push(Action::ApplyDraft);
         }
+        let add = egui::Button::new(RichText::new("➕ Přidat efekt").size(16.0).strong());
+        if ui
+            .add_enabled(current, add)
+            .on_hover_text("Přidá shader do seznamu efektů; na scéně nic nezmění")
+            .on_disabled_hover_text("Kód se od náhledu liší. Nejdřív dej Vyzkoušet.")
+            .clicked()
+        {
+            actions.push(Action::AddEffect);
+        }
     });
     ui.add_space(4.0);
 }

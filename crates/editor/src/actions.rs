@@ -45,6 +45,8 @@ pub enum Action {
     CloseWorkshop,
     /// Dílna: načte kód ze souboru.
     OpenShaderFile,
+    /// Dílna: přidá shader do seznamu efektů, na scénu nesáhne.
+    AddEffect,
     TryDraft,
     ApplyDraft,
     Undo,
@@ -566,6 +568,16 @@ impl Editor {
                 }
             }
             Action::OpenShaderFile => self.open_shader_file(),
+            Action::AddEffect => {
+                if let Some(workshop) = &mut self.workshop {
+                    workshop.note = match self.session.add_effect(&mut workshop.draft) {
+                        Ok(name) => format!(
+                            "Přidáno do efektů: {name}. Vybereš ho v Monster módu nebo u materiálu."
+                        ),
+                        Err(message) => message,
+                    };
+                }
+            }
             Action::TryDraft => {
                 if let Some(workshop) = &mut self.workshop {
                     workshop.note = if workshop.draft.try_compile() {

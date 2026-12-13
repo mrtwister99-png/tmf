@@ -1233,6 +1233,45 @@ impl Session {
             .unwrap_or_default()
     }
 
+    /// „Přidat efekt“: ověřená verze návrhu přibude do seznamu efektů jako
+    /// nová položka. Scéna ani jiné shadery se nemění. Vrací jméno efektu.
+    pub fn add_effect(&mut self, draft: &mut Draft) -> Result<String, String> {
+        if !draft.preview_is_current() {
+            return Err("Kód se od náhledu liší. Nejdřív ho vyzkoušej.".into());
+        }
+        let wanted = match draft.name.trim() {
+            "" => "Shader",
+            name => name,
+        };
+        let source = &draft.compiled.source;
+        if self
+            .project
+            .shaders
+            .iter()
+            .any(|s| s.name == wanted && &s.source == source)
+        {
+            return Err(format!("Efekt „{wanted}“ už v seznamu je."));
+        }
+        if self.project.shaders.len() >= MAX_SHADERS {
+            return Err(format!("Shaderů může být nejvýše {MAX_SHADERS}."));
+        }
+        let asset = ShaderAsset {
+            id: (1..)
+                .map(|n| format!("shader-{n}"))
+                .find(|id| self.project.shader(id).is_none())
+                .unwrap_or_default(),
+            name: self.free_shader_name(wanted),
+            source: source.clone(),
+        };
+        let (id, name) = (asset.id.clone(), asset.name.clone());
+        self.commit_history();
+        self.project.shaders.push(asset);
+        self.commit_history();
+        draft.name.clone_from(&name);
+        draft.mark_applied(draft.material.clone(), id);
+        Ok(name)
+    }
+
     /// „Použít na materiál“: přenese ověřenou verzi návrhu do scény. Odmítne
     /// se, pokud se text od posledního funkčního náhledu změnil. Animace, čas,
     /// klíče ani kamery se nemění.

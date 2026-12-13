@@ -29,6 +29,8 @@ Když se text od náhledu liší, píše to náhled oranžově a **Použít na m
 
 **📂 Otevřít soubor** načte kód ze souboru `.wgsl` nebo `.txt` (UTF-8, do 32 kB) jako nový shader se jménem souboru. Nahradí text v editoru; scéna se změní až po **Použít na materiál**. Soubor musí být napsaný pro dílnu (funkce `shade`, viz níže), cizí shadery (například ze Shadertoy) se musí přepsat. Soubor s chybou se otevře také, chyba je vidět dole.
 
+**➕ Přidat efekt** uloží vyzkoušený shader do seznamu efektů (Monster mód i panel materiálu) a scénu nechá být. Vždy vznikne nová položka; se stejným jménem dostane číslo. Do seznamu jde kód, ne polohy posuvníků z dílny: po nasazení platí výchozí hodnoty z řádků `//! param` (nebo hodnoty, které materiál se stejnými jmény už má). Ukládá se s projektem.
+
 Odchod s nepoužitým návrhem se zeptá **Vrátit se do dílny / Zahodit změny**. Nepoužitý návrh se do projektu neukládá.
 
 ## Otevření z Monster módu
