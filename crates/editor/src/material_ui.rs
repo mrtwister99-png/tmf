@@ -34,16 +34,6 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
     ui.heading("Vzhledy");
     looks_bar(ui, editor);
     ui.separator();
-    if editor.session.stage().is_some() {
-        ui.colored_label(
-            ACCENT,
-            "Zobrazuje se vyvolaný vzhled. Pro úpravy materiálů scény se vrať na scénu.",
-        );
-        if ui.button("Zpět na scénu").clicked() {
-            editor.queue.push(Action::DismissLook);
-        }
-        return;
-    }
     keep_active_valid(editor);
     material_list(ui, editor);
     let Some(id) = editor.materials.active.clone() else {
@@ -301,14 +291,16 @@ fn param_spec(def: &ParamDef) -> SliderSpec {
 
 fn live_buttons(ui: &mut Ui, session: &mut Session, id: &str) {
     let live = session.has_live(id);
-    let on_look = session.stage().is_some();
+    // S aktivním vzhledem nejsou žádné dočasné hodnoty: vše se hned ukládá.
+    if session.active_look().is_some() {
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(
-                live && !on_look,
+                live,
                 egui::Button::new("Použít jako výchozí hodnoty materiálu"),
             )
-            .on_disabled_hover_text("Nad vyvolaným vzhledem použij Aktualizovat.")
             .clicked()
         {
             session.apply_live(id);
@@ -493,10 +485,7 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
 
     ui.add_space(6.0);
     live_buttons(ui, session, &id);
-    ui.weak(
-        "Posuvníky jsou dočasné; vzhled se jimi nezmění, dokud nedáš Aktualizovat. \
-         Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.",
-    );
+    ui.weak("Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.");
     if let Some(status) = &editor.status
         && status.is_error
     {

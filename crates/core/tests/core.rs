@@ -1104,7 +1104,7 @@ fn switching_1_2_1_restores_each_variant_of_the_same_material() {
     let keys = s.project.objects[3].keys.clone();
     let projector = s.project.projector.clone();
     s.project.clip.looping = true;
-    let saved = s.project.clone();
+    let clip = s.project.clip.clone();
     s.play();
     s.tick(0.5);
     let time = s.time();
@@ -1126,41 +1126,109 @@ fn switching_1_2_1_restores_each_variant_of_the_same_material() {
     assert_eq!(shown(&s, Face::Right).2, 0.8);
     assert_eq!(shown(&s, Face::Right).3, 2.5);
     assert_eq!(shown(&s, Face::Front).0, blue);
-    assert_eq!(s.active_look(), Some((2, false)));
+    assert_eq!(s.active_look(), Some(2));
     assert!(s.recall_look(1));
     assert_eq!(shown(&s, Face::Right).2, 0.15);
-    // Přepnutí nesahá na projekt, čas, přehrávání, fázi ani kamery.
-    assert_eq!(s.project, saved);
+    // Přepnutí nesahá na klip, klíče, čas, přehrávání, fázi ani kamery.
+    assert_eq!(s.project.clip, clip);
     assert_eq!(s.project.objects[3].keys, keys);
     assert_eq!(s.project.projector, projector);
     assert_eq!(s.time(), time);
     assert!(s.is_playing());
     assert_eq!(s.phase(&side), phase);
     // Prázdná pozice nic nezmění.
+    let before = s.project.clone();
     assert!(!s.recall_look(7));
-    assert_eq!(s.active_look(), Some((1, false)));
+    assert_eq!(s.project, before);
+    assert_eq!(s.active_look(), Some(1));
+}
 
-    // Posuvník vzhled nepřepíše, dokud se neaktualizuje.
-    s.set_live(&side, SPEED, 1.0);
-    assert_eq!(s.active_look(), Some((1, true)));
-    s.recall_look(2);
-    s.recall_look(1);
-    assert_eq!(shown(&s, Face::Right).3, 0.2);
-    s.set_live(&side, SPEED, 1.5);
-    assert!(s.update_look(1));
-    s.recall_look(2);
-    s.recall_look(1);
-    assert_eq!(shown(&s, Face::Right).3, 1.5);
-    assert_eq!(s.project.look(1).unwrap().name, "Klid");
+/// Kostka se vzhledy 1 a 2, které se liší jen pravým bokem.
+fn two_looks() -> (Session, String, String) {
+    let (mut s, blue, side) = cue_scene();
+    s.capture_look(None).unwrap();
+    s.set_default_param(&side, WIDTH, 0.8);
+    s.capture_look(None).unwrap();
+    (s, blue, side)
+}
+
+#[test]
+fn edits_stay_and_shared_parts_change_in_every_look() {
+    let (mut s, blue, side) = two_looks();
+    // Zachycení samo vzhled neaktivuje, takže úprava boku vzhled 1 nezměnila.
     assert_eq!(
         s.project
-            .look(2)
+            .look(1)
             .unwrap()
             .material(&side)
             .unwrap()
-            .default_value(SPEED),
-        2.5
+            .default_value(WIDTH),
+        0.15
     );
+    let speed = |s: &Session, id: &str| s.param(id, SPEED);
+
+    // Modrá je ve vzhledech stejná: úprava platí v obou.
+    s.recall_look(1);
+    s.set_live(&blue, SPEED, 2.0);
+    s.recall_look(2);
+    assert_eq!(speed(&s, &blue), 2.0);
+    assert_eq!(shown(&s, Face::Right).2, 0.8);
+    s.recall_look(1);
+    assert_eq!(speed(&s, &blue), 2.0);
+
+    // Bok se liší: šířka se mění jen v aktuálním.
+    s.set_live(&side, WIDTH, 0.3);
+    s.recall_look(2);
+    assert_eq!(shown(&s, Face::Right).2, 0.8);
+    s.recall_look(1);
+    assert_eq!(shown(&s, Face::Right).2, 0.3);
+
+    // Barva a přiřazení stěny z editoru se chovají stejně.
+    s.project.material_mut(&blue).unwrap().color = [1, 2, 3];
+    s.set_selection_face(Face::Top, Some(&side));
+    s.recall_look(2);
+    assert_eq!(shown(&s, Face::Front).1, [1, 2, 3]);
+    assert_eq!(shown(&s, Face::Top).0, side);
+    assert!(s.project.validate().is_ok());
+
+    // Po odpojení se úpravy do vzhledů neukládají.
+    s.detach_look();
+    s.set_default_param(&blue, DENSITY, 3.0);
+    s.recall_look(1);
+    assert_eq!(s.param(&blue, DENSITY), 1.2);
+}
+
+#[test]
+fn opening_activates_the_matching_look_and_switching_is_not_a_change() {
+    let dir = TempDir::new("cue-open");
+    let (mut s, blue, _) = two_looks();
+    s.recall_look(1);
+    let path = dir.path("v5.tms.json");
+    s.save_as(&path).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(reopened.active_look(), Some(1));
+    reopened.recall_look(2);
+    assert!(!reopened.is_dirty(), "přepnutí není neuložená změna");
+    // Úprava hned po otevření se neztratí.
+    reopened.open(&path).unwrap();
+    reopened.set_live(&blue, SPEED, 1.5);
+    reopened.recall_look(2);
+    reopened.recall_look(1);
+    assert_eq!(reopened.param(&blue, SPEED), 1.5);
+    assert!(reopened.is_dirty());
+}
+
+#[test]
+fn undo_reverts_an_edit_in_the_look_too() {
+    let (mut s, blue, _) = two_looks();
+    s.recall_look(1);
+    let original = s.param(&blue, SPEED);
+    s.set_live(&blue, SPEED, 2.0);
+    s.commit_history();
+    assert!(s.undo());
+    s.recall_look(2);
+    assert_eq!(s.param(&blue, SPEED), original);
 }
 
 #[test]
@@ -1182,13 +1250,12 @@ fn looks_survive_restart_and_keep_their_numbers() {
     let mut reopened = Session::default();
     reopened.open(&path).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert!(reopened.stage().is_none());
     reopened.recall_look(1);
     assert_eq!(shown(&reopened, Face::Right).0, side);
     reopened.recall_look(3);
     assert_ne!(shown(&reopened, Face::Right).0, side);
     // Smazání materiálu ve scéně vzhled nepoškodí.
-    reopened.dismiss_look();
+    reopened.detach_look();
     reopened.remove_material(&side);
     reopened.recall_look(1);
     assert_eq!(shown(&reopened, Face::Right).2, 0.15);

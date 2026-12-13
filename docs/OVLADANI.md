@@ -82,11 +82,18 @@ Vzhled je zachycená podoba materiálů celé sestavy: přiřazení objektům a 
 | **Přejmenovat** | `Enter` potvrdí, `Esc` zruší |
 | **Smazat** | potvrzuje se druhým klikem; ostatní vzhledy si nechají čísla a obraz se nezmění |
 
-Prázdnou pozici vyberete kliknutím; na obraze se nic nestane. Aktivní vzhled je zvýrazněný, tečka `•` značí, že jste od vyvolání pohnuli posuvníkem. Posuvník vzhled nepřepíše, dokud nedáte **Aktualizovat**.
+Prázdnou pozici vyberete kliknutím; na obraze se nic nestane. Aktivní vzhled je zvýrazněný a lišta píše **Úpravy se ukládají do: …**.
+
+**Ukládání úprav.** Jakmile vzhled vyvoláte (klávesou nebo klikem), všechny úpravy materiálů – posuvníky, barvy, mapování, přiřazení stěn – se do něj hned ukládají:
+
+- co mají ostatní vzhledy **stejné**, změní se i v nich (modré čelo upravené ve vzhledu 1 je upravené i ve 2),
+- čím se vzhledy **liší**, změní se jen v tom aktivním (červený bok).
+
+**Zachytit nový** vzhled neaktivuje, takže další úpravy jsou jen ve scéně. Nový rozdíl vytvoříte takto: nastavit → **Zachytit nový** → změnit → **Zachytit nový**. Potom vzhledy vyvolávejte a dolaďujte. Když mají dva vzhledy něco stejného a chcete to rozlišit: **Neukládat**, upravit a **Aktualizovat** vybranou pozici. Nechtěnou úpravu vrátí `Ctrl+Z` v editoru (v Monster módu je vypnuté).
 
 **Klávesy.** V Monster módu klávesy horní číselné řady nad písmeny vyvolají pozice 1–9 – podle polohy, ne podle napsaného znaku (česky `+ ě š č ř ž ý á í`). Bez Shiftu a bez ohledu na Num Lock; numerický blok nefunguje. Klávesa jen vyvolává, nikdy nezachytí ani nesmaže, držení ji neopakuje. Při psaní názvu nebo čísla do pole patří klávesy poli.
 
-**Vzhled a scéna.** Vyvolaný vzhled je dočasná vrstva nad scénou: nemění uložené materiály ani přiřazení. Po návratu do editoru zůstane zobrazený a nahoře je upozornění; úpravy materiálů jsou do té doby skryté. **Zpět na scénu** ho sundá. Zavřením aplikace zanikne (vzhledy samy zůstanou v uloženém projektu).
+**Vzhled a scéna.** Vyvolání nastaví materiály a přiřazení scény podle vzhledu; čas, přehrávání, klíče ani poloha pruhů se nemění a samotné přepnutí se nepočítá jako neuložená změna. Při otevření projektu se vzhled shodný se scénou rovnou aktivuje. Úpravy si uložte pomocí **Uložit** (`Ctrl+S`).
 
 ## Monster mód
 
@@ -95,7 +102,7 @@ Zvolte materiál a klikněte nahoře na záložku **Monster mód** (nebo vpravo 
 - **Materiál pro posuvníky:** tlačítka s názvy materiálů (v barvě pruhu); tečka značí materiál s živými změnami. Klávesy `1`–`9` materiály nepřepínají – patří vzhledům.
 
 - Změny jsou vidět okamžitě. Rychlost 0 pruh zastaví na místě, po zvýšení pokračuje odtud.
-- **Posuvníky jsou dočasné.** Uložení projektu zapíše jen uložené výchozí hodnoty.
+- **Bez aktivního vzhledu** jsou posuvníky dočasné a uložení projektu zapíše jen uložené výchozí hodnoty. **S aktivním vzhledem** se zapisují hned (viz Vzhledy).
 - **Použít jako výchozí hodnoty materiálu** je přenese do projektu (pak ho uložte). **Vrátit živé změny** je zahodí.
 - Dočasné hodnoty platí i po návratu do editoru, dokud je nepotvrdíte nebo nevrátíte. Při novém/otevřeném projektu a po zavření aplikace zaniknou **bez dotazu**.
 - `Mezerník` spustí/pozastaví animaci kostek, `Home` ji přetočí, `1`–`9` vyvolají vzhled, `Ctrl+S` uloží, `Esc` vrátí do editoru. Ostatní zkratky jsou vypnuté, aby se scéna při hraní omylem nezměnila. Pokud má animace běžet dokola, zapněte předem **Smyčku**.

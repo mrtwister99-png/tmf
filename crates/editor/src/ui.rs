@@ -226,20 +226,6 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     if editor.view == View::Monster {
         return;
     }
-    if let Some(look) = editor.session.stage() {
-        let what = if editor.session.project.look(look.slot).is_some() {
-            format!("vzhled {} · {}", look.slot, look.name)
-        } else {
-            "smazaný vzhled".to_owned()
-        };
-        let text = format!("Zobrazuje se {what} – úpravy materiálů scény jsou skryté.");
-        ui.horizontal(|ui| {
-            ui.colored_label(ACCENT, text);
-            if ui.button("Zpět na scénu").clicked() {
-                editor.queue.push(Action::DismissLook);
-            }
-        });
-    }
     let mut dismiss = false;
     ui.horizontal_wrapped(|ui| match &editor.status {
         Some(status) => {

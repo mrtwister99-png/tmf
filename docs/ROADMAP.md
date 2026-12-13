@@ -44,7 +44,7 @@ Pruhy, materiály s parametry, mapování na objektu a přes sestavu, přiřazen
 
 ## M3 – Příprava show: hotové jsou vzhledy
 
-Devět pozic vzhledů s přepínáním klávesami je hotových (ruční ověření viz [TESTOVANI.md](TESTOVANI.md)). Omezení: přechod je jen okamžitý střih; vzhled neodkazuje na animační klip; nelze upravit uložený vzhled v editoru materiálu (jen posuvníky a Aktualizovat, nebo znovu zachytit ze scény); pozice nelze přesouvat.
+Devět pozic vzhledů s přepínáním klávesami je hotových (ruční ověření viz [TESTOVANI.md](TESTOVANI.md)). Omezení: přechod je jen okamžitý střih; vzhled neodkazuje na animační klip; nelze zamknout vzhled proti nechtěné úpravě při hraní (jen tlačítkem Neukládat); pozice nelze přesouvat.
 
 
 

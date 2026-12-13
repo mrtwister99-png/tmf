@@ -30,7 +30,7 @@ Neuložené změny se poznají porovnáním `project` s kopií z posledního ulo
 
 ## Vzhledy
 
-`look::Look` = pozice, název, **vlastní kopie použitých materiálů** s tehdejšími hodnotami a přiřazení objektům a stěnám; ukládá se v `Project::looks`. Vyvolání (`Session::recall_look`) jen nastaví `Session::stage` (kopii vzhledu) a zahodí živé hodnoty. Vykreslování, posuvníky i fáze se ptají přes `shown_face`, `shown_material` a `param`, které dávají přednost: živá hodnota → vyvolaný vzhled → scéna. Projekt, čas, přehrávání a fáze pruhů se nemění. Zachycení a aktualizace čtou tentýž viditelný stav. Smazání objektu ho odstraní i ze vzhledů, ID materiálu použité ve vzhledu se znovu nepřidělí.
+`look::Look` = pozice, název, **vlastní kopie použitých materiálů** s tehdejšími hodnotami a přiřazení objektům a stěnám; ukládá se v `Project::looks`. Vyvolání (`Session::recall_look`) zapíše materiály a přiřazení vzhledu do scény a nastaví `active`; renderování čte jen scénu. `Session::sync_look` (volá ho `commit_history`, tedy editor po puštění myši a kláves) porovná scénu s aktivním vzhledem, uloží do něj rozdíl a přes `Look::follow` ho přenese i do vzhledů, které měly stejnou hodnotu. Zachycení aktivní vzhled nenastavuje. Historie Zpět nese s projektem i `active`, aby se obnovená scéna nezapsala do jiného vzhledu. Přepnutí samo není neuložená změna ani krok Zpět (výjimka: scéna, která neodpovídá žádnému vzhledu, se dá vrátit).
 
 Klávesy čte `looks_ui::look_keys` z `ButtonInput<KeyCode>` (`Digit1`–`Digit9`), tedy podle fyzické polohy, a řadí stejnou akci `Action::RecallLook` jako tlačítko.
 

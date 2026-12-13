@@ -35,7 +35,7 @@ pub enum Action {
     CaptureLook,
     UpdateLook(u8),
     DeleteLook(u8),
-    DismissLook,
+    DetachLook,
     Undo,
     Redo,
     AddObject(Shape),
@@ -312,7 +312,9 @@ impl Editor {
             Action::CaptureLook => match self.session.capture_look(Some(self.looks.selected)) {
                 Ok(slot) => {
                     self.looks.selected = slot;
-                    self.info(format!("Vzhled zachycen do pozice {slot}."));
+                    self.info(format!(
+                        "Vzhled zachycen do pozice {slot}. Úpravy do něj půjdou, až ho vyvoláš."
+                    ));
                 }
                 Err(message) => self.error(message),
             },
@@ -325,7 +327,7 @@ impl Editor {
                 self.session.delete_look(slot);
                 self.info(format!("Vzhled {slot} smazán."));
             }
-            Action::DismissLook => self.session.dismiss_look(),
+            Action::DetachLook => self.session.detach_look(),
             Action::Undo => {
                 if !self.session.undo() {
                     self.info("Není co vrátit.");

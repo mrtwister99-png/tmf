@@ -10,7 +10,7 @@ mod ui;
 use std::path::PathBuf;
 
 use bevy::prelude::*;
-use bevy::window::{WindowPlugin, WindowResolution};
+use bevy::window::{PrimaryWindow, WindowPlugin, WindowResolution};
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 
 use crate::actions::Editor;
@@ -36,7 +36,7 @@ fn main() {
         .add_plugins(EguiPlugin::default())
         .add_plugins(effect::EffectPlugin)
         .insert_resource(editor)
-        .add_systems(Startup, scene::setup)
+        .add_systems(Startup, (scene::setup, maximize_window))
         .add_systems(
             Update,
             (
@@ -58,4 +58,9 @@ fn main() {
                 .before(TransformSystems::Propagate),
         )
         .run();
+}
+
+/// Editor se otevírá přes celou obrazovku; rozlišení výše platí po obnovení.
+fn maximize_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    window.set_maximized(true);
 }

@@ -69,6 +69,9 @@ struct GroupEdit {
 /// Nejvyšší počet kroků Zpět.
 const MAX_HISTORY: usize = 200;
 
+/// Projekt a aktivní vzhled v jednom kroku historie.
+type Step = (Project, Option<u8>);
+
 #[derive(Debug)]
 pub struct Session {
     pub project: Project,
@@ -87,11 +90,8 @@ pub struct Session {
     /// póza). Zůstávají i po změně času, dokud je uživatel nevloží nebo
     /// nezahodí. Neukládají se.
     drafts: BTreeMap<String, Xform>,
-    /// Vyvolaný vzhled: dočasná vrstva nad materiály a přiřazením scény.
-    /// Projekt nemění a neukládá se.
-    stage: Option<Look>,
-    /// Naposledy zachycená nebo vyvolaná pozice (pro označení aktivní).
-    last_look: Option<u8>,
+    /// Vyvolaný vzhled, do kterého se ukládají úpravy materiálů scény.
+    active: Option<u8>,
     /// Dočasné živé hodnoty parametrů (materiál → parametr → hodnota).
     /// Neukládají se.
     live: BTreeMap<String, BTreeMap<String, f32>>,
@@ -99,10 +99,10 @@ pub struct Session {
     /// nezávisle na animační ose.
     phases: BTreeMap<String, f64>,
     /// Stavy projektu pro Zpět a Znovu.
-    undo: Vec<Project>,
-    redo: Vec<Project>,
-    /// Projekt po posledním zapsaném kroku historie.
-    committed: Project,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// Stav po posledním zapsaném kroku historie.
+    committed: Step,
 }
 
 impl Default for Session {
@@ -115,7 +115,7 @@ impl Session {
     fn with_project(project: Project, path: Option<PathBuf>) -> Self {
         Self {
             saved: project.clone(),
-            committed: project.clone(),
+            committed: (project.clone(), None),
             undo: Vec::new(),
             redo: Vec::new(),
             project,
@@ -127,8 +127,7 @@ impl Session {
             time_s: 0.0,
             playing: false,
             drafts: BTreeMap::new(),
-            stage: None,
-            last_look: None,
+            active: None,
             live: BTreeMap::new(),
             phases: BTreeMap::new(),
         }
@@ -144,10 +143,13 @@ impl Session {
     pub fn open(&mut self, path: &Path) -> Result<(), ProjectError> {
         let project = Project::load(path)?;
         *self = Self::with_project(project, Some(path.to_path_buf()));
+        self.active = self.matching_look();
+        self.committed.1 = self.active;
         Ok(())
     }
 
     pub fn save_as(&mut self, path: &Path) -> Result<(), ProjectError> {
+        self.commit_history();
         self.project.save(path)?;
         self.saved = self.project.clone();
         self.path = Some(path.to_path_buf());
@@ -164,14 +166,16 @@ impl Session {
 
     // --- historie ----------------------------------------------------------
 
-    /// Zapíše dosud nezapsané změny jako jeden krok Zpět. Editor to volá,
-    /// jakmile uživatel pustí myš a klávesy, takže celé tažení posuvníku je
-    /// jediný krok.
+    /// Zapíše dosud nezapsané změny jako jeden krok Zpět a uloží je do
+    /// aktivního vzhledu. Editor to volá, jakmile uživatel pustí myš a
+    /// klávesy, takže celé tažení posuvníku je jediný krok.
     pub fn commit_history(&mut self) {
-        if self.project == self.committed {
+        self.sync_look();
+        if self.project == self.committed.0 {
             return;
         }
-        let previous = std::mem::replace(&mut self.committed, self.project.clone());
+        let current = (self.project.clone(), self.active);
+        let previous = std::mem::replace(&mut self.committed, current);
         self.undo.push(previous);
         if self.undo.len() > MAX_HISTORY {
             self.undo.remove(0);
@@ -180,11 +184,11 @@ impl Session {
     }
 
     pub fn can_undo(&self) -> bool {
-        !self.drafts.is_empty() || !self.undo.is_empty() || self.project != self.committed
+        !self.drafts.is_empty() || !self.undo.is_empty() || self.project != self.committed.0
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty() && self.project == self.committed
+        !self.redo.is_empty() && self.project == self.committed.0
     }
 
     /// Nejdřív zahodí pózy bez klíče (jsou to nejnovější úpravy), teprve
@@ -199,9 +203,9 @@ impl Session {
         let Some(previous) = self.undo.pop() else {
             return false;
         };
-        self.redo
-            .push(std::mem::replace(&mut self.project, previous));
-        self.after_history_step();
+        let current = (self.project.clone(), self.active);
+        self.redo.push(current);
+        self.restore(previous);
         true
     }
 
@@ -210,15 +214,19 @@ impl Session {
         let Some(next) = self.redo.pop() else {
             return false;
         };
-        self.undo.push(std::mem::replace(&mut self.project, next));
-        self.after_history_step();
+        let current = (self.project.clone(), self.active);
+        self.undo.push(current);
+        self.restore(next);
         true
     }
 
-    /// Uvede stav editoru do souladu s obnoveným projektem.
-    fn after_history_step(&mut self) {
-        self.committed = self.project.clone();
+    /// Obnoví krok historie a uvede stav editoru do souladu s ním.
+    fn restore(&mut self, (project, active): Step) {
+        self.project = project;
+        self.active = active;
+        self.committed = (self.project.clone(), active);
         self.pause();
+        self.live.clear();
         let selection = std::mem::take(&mut self.selection);
         self.set_selection(selection);
         self.group_edit = None;
@@ -335,9 +343,6 @@ impl Session {
         self.project.groups.retain(|g| !g.members.is_empty());
         for look in &mut self.project.looks {
             look.surfaces.retain(|s| !doomed.contains(&s.object));
-        }
-        if let Some(stage) = &mut self.stage {
-            stage.surfaces.retain(|s| !doomed.contains(&s.object));
         }
         Ok(count)
     }
@@ -799,8 +804,13 @@ impl Session {
             .unwrap_or(0.0)
     }
 
-    /// Dočasný živý zásah; uložený materiál ani vzhled nemění.
+    /// Zásah posuvníkem. Je-li aktivní vzhled, hodnota se zapíše do materiálu
+    /// (a tím do vzhledu); jinak je jen dočasná.
     pub fn set_live(&mut self, id: &str, key: &str, value: f32) {
+        if self.active.is_some() {
+            self.set_default_param(id, key, value);
+            return;
+        }
         let Some(material) = self.shown_material(id) else {
             return;
         };
@@ -836,10 +846,6 @@ impl Session {
 
     /// Použije živé hodnoty jako nové uložené hodnoty materiálu.
     pub fn apply_live(&mut self, id: &str) {
-        // Nad vyvolaným vzhledem se živé hodnoty ukládají jeho aktualizací.
-        if self.stage.is_some() {
-            return;
-        }
         if let Some(values) = self.live.remove(id)
             && let Some(material) = self.project.material_mut(id)
         {
@@ -892,28 +898,15 @@ impl Session {
     // --- vzhledy -----------------------------------------------------------
 
     /// Vyvolaný vzhled, pokud překrývá scénu.
-    pub fn stage(&self) -> Option<&Look> {
-        self.stage.as_ref()
-    }
-
-    /// Materiály, které jsou právě „ve hře“: z vyvolaného vzhledu, jinak scény.
     pub fn shown_materials(&self) -> &[Material] {
-        match &self.stage {
-            Some(look) => &look.materials,
-            None => &self.project.materials,
-        }
+        &self.project.materials
     }
 
     pub fn shown_material(&self, id: &str) -> Option<&Material> {
-        self.shown_materials().iter().find(|m| m.id == id)
+        self.project.material(id)
     }
 
-    /// Materiál celého povrchu a přepsání stěn, jak jsou právě vidět. Objekt,
-    /// který vyvolaný vzhled nezná, drží přiřazení ze scény.
     fn shown_surface(&self, object: &Object) -> Surface {
-        if let Some(surface) = self.stage.as_ref().and_then(|l| l.surface(&object.id)) {
-            return surface.clone();
-        }
         Surface {
             object: object.id.clone(),
             material: object.material.clone(),
@@ -923,13 +916,9 @@ impl Session {
 
     /// Podoba stěny pro vykreslení a ID materiálu (pro parametry a fázi).
     pub fn shown_face(&self, object: &Object, face: Face) -> Option<(String, Appearance)> {
-        let surface = self.shown_surface(object);
-        let id = surface.faces.get(&face).or(surface.material.as_ref())?;
-        let material = self
-            .shown_material(id)
-            // Objekt přidaný po zachycení může mít materiál jen ve scéně.
-            .or_else(|| self.project.material(id))?;
-        Some((id.clone(), Appearance::from(material)))
+        let id = object.face_material(face)?;
+        let material = self.project.material(id)?;
+        Some((id.to_owned(), Appearance::from(material)))
     }
 
     /// To, co je právě vidět, ve tvaru vzhledu.
@@ -946,7 +935,7 @@ impl Session {
                 .any(|s| s.material.as_ref() == Some(id) || s.faces.values().any(|face| face == id))
         };
         let mut materials: Vec<Material> = Vec::new();
-        for material in self.shown_materials().iter().chain(&self.project.materials) {
+        for material in &self.project.materials {
             if used(&material.id) && materials.iter().all(|m| m.id != material.id) {
                 let mut copy = material.clone();
                 for def in copy.effect.params() {
@@ -976,18 +965,46 @@ impl Session {
         self.project.looks.sort_by_key(|l| l.slot);
     }
 
-    /// Po zachycení je viditelný stav totožný se vzhledem.
-    fn settle_on(&mut self, slot: u8) {
-        if self.stage.is_some() {
-            self.stage = self.project.look(slot).cloned();
-            self.live.clear();
+    /// Pozice, jejíž obsah odpovídá tomu, co je vidět.
+    fn matching_look(&self) -> Option<u8> {
+        self.project
+            .looks
+            .iter()
+            .find(|look| {
+                self.current_look(look.slot, look.name.clone())
+                    .same_content(look)
+            })
+            .map(|look| look.slot)
+    }
+
+    /// Uloží úpravy scény do aktivního vzhledu. Co měly ostatní vzhledy
+    /// stejné, změní se i v nich; čím se liší, zůstane.
+    pub fn sync_look(&mut self) {
+        let Some(slot) = self.active else {
+            return;
+        };
+        let Some(old) = self.project.look(slot).cloned() else {
+            self.active = None;
+            return;
+        };
+        let new = self.current_look(slot, old.name.clone());
+        if new.same_content(&old) {
+            return;
         }
-        self.last_look = Some(slot);
+        for look in &mut self.project.looks {
+            if look.slot == slot {
+                *look = new.clone();
+            } else {
+                look.follow(&old, &new);
+            }
+        }
     }
 
     /// Zachytí viditelný stav do `preferred`, je-li prázdná, jinak do první
-    /// volné pozice. Vrací použitou pozici.
+    /// volné pozice. Vzhled se tím neaktivuje, takže další úpravy ho nezmění,
+    /// dokud ho uživatel nevyvolá.
     pub fn capture_look(&mut self, preferred: Option<u8>) -> Result<u8, String> {
+        self.commit_history();
         let slot = preferred
             .filter(|s| (1..=LOOK_SLOTS).contains(s) && self.project.look(*s).is_none())
             .or_else(|| self.first_free_slot())
@@ -997,62 +1014,87 @@ impl Session {
             return Err("Není co zachytit: žádná plocha nemá materiál.".into());
         }
         self.put_look(look);
-        self.settle_on(slot);
+        self.active = None;
         Ok(slot)
     }
 
-    /// Přepíše obsah vzhledu tím, co je vidět; název a pozice zůstanou.
+    /// Přepíše obsah vzhledu tím, co je vidět, a aktivuje ho.
     pub fn update_look(&mut self, slot: u8) -> bool {
+        self.commit_history();
         let Some(name) = self.project.look(slot).map(|l| l.name.clone()) else {
             return false;
         };
         let look = self.current_look(slot, name);
         self.put_look(look);
-        self.settle_on(slot);
+        self.active = Some(slot);
         true
     }
 
-    /// Zobrazí vzhled. Nemění projekt, čas, přehrávání ani fázi pruhů; zahodí
-    /// jen dočasné živé hodnoty. Prázdná pozice neudělá nic.
+    /// Nastaví materiály a přiřazení scény podle vzhledu; od té chvíle se do
+    /// něj ukládají úpravy. Nemění čas, přehrávání, klíče ani fázi pruhů.
+    /// Prázdná pozice neudělá nic.
     pub fn recall_look(&mut self, slot: u8) -> bool {
-        let Some(look) = self.project.look(slot) else {
+        if self.project.look(slot).is_none() {
+            return false;
+        }
+        self.commit_history();
+        let Some(look) = self.project.look(slot).cloned() else {
             return false;
         };
-        self.stage = Some(look.clone());
+        // Úpravy scény, které nejsou v žádném vzhledu, musí jít vrátit.
+        let keep_undo = self.active.is_none() && self.matching_look().is_none();
+        let clean = !self.is_dirty();
+
+        for wanted in &look.materials {
+            match self.project.material_mut(&wanted.id) {
+                Some(material) => {
+                    let name = std::mem::take(&mut material.name);
+                    *material = wanted.clone();
+                    material.name = name;
+                }
+                None => self.project.materials.push(wanted.clone()),
+            }
+        }
+        for surface in &look.surfaces {
+            if let Some(object) = self.project.object_mut(&surface.object) {
+                object.material = surface.material.clone();
+                object.face_materials = surface.faces.clone();
+            }
+        }
         self.live.clear();
-        self.last_look = Some(slot);
+        self.active = Some(slot);
+
+        // Samotné přepnutí není neuložená změna ani krok Zpět.
+        if clean {
+            self.saved = self.project.clone();
+        }
+        let current = (self.project.clone(), self.active);
+        if keep_undo && current.0 != self.committed.0 {
+            let previous = std::mem::replace(&mut self.committed, current);
+            self.undo.push(previous);
+            self.redo.clear();
+        } else {
+            self.committed = current;
+        }
         true
     }
 
-    /// Zpět na materiály scény.
-    pub fn dismiss_look(&mut self) {
-        if self.stage.take().is_some() {
-            self.live.clear();
-        }
+    /// Přestane ukládat úpravy do vzhledu; scéna zůstane, jak je.
+    pub fn detach_look(&mut self) {
+        self.commit_history();
+        self.active = None;
     }
 
-    /// Pozice, která odpovídá tomu, co je vidět. Druhá hodnota říká, že byly
-    /// od vyvolání živě změněny parametry.
-    pub fn active_look(&self) -> Option<(u8, bool)> {
-        let slot = self.last_look?;
-        let saved = self.project.look(slot)?;
-        match &self.stage {
-            Some(stage) if stage.slot == slot => {
-                Some((slot, !self.live.is_empty() || !stage.same_content(saved)))
-            }
-            Some(_) => None,
-            None => self
-                .current_look(slot, saved.name.clone())
-                .same_content(saved)
-                .then_some((slot, false)),
-        }
+    pub fn active_look(&self) -> Option<u8> {
+        self.active
     }
 
     /// Smaže vzhled; ostatní pozice se nepřečíslují a obraz se nezmění.
     pub fn delete_look(&mut self, slot: u8) {
+        self.commit_history();
         self.project.looks.retain(|l| l.slot != slot);
-        if self.last_look == Some(slot) {
-            self.last_look = None;
+        if self.active == Some(slot) {
+            self.active = None;
         }
     }
 

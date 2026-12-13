@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (43 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (46 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -100,6 +100,10 @@ Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nov
 **Neověřeno na skutečné české klávesnici.** Klávesy posílal testovací kód jako události Bevy (fyzická `Digit1`/`Digit2`/`Digit3`, napsaný znak `+`/`ě`/`š`), ne hardware. Klávesy 4–9, skutečné držení klávesy a Num Lock nezkoušel nikdo.
 
 - [ ] Na české klávesnici: `+ ě š č ř ž ý á í` v Monster módu vyvolají pozice 1–9, držení neopakuje, numerický blok nic nedělá.
+
+### Ukládání úprav do vzhledů (po hlášení uživatele, 13. 12. 2026)
+
+Uživatel zjistil, že úprava modré se při přepnutí 1/2 ztratila, a zvolil: úprava se hned ukládá, společné ve všech vzhledech, rozdílné jen v aktivním. Tím se mění dřívější pravidlo „posuvník vzhled nepřepíše“ (platí jen po **Neukládat** nebo bez vyvolaného vzhledu). V okně (viděl Claude): po otevření `m3-cue` aktivní vzhled 1; šířka modré změněná ve 1 platila i ve 2; šířka boku změněná ve 1 zůstala ve 2 původní. Okno se otevírá maximalizované (ověřeno dotazem na Windows).
 
 ### Ruční klíče, přesun klíče a délka klipu (13. 12. 2026, stejným způsobem, viděl Claude)
 

@@ -71,20 +71,14 @@ pub fn looks_bar(ui: &mut Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         for slot in 1..=LOOK_SLOTS {
             let look = editor.session.project.look(slot);
-            let changed = active == Some((slot, true));
             let mut text = match look {
-                Some(look) => RichText::new(format!(
-                    "{slot} · {}{}",
-                    look.name,
-                    if changed { " •" } else { "" }
-                ))
-                .strong(),
+                Some(look) => RichText::new(format!("{slot} · {}", look.name)).strong(),
                 None => RichText::new(format!("{slot} · prázdná")).weak(),
             };
             if editor.looks.selected == slot {
                 text = text.underline();
             }
-            let is_active = active.is_some_and(|(s, _)| s == slot);
+            let is_active = active == Some(slot);
             let button = egui::Button::selectable(is_active, text);
             let hint = if look.is_some() {
                 "Vyvolat vzhled (stejně jako klávesa v Monster módu)"
@@ -99,6 +93,30 @@ pub fn looks_bar(ui: &mut Ui, editor: &mut Editor) {
                     editor.queue.push(Action::RecallLook(slot));
                 }
             }
+        }
+    });
+
+    // Musí být vidět, kam právě jdou úpravy.
+    let target = active.and_then(|slot| {
+        editor
+            .session
+            .project
+            .look(slot)
+            .map(|look| format!("{slot} · {}", look.name))
+    });
+    ui.horizontal_wrapped(|ui| match target {
+        Some(target) => {
+            ui.colored_label(ACCENT, format!("Úpravy se ukládají do: {target}"));
+            if ui
+                .small_button("Neukládat")
+                .on_hover_text("Další úpravy budou jen ve scéně, vzhledy zůstanou")
+                .clicked()
+            {
+                editor.queue.push(Action::DetachLook);
+            }
+        }
+        None => {
+            ui.weak("Úpravy jsou jen ve scéně. Po vyvolání vzhledu se ukládají do něj.");
         }
     });
 
