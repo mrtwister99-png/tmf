@@ -25,7 +25,7 @@ cargo run -- examples/shaderova-dilna.tms.json
 
 Když se text od náhledu liší, píše to náhled oranžově a **Použít na materiál** je zakázané. Při chybě zůstane text i poslední funkční náhled; dole je hláška překladače (anglicky) a u čísla řádku značka `▶`. Řádek je místo, kde si překladač chyby všiml, což může být o kousek dál, než kde vznikla (například u chybějícího středníku nebo slova navíc).
 
-**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
+**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
 
 Odchod s nepoužitým návrhem se zeptá **Vrátit se do dílny / Zahodit změny**. Nepoužitý návrh se do projektu neukládá.
 
@@ -72,6 +72,7 @@ Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže z
 | `s.face` | 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z |
 | `s.radius` | vzdálenost od středu stěny (přes sestavu od středu sestavy) |
 | `s.time`, `s.phase` | čas a fáze v sekundách / periodách; opakují se po 1024 |
+| `s.local` | poloha na objektu, −0,5 až 0,5, nezávisle na mapování |
 | `band(poloha, šířka)` | pásy s periodou 1 a vyhlazenou hranou, 0 až 1 |
 | `hash(vec3<f32>)` | tři pseudonáhodná čísla 0 až 1 |
 

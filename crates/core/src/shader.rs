@@ -77,11 +77,18 @@ fn error(line: impl Into<Option<usize>>, message: impl Into<String>) -> ShaderEr
 }
 
 /// Šablony pro „Nový ze šablony“: (název, zdroj).
-pub const TEMPLATES: [(&str, &str); 4] = [
+pub const TEMPLATES: [(&str, &str); 11] = [
     ("Pásy", include_str!("templates/pasy.wgsl")),
     ("Pruhy", include_str!("templates/pruhy.wgsl")),
     ("Bubliny", include_str!("templates/bubliny.wgsl")),
     ("Kolečka", include_str!("templates/kolecka.wgsl")),
+    ("Voda", include_str!("templates/voda.wgsl")),
+    ("Mráz", include_str!("templates/mraz.wgsl")),
+    ("Sníh", include_str!("templates/snih.wgsl")),
+    ("Láva", include_str!("templates/lava.wgsl")),
+    ("Oheň", include_str!("templates/ohen.wgsl")),
+    ("Pixely", include_str!("templates/pixely.wgsl")),
+    ("Neon hrany", include_str!("templates/neon.wgsl")),
 ];
 
 /// Krok šipky: zhruba čtyřicetina rozsahu zaokrouhlená na 1, 2 nebo 5.
@@ -274,6 +281,8 @@ struct Surface {
     radius: f32,
     time: f32,
     phase: f32,
+    // Poloha na objektu (−0.5 až 0.5), nezávisle na mapování.
+    local: vec3<f32>,
 }
 
 fn band(field: f32, width: f32) -> f32 {
@@ -365,6 +374,7 @@ fn fragment(in: TmsVertex) -> @location(0) vec4<f32> {{
         select(length(world - vec3<f32>(0.0, 1.0, 0.0)), length(flat_pos), on_object),
         face.settings.x,
         face.settings.y,
+        local,
     );
     let color = shade(surface, Params({}));
     return vec4<f32>(color, 1.0);

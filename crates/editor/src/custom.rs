@@ -184,20 +184,26 @@ fn object_layers(
         else {
             continue;
         };
-        let Some(asset) = material
-            .shader
-            .as_deref()
-            .and_then(|id| session.project.shader(id))
-        else {
+        // Vlastní shader projektu, jinak vestavěný efekt se zdrojovým kódem.
+        let builtin = material.shader.is_none();
+        let source = match material.shader.as_deref() {
+            Some(id) => session.project.shader(id).map(|a| a.source.as_str()),
+            None => material.effect.source(),
+        };
+        let Some(source) = source else {
             continue;
         };
-        let Some((key, compiled)) = cache.get(&asset.source, shaders) else {
+        let Some((key, compiled)) = cache.get(source, shaders) else {
             continue;
         };
         let uniform = face_uniform(FaceValues {
             compiled: &compiled,
             values: &|name| session.param(&material.id, name),
-            colors: &|name| material.colors.get(name).copied().unwrap_or_default(),
+            colors: &|name| match name {
+                "vzor" if builtin => material.color,
+                "pozadi" if builtin => material.background,
+                _ => material.colors.get(name).copied().unwrap_or_default(),
+            },
             time: session.effect_time(),
             phase: session.phase(&material.id),
             // Na kouli vzor vždy drží na povrchu (viz `effect.rs`).

@@ -43,6 +43,13 @@ fn template_for(effect: Effect) -> (&'static str, &'static str) {
         Effect::Stripes | Effect::Custom => 1,
         Effect::Bubbles => 2,
         Effect::Circles => 3,
+        Effect::Water => 4,
+        Effect::Frost => 5,
+        Effect::Snow => 6,
+        Effect::Lava => 7,
+        Effect::Fire => 8,
+        Effect::Pixels => 9,
+        Effect::Neon => 10,
     }]
 }
 

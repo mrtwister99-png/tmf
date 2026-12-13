@@ -235,7 +235,7 @@ fn a_shader_from_the_workshop_applies_to_the_group_only() {
     let b = s.project.object("cube-b").unwrap();
     assert_eq!(b.face_material(Face::Right), Some("bok"));
     assert!(draft.try_compile());
-    assert_eq!(TEMPLATES.len(), 4);
+    assert_eq!(TEMPLATES.len(), 11);
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn a_whole_show_survives_saving_and_reopening() {
 
     // Starší verze místní kopie neznají; starší ukázky se otevřou.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(Project::from_json(&text.replace("\"version\": 9", "\"version\": 7")).is_err());
+    assert!(Project::from_json(&text.replace("\"version\": 10", "\"version\": 7")).is_err());
     for name in ["ukazka", "m2-pruhy", "m3-cue", "shaderova-dilna"] {
         let project = Project::load(&example(&format!("{name}.tms.json"))).unwrap();
         assert!(project.validate().is_ok(), "{name}");
@@ -309,4 +309,67 @@ fn a_generated_name_follows_the_kind_and_a_custom_one_stays() {
     s.recall_look(1);
     assert_eq!(name(&s, &id), "Kolečka 7");
     assert!(!s.look_modified());
+}
+
+#[test]
+fn undo_while_playing_returns_looks_but_never_the_scene() {
+    let mut s = show();
+    let names = |s: &Session| (effect(s, "cube-a"), effect(s, "cube-c"));
+    let start = names(&s);
+    s.rename_object("cube-c", "Pravá");
+    s.commit_history();
+    let id = s.isolate(&group()).unwrap();
+    s.set_effect(&id, Effect::Lava);
+    s.commit_history();
+    assert_eq!(effect(&s, "cube-a"), Effect::Lava);
+
+    assert!(s.undo_live());
+    assert_eq!(names(&s), start);
+    // Další krok je přejmenování objektu – to odsud vrátit nejde.
+    assert!(!s.undo_live());
+    assert_eq!(s.project.object("cube-c").unwrap().name, "Pravá");
+
+    assert!(s.redo_live());
+    assert_eq!(effect(&s, "cube-a"), Effect::Lava);
+    assert!(!s.redo_live());
+}
+
+#[test]
+fn built_in_shaders_match_their_parameters_and_bring_their_colors() {
+    for effect in Effect::ALL {
+        let Some(source) = effect.source() else {
+            continue;
+        };
+        let compiled =
+            tms_core::shader::compile(source).unwrap_or_else(|e| panic!("{}: {e}", effect.label()));
+        let declared: Vec<_> = compiled
+            .numbers
+            .iter()
+            .map(|p| (p.key.as_str(), p.min, p.max, p.default))
+            .collect();
+        let listed: Vec<_> = effect
+            .params()
+            .iter()
+            .map(|p| (p.key, p.min, p.max, p.default))
+            .collect();
+        assert_eq!(declared, listed, "{}", effect.label());
+        let theme = effect.theme().unwrap();
+        let colors: Vec<_> = compiled
+            .colors
+            .iter()
+            .map(|c| (c.key.as_str(), c.default))
+            .collect();
+        assert_eq!(colors, [("vzor", theme.0), ("pozadi", theme.1)]);
+    }
+
+    let mut s = show();
+    let id = s.isolate(&group()).unwrap();
+    s.set_effect(&id, Effect::Water);
+    let material = s.project.material(&id).unwrap();
+    assert_eq!(material.background, Effect::Water.theme().unwrap().1);
+    let draft = s.open_draft(&id).unwrap();
+    assert!(draft.text.contains("Voda"));
+    let text = s.project.to_json().unwrap();
+    assert!(Project::from_json(&text).is_ok());
+    assert!(Project::from_json(&text.replace("\"version\": 10", "\"version\": 9")).is_err());
 }

@@ -1,4 +1,5 @@
-//! Monster mód: vlevo CÍL (kde hraju), vpravo MATERIÁL / EFEKT (co měním).
+//! Monster mód: vlevo CÍL (kde hraju), vpravo EFEKT (co měním), uprostřed
+//! projekční obraz.
 //! Výběr cíle je nezávislý na výběru ve scéně. Skupina a objekt dostanou
 //! místní kopii materiálu až při první skutečné změně.
 
@@ -6,44 +7,40 @@ use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
 use tms_core::{Session, Target};
 
 use crate::actions::{Action, Editor, View};
-use crate::looks_ui::{effect_picker, looks_bar, preset_bar};
+use crate::looks_ui::{effect_grid, looks_bar, preset_bar};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 const TARGET: Color32 = Color32::from_rgb(90, 210, 130);
 
-pub fn panel(ui: &mut Ui, editor: &mut Editor) {
-    editor.ensure_target();
-    let height = ui.available_height();
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(300.0);
-            egui::ScrollArea::vertical()
-                .id_salt("monster-targets")
-                .max_height(height)
-                .show(ui, |ui| targets(ui, editor));
-        });
-        ui.separator();
-        ui.vertical(|ui| {
-            egui::ScrollArea::vertical()
-                .id_salt("monster-material")
-                .max_height(height)
-                .auto_shrink([false, false])
-                .show(ui, |ui| material(ui, editor));
-        });
-    });
+pub fn targets_panel(ui: &mut Ui, editor: &mut Editor) {
+    egui::ScrollArea::vertical()
+        .id_salt("monster-targets")
+        .auto_shrink([false, false])
+        .show(ui, |ui| targets(ui, editor));
+}
+
+pub fn effects_panel(ui: &mut Ui, editor: &mut Editor) {
+    egui::ScrollArea::vertical()
+        .id_salt("monster-material")
+        .auto_shrink([false, false])
+        .show(ui, |ui| material(ui, editor));
 }
 
 /// Tlačítko jednoho cíle přes celou šířku sloupce.
 fn target_button(ui: &mut Ui, editor: &mut Editor, target: Target, text: RichText) {
     let selected = editor.target.as_ref() == Some(&target);
-    let button = egui::Button::selectable(selected, text).min_size(vec2(280.0, 28.0));
-    if ui.add(button).clicked() {
+    let size = vec2(ui.available_width(), 30.0);
+    let button = egui::Button::selectable(selected, text)
+        .truncate()
+        .min_size(size);
+    if ui.add_sized(size, button).clicked() {
         editor.target = Some(target);
     }
 }
 
 fn targets(ui: &mut Ui, editor: &mut Editor) {
     ui.label(RichText::new("CÍL — kde hraju").size(17.0).strong());
+    ui.weak("Šipky: nahoru/dolů cíl, vlevo/vpravo efekt.");
 
     let groups: Vec<(String, String, usize)> = editor
         .session
@@ -82,7 +79,6 @@ fn targets(ui: &mut Ui, editor: &mut Editor) {
     }
 
     ui.add_space(4.0);
-    ui.weak("Sdílený materiál (změní se všude)");
     let materials: Vec<(String, String, [u8; 3], usize)> = editor
         .session
         .project
@@ -94,11 +90,13 @@ fn targets(ui: &mut Ui, editor: &mut Editor) {
         })
         .filter(|(.., places)| *places > 0)
         .collect();
-    for (id, name, [r, g, b], places) in materials {
-        let text =
-            RichText::new(format!("{name} · míst: {places}")).color(Color32::from_rgb(r, g, b));
-        target_button(ui, editor, Target::Material(id), text);
-    }
+    egui::CollapsingHeader::new("Sdílený materiál (změní se všude)").show(ui, |ui| {
+        for (id, name, [r, g, b], places) in materials {
+            let text =
+                RichText::new(format!("{name} · míst: {places}")).color(Color32::from_rgb(r, g, b));
+            target_button(ui, editor, Target::Material(id), text);
+        }
+    });
 }
 
 /// Řádek nad ovládáním: co přesně se bude měnit.
@@ -119,9 +117,6 @@ fn scope(ui: &mut Ui, session: &mut Session, target: &Target) -> bool {
             ),
         );
         ui.weak("Tohle je záměrná úprava všech výskytů.");
-        ui.horizontal(|ui| {
-            ui.add_enabled(false, egui::Button::new("Na celé objekty včetně stěn"));
-        });
         return cover;
     }
     let members: Vec<String> = session
@@ -149,23 +144,16 @@ fn scope(ui: &mut Ui, session: &mut Session, target: &Target) -> bool {
         "Materiál používá i něco mimo cíl – první změna vytvoří místní kopii jen pro cíl."
     });
     let exceptions = session.face_exceptions(target);
-    ui.horizontal(|ui| {
+    if !exceptions.is_empty() {
+        ui.weak(format!(
+            "Stěny s vlastním materiálem zůstanou: {}",
+            exceptions.join(", ")
+        ));
         cover = ui
-            .add_enabled(
-                !exceptions.is_empty(),
-                egui::Button::new("Na celé objekty včetně stěn"),
-            )
+            .button("Na celé objekty včetně stěn")
             .on_hover_text("Přepíše výjimky stěn, jen uvnitř vybraného cíle")
             .clicked();
-        ui.weak(if exceptions.is_empty() {
-            "Žádné stěny s vlastním materiálem.".to_owned()
-        } else {
-            format!(
-                "Stěny s vlastním materiálem zůstanou: {}",
-                exceptions.join(", ")
-            )
-        });
-    });
+    }
     cover
 }
 
@@ -178,18 +166,35 @@ fn change(editor: &mut Editor, target: &Target, apply: impl FnOnce(&mut Session,
 }
 
 fn material(ui: &mut Ui, editor: &mut Editor) {
+    ui.label(RichText::new("EFEKT — co měním").size(17.0).strong());
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("MATERIÁL / EFEKT — co měním")
-                .size(17.0)
-                .strong(),
-        );
+        for (label, hint, enabled, action) in [
+            ("Zpět", "Ctrl+Z", editor.session.can_undo(), Action::Undo),
+            ("Znovu", "Ctrl+Y", editor.session.can_redo(), Action::Redo),
+        ] {
+            if ui
+                .add_enabled(enabled, egui::Button::new(label))
+                .on_hover_text(hint)
+                .clicked()
+            {
+                editor.queue.push(action);
+            }
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Zpět do scény (Esc)").clicked() {
                 editor.queue.push(Action::SetView(View::Work));
             }
         });
     });
+    if let Some(status) = &editor.status {
+        let color = if status.is_error {
+            Color32::from_rgb(255, 110, 100)
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        ui.colored_label(color, &status.text);
+    }
+    ui.separator();
     let Some(target) = editor.target.clone() else {
         ui.label("V projektu není nic, na co hrát.");
         return;
@@ -212,16 +217,16 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
         Some(m) if private => (m.preset, editor.session.preset_modified(&m.id)),
         _ => (None, false),
     };
-    ui.separator();
-    ui.weak("Pozice – klávesy 1–9 nad písmeny");
-    preset_bar(ui, editor, &presets, current, modified);
-
     ui.add_space(4.0);
     let effect = lead.as_ref().map(|m| (m.effect, m.shader.as_deref()));
-    if let Some(choice) = effect_picker(ui, &editor.session, effect) {
+    if let Some(choice) = effect_grid(ui, &editor.session, effect) {
         change(editor, &target, |s, id| choice.apply(s, id));
         return;
     }
+    ui.separator();
+    ui.weak("Pozice – klávesy 1–9 nad písmeny");
+    preset_bar(ui, editor, &presets, current, modified);
+    ui.add_space(4.0);
     let Some(lead) = lead else {
         ui.weak("Cíl je zatím bílý. Vyber efekt.");
         return;
@@ -238,7 +243,7 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
         let mut adopted = None;
         egui::ComboBox::from_id_salt("adopt")
             .selected_text("Převzít vzhled z materiálu…")
-            .width(230.0)
+            .width(200.0)
             .show_ui(ui, |ui| {
                 for other in &editor.session.project.materials {
                     if other.id != lead.id && ui.selectable_label(false, &other.name).clicked() {
@@ -259,14 +264,6 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
     egui::CollapsingHeader::new("Vzhledy celé sestavy (Shift + 1–9)")
         .show(ui, |ui| looks_bar(ui, editor));
     ui.weak("Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.");
-    if let Some(status) = &editor.status {
-        let color = if status.is_error {
-            Color32::from_rgb(255, 110, 100)
-        } else {
-            ui.visuals().weak_text_color()
-        };
-        ui.colored_label(color, &status.text);
-    }
 }
 
 fn colors(ui: &mut Ui, editor: &mut Editor, target: &Target, lead: &tms_core::Material) {
@@ -305,28 +302,27 @@ fn sliders(ui: &mut Ui, editor: &mut Editor, target: &Target, lead: &tms_core::M
         let mut value = lead.default_value(&def.key);
         let before = value;
         ui.horizontal(|ui| {
-            ui.add_sized(
-                vec2(190.0, 36.0),
-                egui::Label::new(RichText::new(&def.label).size(19.0)),
-            );
-            let arrow = |text: &str| egui::Button::new(RichText::new(text).size(20.0));
-            if ui.add_sized(vec2(40.0, 40.0), arrow("◀")).clicked() {
+            ui.label(RichText::new(&def.label).size(16.0));
+            ui.weak(&def.unit);
+        });
+        ui.horizontal(|ui| {
+            let arrow = |text: &str| egui::Button::new(RichText::new(text).size(18.0));
+            if ui.add_sized(vec2(36.0, 34.0), arrow("◀")).clicked() {
                 value = (((value - def.step) * 1000.0).round() / 1000.0).max(def.min);
             }
             // Velký cíl pro rychlý zásah.
-            ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(160.0);
-            ui.spacing_mut().interact_size.y = 40.0;
-            ui.spacing_mut().slider_rail_height = 14.0;
+            ui.spacing_mut().slider_width = (ui.available_width() - 110.0).max(120.0);
+            ui.spacing_mut().interact_size.y = 34.0;
+            ui.spacing_mut().slider_rail_height = 12.0;
             ui.add(
                 Slider::new(&mut value, def.min..=def.max)
                     .show_value(false)
                     .trailing_fill(true),
             );
-            if ui.add_sized(vec2(40.0, 40.0), arrow("▶")).clicked() {
+            if ui.add_sized(vec2(36.0, 34.0), arrow("▶")).clicked() {
                 value = (((value + def.step) * 1000.0).round() / 1000.0).min(def.max);
             }
-            ui.label(RichText::new(format!("{value:.2}")).size(20.0).monospace());
-            ui.weak(&def.unit);
+            ui.label(RichText::new(format!("{value:.2}")).size(17.0).monospace());
         });
         if value != before {
             change(editor, target, |s, id| s.set_param(id, &def.key, value));

@@ -22,7 +22,7 @@ Ve fázích 2 a 3 `Delete`, `K`, `Ctrl+D` ani `Ctrl+G` nic neudělají. Výběr 
 
 ## Zpět a Znovu
 
-`Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Ve fázi 1 se vrací vše, co se ukládá do projektu (i změny udělané v Monster módu). Ve fázi **Projektor** vrátí jen kroky, které měnily pouze projektor. V Monster módu je vypnuté. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok; pamatuje se 200 kroků.
+`Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Ve fázi 1 se vrací vše, co se ukládá do projektu (i změny udělané v Monster módu). Ve fázi **Projektor** vrátí jen kroky, které měnily pouze projektor. V **Monster módu** vrací jen změny vzhledu (efekt, barvy, posuvníky, pozice materiálu a vzhledy), nikdy stavbu scény, klíče ani projektor; přehrávání běží dál. Samotné vyvolání uložené pozice klávesou se jako krok nepočítá, když nic neuloženého nepřepsalo. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok; pamatuje se 200 kroků.
 
 ## Posuvníky
 
@@ -81,7 +81,9 @@ Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka 
 
 ## Monster mód
 
-Vlevo **CÍL — kde hraju**, vpravo **MATERIÁL / EFEKT — co měním**. Vyberte cíl, klikněte na efekt a hrajte posuvníky; nic se nemusí označovat ani kopírovat ručně.
+Vlevo **CÍL — kde hraju** (skupiny a objekty), vpravo **EFEKT — co měním**, uprostřed projekční obraz. Vyberte cíl, klikněte na efekt a hrajte posuvníky; nic se nemusí označovat ani kopírovat ručně. **Šipky nahoru/dolů** listují cíli (nejdřív skupiny, pak objekty), **šipky vlevo/vpravo** efekty.
+
+Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany** a vlastní shadery projektu. Voda až Neon hrany si při výběru nastaví vlastní barvy (dají se změnit). Mráz zarůstá od hran a zase taje; s rychlostí 0 drží stav podle posuvníku **Zamrznutí**. Neon hrany svítí jen na hranách, na kouli po obrysech stěn krychle.
 
 | Cíl | Jak se změna projeví |
 |---|---|
@@ -110,7 +112,7 @@ Jedno pravidlo pro obojí: **vyvolání načte, posuvník mění živý výslede
 
 Panel ukazuje, když se živý výsledek od uloženého liší. U skupiny patří pozice jejímu vlastnímu materiálu; dokud ho nemá, nabízí pozice toho výchozího. Klávesy v Monster módu míří na vybraný cíl; prázdná pozice nic neudělá.
 
-Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`), bez ohledu na Num Lock; numerický blok nefunguje. Držení neopakuje; při psaní do pole patří klávesy poli. Vyvolání nemění čas, přehrávání, klíče ani fázi vzoru; úpravu, kterou přepsalo, vrátí `Ctrl+Z` ve fázi 1.
+Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`), bez ohledu na Num Lock; numerický blok nefunguje. Držení neopakuje; při psaní do pole patří klávesy poli. Vyvolání nemění čas, přehrávání, klíče ani fázi vzoru; úpravu, kterou přepsalo, vrátí `Ctrl+Z`.
 
 ## Shaderová dílna
 
@@ -214,6 +216,7 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Esc` | opustit kameru projektoru nebo Monster mód |
 | `1`–`9` (horní řada) | v Monster módu vyvolat pozici materiálu cíle |
 | `Shift+1`–`9` | v Monster módu vyvolat vzhled celé sestavy |
+| šipky ↑ ↓ / ← → | v Monster módu předchozí a další cíl / efekt |
 | `Ctrl+Enter` | v dílně Vyzkoušet |
 
 `K`, `Ctrl+G`, `Ctrl+D`, `Delete` a `F` platí jen ve fázi 1. Zkratky neplatí, když píšete do pole.

@@ -112,6 +112,216 @@ const CIRCLES_PARAMS: &[ParamDef] = &[
     },
 ];
 
+const WATER_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost",
+        unit: "",
+        min: 0.0,
+        max: 3.0,
+        default: 0.6,
+        step: 0.05,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Hustota vln",
+        unit: "vln/m",
+        min: 1.0,
+        max: 8.0,
+        default: 3.0,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Odlesky",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.45,
+        step: 0.05,
+    },
+];
+
+const FROST_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost mrznutí",
+        unit: "cyklů/s",
+        min: 0.0,
+        max: 1.0,
+        default: 0.12,
+        step: 0.02,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Jemnost krystalů",
+        unit: "",
+        min: 2.0,
+        max: 16.0,
+        default: 7.0,
+        step: 0.5,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Zamrznutí",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.7,
+        step: 0.05,
+    },
+];
+
+const SNOW_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost padání",
+        unit: "",
+        min: 0.0,
+        max: 3.0,
+        default: 0.5,
+        step: 0.05,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Hustota vloček",
+        unit: "vloček/m",
+        min: 2.0,
+        max: 12.0,
+        default: 5.0,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Velikost vloček",
+        unit: "",
+        min: 0.1,
+        max: 0.95,
+        default: 0.5,
+        step: 0.05,
+    },
+];
+
+const LAVA_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost",
+        unit: "",
+        min: 0.0,
+        max: 2.0,
+        default: 0.25,
+        step: 0.05,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Hustota",
+        unit: "",
+        min: 1.0,
+        max: 8.0,
+        default: 2.5,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Žhavost",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.5,
+        step: 0.05,
+    },
+];
+
+const FIRE_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost",
+        unit: "",
+        min: 0.0,
+        max: 4.0,
+        default: 1.4,
+        step: 0.1,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Jemnost plamenů",
+        unit: "",
+        min: 1.0,
+        max: 8.0,
+        default: 3.5,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Výška plamenů",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.6,
+        step: 0.05,
+    },
+];
+
+const PIXELS_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost blikání",
+        unit: "změn/s",
+        min: 0.0,
+        max: 8.0,
+        default: 2.0,
+        step: 0.25,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Pixelů na metr",
+        unit: "",
+        min: 2.0,
+        max: 32.0,
+        default: 8.0,
+        step: 1.0,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Podíl rozsvícených",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.45,
+        step: 0.05,
+    },
+];
+
+const NEON_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost pulzu",
+        unit: "pulzů/s",
+        min: 0.0,
+        max: 3.0,
+        default: 0.5,
+        step: 0.05,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Záře",
+        unit: "",
+        min: 0.0,
+        max: 1.0,
+        default: 0.45,
+        step: 0.05,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Tloušťka hran",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.25,
+        step: 0.05,
+    },
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
@@ -121,18 +331,75 @@ pub enum Effect {
     Bubbles,
     /// Soustředné kruhy šířící se od středu.
     Circles,
+    Water,
+    /// Námraza.
+    Frost,
+    Snow,
+    Lava,
+    Fire,
+    Pixels,
+    /// Svítící hrany na tmě.
+    Neon,
     /// Vlastní shader uložený v projektu (`Material::shader`).
     Custom,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 3] = [Effect::Stripes, Effect::Bubbles, Effect::Circles];
+    pub const ALL: [Effect; 10] = [
+        Effect::Stripes,
+        Effect::Bubbles,
+        Effect::Circles,
+        Effect::Water,
+        Effect::Frost,
+        Effect::Snow,
+        Effect::Lava,
+        Effect::Fire,
+        Effect::Pixels,
+        Effect::Neon,
+    ];
+
+    /// Zdrojový kód efektu, který se kreslí stejnou cestou jako vlastní
+    /// shadery. Barvy v něm se jmenují `vzor` a `pozadi`.
+    pub fn source(self) -> Option<&'static str> {
+        match self {
+            Self::Water => Some(include_str!("templates/voda.wgsl")),
+            Self::Frost => Some(include_str!("templates/mraz.wgsl")),
+            Self::Snow => Some(include_str!("templates/snih.wgsl")),
+            Self::Lava => Some(include_str!("templates/lava.wgsl")),
+            Self::Fire => Some(include_str!("templates/ohen.wgsl")),
+            Self::Pixels => Some(include_str!("templates/pixely.wgsl")),
+            Self::Neon => Some(include_str!("templates/neon.wgsl")),
+            Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => None,
+        }
+    }
+
+    /// Barvy (vzor, pozadí), které efekt dostane při výběru, aby hned
+    /// vypadal jako to, podle čeho se jmenuje.
+    pub fn theme(self) -> Option<([u8; 3], [u8; 3])> {
+        match self {
+            Self::Water => Some(([143, 233, 255], [4, 48, 110])),
+            Self::Frost => Some(([232, 251, 255], [42, 111, 168])),
+            Self::Snow => Some(([255, 255, 255], [11, 23, 54])),
+            Self::Lava => Some(([255, 90, 0], [42, 6, 0])),
+            Self::Fire => Some(([255, 85, 0], [8, 2, 4])),
+            Self::Pixels => Some(([53, 255, 160], [6, 16, 28])),
+            Self::Neon => Some(([0, 240, 255], [0, 0, 0])),
+            Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => None,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Stripes => "Pruhy",
             Self::Bubbles => "Bubliny",
             Self::Circles => "Kolečka",
+            Self::Water => "Voda",
+            Self::Frost => "Mráz",
+            Self::Snow => "Sníh",
+            Self::Lava => "Láva",
+            Self::Fire => "Oheň",
+            Self::Pixels => "Pixely",
+            Self::Neon => "Neon hrany",
             Self::Custom => "Vlastní",
         }
     }
@@ -149,6 +416,13 @@ impl Effect {
             Self::Stripes => STRIPES_PARAMS,
             Self::Bubbles => BUBBLES_PARAMS,
             Self::Circles => CIRCLES_PARAMS,
+            Self::Water => WATER_PARAMS,
+            Self::Frost => FROST_PARAMS,
+            Self::Snow => SNOW_PARAMS,
+            Self::Lava => LAVA_PARAMS,
+            Self::Fire => FIRE_PARAMS,
+            Self::Pixels => PIXELS_PARAMS,
+            Self::Neon => NEON_PARAMS,
             // Vlastní shader si parametry deklaruje ve zdrojovém kódu.
             Self::Custom => &[],
         }
@@ -160,9 +434,7 @@ impl Effect {
 
     /// Který parametr určuje, o kolik period se za sekundu posune fáze.
     pub fn rate_param(self) -> &'static str {
-        match self {
-            Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => SPEED,
-        }
+        SPEED
     }
 }
 

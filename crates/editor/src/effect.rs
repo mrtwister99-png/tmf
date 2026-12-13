@@ -59,7 +59,7 @@ fn effect_index(effect: Effect, shape: Shape) -> f32 {
         Effect::Bubbles => 1.0,
         Effect::Circles => 2.0,
         // Kreslí vrstva z `custom`; základ stěnu vypustí.
-        Effect::Custom => 0.0,
+        _ => 0.0,
     }
 }
 
@@ -76,7 +76,7 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
             continue;
         };
         let mapping = match material.mapping {
-            _ if material.effect == Effect::Custom => 3.0,
+            _ if material.effect == Effect::Custom || material.effect.source().is_some() => 3.0,
             // Na kouli vzor vždy drží na povrchu: kdyby stál v prostoru,
             // otáčení by na kulatém tvaru nebylo vidět.
             _ if object.shape == Shape::Sphere => 1.0,

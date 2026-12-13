@@ -281,6 +281,67 @@ impl Session {
         other == self.project && project.projector != self.project.projector
     }
 
+    /// Zpět v Monster módu: vrátí jen krok, který měnil vzhled (materiály,
+    /// shadery, vzhledy), takže při hraní nejde omylem vrátit stavbu scény.
+    /// Pózy bez klíče zůstávají.
+    pub fn undo_live(&mut self) -> bool {
+        self.commit_history();
+        if !self
+            .undo
+            .last()
+            .is_some_and(|step| self.differs_in_look(step))
+        {
+            return false;
+        }
+        let Some(previous) = self.undo.pop() else {
+            return false;
+        };
+        self.redo.push(self.committed.clone());
+        self.restore_look(previous);
+        true
+    }
+
+    pub fn redo_live(&mut self) -> bool {
+        self.commit_history();
+        if !self
+            .redo
+            .last()
+            .is_some_and(|step| self.differs_in_look(step))
+        {
+            return false;
+        }
+        let Some(next) = self.redo.pop() else {
+            return false;
+        };
+        self.undo.push(self.committed.clone());
+        self.restore_look(next);
+        true
+    }
+
+    /// Obnoví krok, který měnil jen vzhled: čas i přehrávání běží dál.
+    fn restore_look(&mut self, step: Step) {
+        self.project = step.0.clone();
+        self.active = step.1;
+        self.committed = step;
+    }
+
+    /// Liší se krok od současnosti jen materiály, shadery, vzhledy a tím,
+    /// který materiál má který povrch?
+    fn differs_in_look(&self, (project, _): &Step) -> bool {
+        let mut other = project.clone();
+        if other.objects.len() != self.project.objects.len() {
+            return false;
+        }
+        other.materials = self.project.materials.clone();
+        other.shaders = self.project.shaders.clone();
+        other.looks = self.project.looks.clone();
+        for (object, now) in other.objects.iter_mut().zip(&self.project.objects) {
+            object.material = now.material.clone();
+            object.face_materials = now.face_materials.clone();
+        }
+        other == self.project
+    }
+
     pub fn redo(&mut self) -> bool {
         self.commit_history();
         let Some(next) = self.redo.pop() else {
@@ -1001,6 +1062,10 @@ impl Session {
         if material.effect != effect {
             material.effect = effect;
             material.params = effect.default_params();
+            if let Some((color, background)) = effect.theme() {
+                material.color = color;
+                material.background = background;
+            }
             material.shader = None;
             material.colors.clear();
             self.follow_name(id);

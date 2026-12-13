@@ -9,7 +9,7 @@ use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
 use tms_core::{Draft, Mode, Place, Project, Session, Shape, Target};
 
-use crate::looks_ui::LookPanel;
+use crate::looks_ui::{LookPanel, effect_choices};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -46,6 +46,10 @@ pub enum Action {
     ApplyDraft,
     Undo,
     Redo,
+    /// Monster mód: další (`true`) nebo předchozí cíl.
+    StepTarget(bool),
+    /// Monster mód: další (`true`) nebo předchozí efekt cíle.
+    StepEffect(bool),
     AddObject(Shape),
     Duplicate,
     DeleteObjects,
@@ -314,6 +318,45 @@ impl Editor {
         }
     }
 
+    /// Cíle v pořadí, v jakém jsou v levém panelu: skupiny, pak objekty.
+    fn step_target(&mut self, forward: bool) {
+        let project = &self.session.project;
+        let targets: Vec<Target> = project
+            .groups
+            .iter()
+            .map(|g| Target::Group(g.id.clone()))
+            .chain(project.objects.iter().map(|o| Target::Object(o.id.clone())))
+            .collect();
+        let at = targets.iter().position(|t| Some(t) == self.target.as_ref());
+        if let Some(index) = neighbour(targets.len(), at, forward) {
+            self.target = Some(targets[index].clone());
+        }
+    }
+
+    fn step_effect(&mut self, forward: bool) {
+        self.ensure_target();
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        let lead = self
+            .session
+            .target_material(&target)
+            .and_then(|id| self.session.project.material(&id));
+        let current = lead.map(|m| (m.effect, m.shader.as_deref()));
+        let choices = effect_choices(&self.session);
+        let at = choices.iter().position(|(c, _)| c.is(current));
+        let Some(index) = neighbour(choices.len(), at, forward) else {
+            return;
+        };
+        match self.session.isolate(&target) {
+            Ok(id) => {
+                choices[index].0.apply(&mut self.session, &id);
+                self.status = None;
+            }
+            Err(message) => self.error(message),
+        }
+    }
+
     /// Na co míří klávesy 1–9 a tlačítka pozic: v Monsteru cíl, v editoru
     /// vybraný materiál.
     fn controlled(&self) -> Option<Target> {
@@ -530,6 +573,18 @@ impl Editor {
                     self.info("Ve fázi Projektor jde zopakovat jen změny projektoru.");
                 }
             }
+            Action::Undo if self.view == View::Monster => {
+                if !self.session.undo_live() {
+                    self.info("V Monster módu jde vrátit jen změny vzhledu.");
+                }
+            }
+            Action::Redo if self.view == View::Monster => {
+                if !self.session.redo_live() {
+                    self.info("V Monster módu jde zopakovat jen změny vzhledu.");
+                }
+            }
+            Action::StepTarget(forward) => self.step_target(forward),
+            Action::StepEffect(forward) => self.step_effect(forward),
             Action::Undo => {
                 if !self.session.undo() {
                     self.info("Není co vrátit.");
@@ -575,6 +630,19 @@ impl Editor {
     }
 }
 
+/// Index souseda v kruhovém seznamu; bez výchozí polohy první nebo poslední.
+fn neighbour(len: usize, at: Option<usize>, forward: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(match (at, forward) {
+        (Some(i), true) => (i + 1) % len,
+        (Some(i), false) => (i + len - 1) % len,
+        (None, true) => 0,
+        (None, false) => len - 1,
+    })
+}
+
 /// Smí se akce v této fázi provést? Objekty, klíče a skupiny se upravují jen
 /// ve fázi Scéna a animace, projektor jen ve fázi Projektor.
 pub fn allowed(view: View, action: Action) -> bool {
@@ -593,6 +661,7 @@ pub fn allowed(view: View, action: Action) -> bool {
             matches!(view, View::Work | View::Monster)
         }
         Action::ResetProjector | Action::ToggleProjectorControl => view == View::Projector,
+        Action::StepTarget(_) | Action::StepEffect(_) => view == View::Monster,
         _ => true,
     }
 }
@@ -667,7 +736,30 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, View, allowed};
+    use super::{Action, Editor, View, allowed};
+
+    #[test]
+    fn arrows_flip_effects_and_targets_and_undo_returns_them() {
+        let mut editor = Editor {
+            view: View::Monster,
+            ..Editor::default()
+        };
+        editor.ensure_target();
+        let first = editor.target.clone();
+        editor.apply(Action::StepEffect(true));
+        let painted = editor.session.project.clone();
+        editor.session.commit_history();
+        editor.apply(Action::StepEffect(true));
+        assert_ne!(editor.session.project, painted);
+        editor.session.commit_history();
+        editor.apply(Action::Undo);
+        assert_eq!(editor.session.project, painted);
+
+        editor.apply(Action::StepTarget(true));
+        assert_ne!(editor.target, first);
+        editor.apply(Action::StepTarget(false));
+        assert_eq!(editor.target, first);
+    }
 
     #[test]
     fn scene_edits_are_impossible_outside_the_scene_phase() {

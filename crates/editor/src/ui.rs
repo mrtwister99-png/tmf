@@ -70,9 +70,13 @@ pub fn draw(
     Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
 
     if editor.view == View::Monster {
-        Panel::bottom("monster")
-            .exact_size(470.0)
-            .show(&mut root, |ui| monster_ui::panel(ui, editor));
+        editor.ensure_target();
+        Panel::left("monster-targets")
+            .exact_size(270.0)
+            .show(&mut root, |ui| monster_ui::targets_panel(ui, editor));
+        Panel::right("monster-effects")
+            .exact_size(400.0)
+            .show(&mut root, |ui| monster_ui::effects_panel(ui, editor));
         egui::CentralPanel::default().show(&mut root, |ui| {
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
         });
@@ -207,8 +211,23 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
         (Modifiers::NONE, Key::K, Action::InsertKey),
         (Modifiers::NONE, Key::F, Action::ResetWorkView),
     ];
+    // Listování při hraní; dřív než widgety, ať šipky nesebere posuvník.
+    let arrows = [
+        (Key::ArrowUp, Action::StepTarget(false)),
+        (Key::ArrowDown, Action::StepTarget(true)),
+        (Key::ArrowLeft, Action::StepEffect(false)),
+        (Key::ArrowRight, Action::StepEffect(true)),
+    ];
+    for (key, action) in arrows {
+        if playing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+            editor.queue.push(action);
+        }
+    }
     for (modifiers, key, action) in table {
-        let live = matches!(action, Action::Save | Action::TogglePlay | Action::Rewind);
+        let live = matches!(
+            action,
+            Action::Save | Action::TogglePlay | Action::Rewind | Action::Undo | Action::Redo
+        );
         if (playing && !live) || !allowed(editor.view, action) {
             continue;
         }

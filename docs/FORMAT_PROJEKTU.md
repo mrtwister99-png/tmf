@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 9,
+  "version": 10,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -102,7 +102,7 @@ Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = 
 
 ## Efekty a pozice materiálu
 
-`materials[].effect` je `stripes`, `bubbles` nebo `circles`. Parametry se u všech jmenují `speed`, `density`, `width`, rozsahy se liší:
+`materials[].effect` je `stripes`, `bubbles`, `circles`, od verze 10 také `water`, `frost`, `snow`, `lava`, `fire`, `pixels` nebo `neon` (jejich rozsahy jsou v hlavičkách souborů `crates/core/src/templates/*.wgsl`). Parametry se u všech jmenují `speed`, `density`, `width`, rozsahy se liší:
 
 | Efekt | `speed` | `density` | `width` |
 |---|---|---|---|
@@ -155,7 +155,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 9, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- jiná `version` než 1 až 10, efekty `water` až `neon` ve verzi starší než 10, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.

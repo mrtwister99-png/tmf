@@ -19,7 +19,7 @@ pub const FORMAT_NAME: &str = "tms-project";
 /// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery, verze 8 místní kopie materiálů pro cíl, verze 9 otáčení mezi klíči přesně
 /// podle čísel. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -472,8 +472,18 @@ impl Project {
             check(no_materials, || {
                 "verze starší než 3 materiály neobsahují.".into()
             })?;
-            for object in &mut project.objects {
-                timeline::keep_shortest_turns(&mut object.keys);
+            let older = |m: &Material| {
+                m.effect.source().is_none() && m.presets.iter().all(|p| p.effect.source().is_none())
+            };
+            check(
+                project.materials.iter().all(older)
+                    && project.looks.iter().all(|l| l.materials.iter().all(older)),
+                || "verze starší než 10 tyto efekty neobsahují.".into(),
+            )?;
+            if project.version < 9 {
+                for object in &mut project.objects {
+                    timeline::keep_shortest_turns(&mut object.keys);
+                }
             }
             project.version = FORMAT_VERSION;
         }

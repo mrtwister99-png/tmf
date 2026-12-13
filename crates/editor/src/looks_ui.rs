@@ -149,6 +149,57 @@ impl EffectChoice {
     }
 }
 
+/// Všechny efekty, mezi kterými jde listovat: vestavěné a shadery projektu.
+pub fn effect_choices(session: &Session) -> Vec<(EffectChoice, String)> {
+    let builtin = Effect::ALL
+        .iter()
+        .map(|e| (EffectChoice::Builtin(*e), e.label().to_owned()));
+    let shaders = session
+        .project
+        .shaders
+        .iter()
+        .map(|s| (EffectChoice::Shader(s.id.clone()), s.name.clone()));
+    builtin.chain(shaders).collect()
+}
+
+impl EffectChoice {
+    /// Je tohle právě nasazený efekt?
+    pub fn is(&self, current: Option<(Effect, Option<&str>)>) -> bool {
+        current.is_some_and(|(effect, shader)| match self {
+            Self::Builtin(option) => effect == *option && shader.is_none(),
+            Self::Shader(id) => shader == Some(id.as_str()),
+        })
+    }
+}
+
+/// Velká tlačítka ve dvou sloupcích pro živé hraní.
+pub fn effect_grid(
+    ui: &mut Ui,
+    session: &Session,
+    current: Option<(Effect, Option<&str>)>,
+) -> Option<EffectChoice> {
+    let mut chosen = None;
+    let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+    let choices = effect_choices(session);
+    egui::Grid::new("effect-grid").show(ui, |ui| {
+        for (index, (option, label)) in choices.into_iter().enumerate() {
+            let active = option.is(current);
+            let text = RichText::new(label).size(17.0).strong();
+            let button = egui::Button::selectable(active, text)
+                .frame_when_inactive(true)
+                .truncate()
+                .min_size(egui::vec2(width, 34.0));
+            if ui.add_sized(egui::vec2(width, 34.0), button).clicked() && !active {
+                chosen = Some(option);
+            }
+            if index % 2 == 1 {
+                ui.end_row();
+            }
+        }
+    });
+    chosen
+}
+
 /// Vestavěné efekty a vlastní shadery projektu.
 pub fn effect_picker(
     ui: &mut Ui,
