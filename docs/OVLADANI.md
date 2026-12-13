@@ -72,7 +72,7 @@ Vše je v záložce **Materiál** vpravo. Materiály ani živé zásahy nikdy ne
 | **Na objektu** | vzor drží na kostce; posun a otočení ho nesou s sebou, přes hrany navazuje. Zvětšení kostky zvětší i vzor. |
 | **Přes sestavu** | všechny kostky řežou jedno pole v prostoru; pruh na sousední kostce pokračuje a posunutá kostka polem prochází. |
 
-Bubliny přes hranu čelo–pravý bok navazují; na horní a spodní stěně tvoří vlastní pole. Pruhy mají jeden pevný šikmý směr. Přes hranu čelo–pravý bok pokračují rovně (při pohledu zleva se na hraně čelo–levý bok lomí do tvaru V, ale také navazují). Mezi vedle sebe stojícími kostkami je 4cm mezera, ve které může být vidět boční stěna sousední kostky.
+**Koule** nesou vzor vždy s sebou (i při mapování Přes sestavu) a bubliny na nich mají vlastní výpočet: jsou kulaté, stoupají a u povrchu vyrůstají a mizí. Na kostkách bubliny přes hranu čelo–pravý bok navazují; na horní a spodní stěně tvoří vlastní pole. Pruhy mají jeden pevný šikmý směr. Přes hranu čelo–pravý bok pokračují rovně (při pohledu zleva se na hraně čelo–levý bok lomí do tvaru V, ale také navazují). Mezi vedle sebe stojícími kostkami je 4cm mezera, ve které může být vidět boční stěna sousední kostky.
 
 Efekt svítí přímo zvolenými barvami, bez stínování. Aby byl v pracovním pohledu vidět tvar, kreslí se obrysy hran (zaškrtávátko **Hrany**); do projekčního výstupu se nedostanou.
 

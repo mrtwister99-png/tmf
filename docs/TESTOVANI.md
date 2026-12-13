@@ -105,6 +105,10 @@ Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nov
 
 Uživatel zjistil, že úprava modré se při přepnutí 1/2 ztratila, a zvolil: úprava se hned ukládá, společné ve všech vzhledech, rozdílné jen v aktivním. Tím se mění dřívější pravidlo „posuvník vzhled nepřepíše“ (platí jen po **Neukládat** nebo bez vyvolaného vzhledu). V okně (viděl Claude): po otevření `m3-cue` aktivní vzhled 1; šířka modré změněná ve 1 platila i ve 2; šířka boku změněná ve 1 zůstala ve 2 původní. Okno se otevírá maximalizované (ověřeno dotazem na Windows).
 
+### Vzor na koulích (po hlášení uživatele, 13. 12. 2026)
+
+Koule s materiálem „Přes sestavu“ se otáčela pod nehybným vzorem a bubliny se na ní roztahovaly. Vzor teď na koulích drží vždy na povrchu a bubliny mají pro kouli vlastní výpočet. V okně (viděl Claude): dvě koule s pruhy a bublinami, rychlost efektu 0; po pootočení animací se vzor posunul s koulí, bubliny byly kulaté a bez švů. **Neověřeno:** stoupání bublin na kouli v pohybu očima člověka, vlastní shadery na kouli.
+
 ### Shaderová dílna (13. 12. 2026)
 
 **Automaticky** ([crates/core/tests/shader.rs](../crates/core/tests/shader.rs), bez GPU): šablony projdou překladem; chyba ukazuje na řádek autora; cykly a vadné deklarace se odmítnou; neúspěšný překlad nezmění text, náhled ani scénu a starší verzi nejde použít; použití změní jen daný materiál, ne čas, klíče ani projektor; dva materiály se stejným shaderem mají vlastní hodnoty; vestavěný efekt dostane kopii; rozdělení sdíleného materiálu; uložení a načtení; vadný shader v souboru se neotevře; změna rychlosti neskočí.

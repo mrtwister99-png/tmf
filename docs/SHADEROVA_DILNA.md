@@ -63,7 +63,7 @@ Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže z
 
 | | |
 |---|---|
-| `s.pos` | poloha v metrech: na objektu vůči středu kostky, přes sestavu v prostoru |
+| `s.pos` | poloha v metrech: na objektu vůči středu kostky, přes sestavu v prostoru (na koulích vždy na objektu) |
 | `s.uv` | poloha na stěně, 0 až 1 |
 | `s.face` | 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z |
 | `s.radius` | vzdálenost od středu stěny (přes sestavu od středu sestavy) |

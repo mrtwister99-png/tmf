@@ -409,6 +409,9 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
                 ui.radio_value(&mut mapping, option, option.label());
             }
         });
+        if mapping == Mapping::Assembly {
+            ui.weak("Na koulích vzor vždy drží na povrchu a točí se s nimi.");
+        }
         if !custom {
             ui.horizontal(|ui| {
                 ui.label("Barva vzoru");

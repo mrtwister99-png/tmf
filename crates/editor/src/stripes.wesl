@@ -11,7 +11,8 @@ import bevy_pbr::render::{
 };
 
 struct FaceEffect {
-    // Barva vzoru (w = efekt: 0 pruhy, 1 bubliny, 2 kolečka) a pozadí,
+    // Barva vzoru (w = efekt: 0 pruhy, 1 bubliny, 2 kolečka, 3 bubliny na
+    // kouli) a pozadí,
     // v lineárním prostoru.
     color: vec4<f32>,
     background: vec4<f32>,
@@ -105,6 +106,43 @@ fn bubble_coverage(point: vec2<f32>, size: f32, phase: f32, footprint: f32) -> f
     return disc - inner * 0.65;
 }
 
+// Bubliny na kouli: body prostorové mřížky stoupají koulí a ten, který je
+// u povrchu, na něm vytvoří přesně kulatou bublinu. Nic se neroztahuje, nemá
+// to švy a u okraje slupky bublina plynule vyrůstá a mizí.
+const SPHERE_RADIUS: f32 = 0.5;
+
+fn sphere_bubble_coverage(local: vec3<f32>, density: f32, size: f32, phase: f32, footprint: f32) -> f32 {
+    let lift = vec3<f32>(0.0, phase, 0.0);
+    let surface = normalize(local) * SPHERE_RADIUS * density;
+    let shell = SPHERE_RADIUS * density;
+    let base = floor(surface - lift);
+    let edge = max(footprint, 1e-5);
+    var coverage = 0.0;
+    for (var x = -1; x <= 1; x++) {
+        for (var y = -1; y <= 1; y++) {
+            for (var z = -1; z <= 1; z++) {
+                var cell = base + vec3<f32>(f32(x), f32(y), f32(z));
+                var wrapped = cell;
+                wrapped.y -= floor(wrapped.y / PERIOD) * PERIOD;
+                let random = hash(wrapped);
+                let feature = cell + 0.5 + (random - 0.5) * 0.7 + lift;
+                // Jak daleko od povrchu bod je (v buňkách).
+                let depth = abs(length(feature) - shell);
+                let grow = 1.0 - smoothstep(0.25, 0.5, depth);
+                if grow <= 0.0 {
+                    continue;
+                }
+                let radius = size * 0.5 * (0.65 + 0.35 * random.x) * grow;
+                let distance = length(surface - normalize(feature) * shell);
+                let disc = clamp((radius - distance) / edge + 0.5, 0.0, 1.0);
+                let inner = clamp((radius * 0.72 - distance) / edge + 0.5, 0.0, 1.0);
+                coverage = max(coverage, disc - inner * 0.65);
+            }
+        }
+    }
+    return coverage;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     // Lokální pozice vrcholu je uložená v UV kanálech meshe.
@@ -140,6 +178,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let pixel = select(pixel_world, pixel_object, on_object);
         let plane = unfold(point, face_index(local));
         coverage = bubble_coverage(plane * density, width, phase, pixel * density);
+    } else if effect > 2.5 {
+        coverage = sphere_bubble_coverage(local, density, width, phase, pixel_object * density);
     } else {
         let radius_object = length(on_face(local, face_index(local)));
         let radius = select(radius_world, radius_object, on_object);

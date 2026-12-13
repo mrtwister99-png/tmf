@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use tms_core::material::{DENSITY, WIDTH};
-use tms_core::{Effect, Face, Mapping, Object, Session};
+use tms_core::{Effect, Face, Mapping, Object, Session, Shape};
 
 /// Nastavení jedné stěny; rozložení odpovídá `FaceEffect` v shaderu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
@@ -52,8 +52,9 @@ impl Plugin for EffectPlugin {
 }
 
 /// Číslo efektu, jak ho čte shader.
-fn effect_index(effect: Effect) -> f32 {
+fn effect_index(effect: Effect, shape: Shape) -> f32 {
     match effect {
+        Effect::Bubbles if shape == Shape::Sphere => 3.0,
         Effect::Stripes => 0.0,
         Effect::Bubbles => 1.0,
         Effect::Circles => 2.0,
@@ -76,13 +77,16 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
         };
         let mapping = match material.mapping {
             _ if material.effect == Effect::Custom => 3.0,
+            // Na kouli vzor vždy drží na povrchu: kdyby stál v prostoru,
+            // otáčení by na kulatém tvaru nebylo vidět.
+            _ if object.shape == Shape::Sphere => 1.0,
             Mapping::Object => 1.0,
             Mapping::Assembly => 2.0,
         };
         uniform.faces[face.shader_index()] = FaceEffect {
             color: linear(material.color)
                 .truncate()
-                .extend(effect_index(material.effect)),
+                .extend(effect_index(material.effect, object.shape)),
             background: linear(material.background),
             settings: Vec4::new(
                 session.param(&id, DENSITY),

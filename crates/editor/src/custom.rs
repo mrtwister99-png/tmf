@@ -200,7 +200,12 @@ fn object_layers(
             colors: &|name| material.colors.get(name).copied().unwrap_or_default(),
             time: session.effect_time(),
             phase: session.phase(&material.id),
-            mapping: material.mapping,
+            // Na kouli vzor vždy drží na povrchu (viz `effect.rs`).
+            mapping: if object.shape == Shape::Sphere {
+                Mapping::Object
+            } else {
+                material.mapping
+            },
         });
         let index = match layers.iter().position(|(k, _)| *k == key) {
             Some(index) => index,
