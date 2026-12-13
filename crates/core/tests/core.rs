@@ -8,7 +8,7 @@ use tms_core::material::{DENSITY, SPEED, WIDTH};
 use tms_core::math::{Pose, quat_from_deg};
 use tms_core::timeline::{evaluate, evaluate_xform, insert};
 use tms_core::{
-    Face, GroupDelta, Keyframe, Mapping, Mode, Project, ProjectError, Session, Shape, Xform,
+    Effect, Face, GroupDelta, Keyframe, Mapping, Mode, Project, ProjectError, Session, Shape, Xform,
 };
 
 const TOP_RIGHT: &str = "cube-top-right";
@@ -214,7 +214,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 5", "\"version\": 99"),
+            good.replace("\"version\": 6", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -693,7 +693,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 5);
+    assert_eq!(reopened.project.version, 6);
     assert_eq!(
         reopened
             .project
@@ -981,7 +981,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 5", "\"version\": 3");
+    let old = text.replace("\"version\": 6", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1318,4 +1318,125 @@ fn cue_example_has_two_different_looks_on_an_animated_cube() {
     assert_eq!(face(&s, Face::Front), front);
     let other = face(&s, Face::Right);
     assert!(other.1 > side.1 * 3.0 && other.2 > side.2 * 3.0);
+}
+
+/// Jeden materiál se třemi pozicemi: pruhy, bubliny, kolečka.
+fn three_presets() -> (Session, String) {
+    let (mut s, blue, _) = cue_scene();
+    s.save_preset(&blue, 1);
+    // Další pozice začíná jako kopie a úpravy jdou už jen do ní.
+    s.save_preset(&blue, 2);
+    s.set_effect(&blue, Effect::Bubbles);
+    s.project.material_mut(&blue).unwrap().color = [9, 8, 7];
+    s.save_preset(&blue, 3);
+    s.set_effect(&blue, Effect::Circles);
+    s.commit_history();
+    (s, blue)
+}
+
+#[test]
+fn every_material_keeps_nine_of_its_own_looks() {
+    let dir = TempDir::new("presets");
+    let (mut s, blue) = three_presets();
+    let effect = |s: &Session| s.project.material(&blue).unwrap().effect;
+    s.set_mode(Mode::Animation);
+    s.play();
+    s.tick(0.5);
+    s.tick_effects(0.4);
+    let (time, phase) = (s.time(), s.phase(&blue));
+    for (slot, wanted) in [
+        (1, Effect::Stripes),
+        (2, Effect::Bubbles),
+        (3, Effect::Circles),
+        (1, Effect::Stripes),
+    ] {
+        assert!(s.recall_preset(&blue, slot));
+        assert_eq!(effect(&s), wanted);
+    }
+    assert_eq!(s.time(), time);
+    assert!(s.is_playing());
+    assert_eq!(s.phase(&blue), phase);
+    assert!(!s.recall_preset(&blue, 7));
+
+    // Posuvník se uloží jen do aktivní pozice.
+    s.set_live(&blue, SPEED, 2.0);
+    s.commit_history();
+    s.recall_preset(&blue, 2);
+    assert_eq!(
+        s.param(&blue, SPEED),
+        Effect::Bubbles.param(SPEED).unwrap().default
+    );
+    s.recall_preset(&blue, 1);
+    assert_eq!(s.param(&blue, SPEED), 2.0);
+    s.recall_preset(&blue, 2);
+    assert_eq!(s.project.material(&blue).unwrap().color, [9, 8, 7]);
+
+    // Uložení, otevření a stejné pozice.
+    let path = dir.path("v6.tms.json");
+    s.save_as(&path).unwrap();
+    let mut reopened = Session::default();
+    reopened.open(&path).unwrap();
+    assert_eq!(reopened.project, s.project);
+    assert_eq!(reopened.active_look(), None);
+    assert!(reopened.recall_preset(&blue, 3));
+    assert_eq!(
+        reopened.project.material(&blue).unwrap().effect,
+        Effect::Circles
+    );
+    assert!(!reopened.is_dirty(), "přepnutí není neuložená změna");
+
+    // Smazání pozice nepřečísluje ostatní.
+    reopened.delete_preset(&blue, 2);
+    let material = reopened.project.material(&blue).unwrap();
+    let slots: Vec<u8> = material.presets.iter().map(|p| p.slot).collect();
+    assert_eq!(slots, [1, 3]);
+    assert!(reopened.project.validate().is_ok());
+}
+
+#[test]
+fn material_presets_and_scene_looks_do_not_overwrite_each_other() {
+    let (mut s, blue) = three_presets();
+    s.recall_preset(&blue, 1);
+    s.capture_look(None).unwrap();
+    s.recall_look(1);
+    // Přepnutí pozice materiálu vzhled sestavy nezmění.
+    s.recall_preset(&blue, 2);
+    assert_eq!(s.active_look(), None);
+    s.commit_history();
+    assert_eq!(
+        s.project.look(1).unwrap().material(&blue).unwrap().effect,
+        Effect::Stripes
+    );
+    // Vyvolání vzhledu nepřepíše pozice materiálu.
+    s.recall_look(1);
+    let material = s.project.material(&blue).unwrap();
+    assert_eq!(material.effect, Effect::Stripes);
+    assert_eq!(material.preset, None);
+    assert_eq!(material.preset_at(2).unwrap().effect, Effect::Bubbles);
+    assert!(s.project.validate().is_ok());
+}
+
+#[test]
+fn bad_presets_and_old_versions_are_rejected() {
+    let (s, _) = three_presets();
+    let invalid = |change: &dyn Fn(&mut Project)| {
+        let mut p = s.project.clone();
+        change(&mut p);
+        assert!(p.validate().is_err());
+    };
+    invalid(&|p| p.materials[0].presets[0].slot = 10);
+    invalid(&|p| p.materials[0].preset = Some(9));
+    invalid(&|p| {
+        p.materials[0].presets[1]
+            .params
+            .insert(DENSITY.into(), 100.0);
+    });
+    let text = s.project.to_json().unwrap();
+    let old = text.replace("\"version\": 6", "\"version\": 5");
+    assert!(Project::from_json(&old).is_err());
+    for effect in Effect::ALL {
+        for def in effect.params() {
+            assert!((def.min..=def.max).contains(&def.default), "{effect:?}");
+        }
+    }
 }

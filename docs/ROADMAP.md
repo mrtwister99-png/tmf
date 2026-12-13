@@ -44,7 +44,7 @@ Pruhy, materiály s parametry, mapování na objektu a přes sestavu, přiřazen
 
 ## M3 – Příprava show: hotové jsou vzhledy
 
-Devět pozic vzhledů s přepínáním klávesami je hotových (ruční ověření viz [TESTOVANI.md](TESTOVANI.md)). Omezení: přechod je jen okamžitý střih; vzhled neodkazuje na animační klip; nelze zamknout vzhled proti nechtěné úpravě při hraní (jen tlačítkem Neukládat); pozice nelze přesouvat.
+Devět pozic na každý materiál (efekty Pruhy, Bubliny, Kolečka) a devět vzhledů celé sestavy s přepínáním klávesami je hotových (ruční ověření viz [TESTOVANI.md](TESTOVANI.md)). Omezení: přechod je jen okamžitý střih; vzhled neodkazuje na animační klip; nelze zamknout vzhled proti nechtěné úpravě při hraní (jen tlačítkem Neukládat); pozice nelze přesouvat.
 
 
 

@@ -9,14 +9,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::look::{LOOK_SLOTS, Look};
-use crate::material::{Face, Material};
+use crate::material::{Effect, Face, Material};
 use crate::math::Xform;
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
-/// vzhledy. Starší soubory se otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 5;
+/// vzhledy, verze 6 bubliny, kolečka a pozice materiálů. Starší soubory se
+/// otevřou a uloží jako aktuální verze.
+pub const FORMAT_VERSION: u32 = 6;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -412,7 +413,15 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
-            check(project.looks.is_empty(), || {
+            let plain = |m: &Material| {
+                m.effect == Effect::Stripes && m.presets.is_empty() && m.preset.is_none()
+            };
+            check(
+                project.materials.iter().all(plain)
+                    && project.looks.iter().all(|l| l.materials.iter().all(plain)),
+                || "verze starší než 6 nové efekty ani pozice materiálů neobsahují.".into(),
+            )?;
+            check(project.version >= 5 || project.looks.is_empty(), || {
                 "verze starší než 5 vzhledy neobsahují.".into()
             })?;
             check(
@@ -484,6 +493,25 @@ fn syntax_error(e: serde_json::Error) -> ProjectError {
 }
 
 fn check_material(material: &Material) -> Result<(), ProjectError> {
+    let mut slots = HashSet::new();
+    for preset in &material.presets {
+        check(
+            (1..=LOOK_SLOTS).contains(&preset.slot) && slots.insert(preset.slot),
+            || {
+                format!(
+                    "materiál „{}“: neplatná nebo opakovaná pozice {}.",
+                    material.name, preset.slot
+                )
+            },
+        )?;
+        let mut as_material = material.without_presets();
+        as_material.apply(preset);
+        check_material(&as_material)?;
+    }
+    check(
+        material.preset.is_none_or(|slot| slots.contains(&slot)),
+        || format!("materiál „{}“ ukazuje na prázdnou pozici.", material.name),
+    )?;
     check(!material.name.trim().is_empty(), || {
         format!("materiál „{}“ má prázdný název.", material.id)
     })?;

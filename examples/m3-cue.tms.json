@@ -1,6 +1,6 @@
 {
   "format": "tms-project",
-  "version": 5,
+  "version": 6,
   "clip": {
     "duration_s": 4.0,
     "loop": true
@@ -133,7 +133,70 @@
         "density": 1.0,
         "speed": 0.25,
         "width": 0.7
-      }
+      },
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            10,
+            30,
+            90
+          ],
+          "params": {
+            "density": 1.0,
+            "speed": 0.25,
+            "width": 0.7
+          }
+        },
+        {
+          "slot": 2,
+          "effect": "bubbles",
+          "mapping": "object",
+          "color": [
+            120,
+            220,
+            255
+          ],
+          "background": [
+            10,
+            30,
+            90
+          ],
+          "params": {
+            "density": 3.0,
+            "speed": 0.5,
+            "width": 0.8
+          }
+        },
+        {
+          "slot": 3,
+          "effect": "circles",
+          "mapping": "object",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            10,
+            30,
+            90
+          ],
+          "params": {
+            "density": 4.0,
+            "speed": 0.5,
+            "width": 0.35
+          }
+        }
+      ],
+      "preset": 1
     },
     {
       "id": "material-2",
@@ -154,7 +217,70 @@
         "density": 4.0,
         "speed": 0.2,
         "width": 0.15
-      }
+      },
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            255,
+            70,
+            40
+          ],
+          "background": [
+            30,
+            6,
+            6
+          ],
+          "params": {
+            "density": 4.0,
+            "speed": 0.2,
+            "width": 0.15
+          }
+        },
+        {
+          "slot": 2,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            255,
+            70,
+            40
+          ],
+          "background": [
+            30,
+            6,
+            6
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 2.2,
+            "width": 0.75
+          }
+        },
+        {
+          "slot": 3,
+          "effect": "bubbles",
+          "mapping": "object",
+          "color": [
+            255,
+            190,
+            40
+          ],
+          "background": [
+            30,
+            6,
+            6
+          ],
+          "params": {
+            "density": 4.0,
+            "speed": 1.2,
+            "width": 0.75
+          }
+        }
+      ],
+      "preset": 1
     }
   ],
   "looks": [

@@ -1,9 +1,10 @@
-//! Vzhledy 1–9: lišta pozic, akce nad nimi a klávesy horní číselné řady.
+//! Pozice materiálu a vzhledy celé sestavy (1–9) a klávesy horní číselné řady.
 
 use bevy::prelude::{ButtonInput, KeyCode, Res, ResMut};
 use bevy_egui::egui::text::{CCursor, CCursorRange};
 use bevy_egui::egui::{self, Color32, Key, RichText, Ui};
 use tms_core::look::LOOK_SLOTS;
+use tms_core::{Effect, Session};
 
 use crate::actions::{Action, Editor, View};
 
@@ -25,7 +26,8 @@ pub struct LookPanel {
     pub confirm_delete: Option<u8>,
 }
 
-/// V Monster módu vyvolá horní číselná řada vzhled. Čte se fyzická poloha
+/// V Monster módu přepne horní číselná řada pozici materiálu, který ovládají
+/// posuvníky; se Shiftem vyvolá vzhled celé sestavy. Čte se fyzická poloha
 /// klávesy, takže nezáleží na rozložení (česká `+ěščřžýáí` = 1–9), Shiftu ani
 /// Num Locku; numerický blok jsou jiné klávesy. Držení akci neopakuje.
 pub fn look_keys(keys: Res<ButtonInput<KeyCode>>, mut editor: ResMut<Editor>) {
@@ -55,11 +57,79 @@ pub fn look_keys(keys: Res<ButtonInput<KeyCode>>, mut editor: ResMut<Editor>) {
         KeyCode::Digit8,
         KeyCode::Digit9,
     ];
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     for (slot, key) in (1..=LOOK_SLOTS).zip(DIGITS) {
         if keys.just_pressed(key) {
-            editor.queue.push(Action::RecallLook(slot));
+            editor.queue.push(if shift {
+                Action::RecallLook(slot)
+            } else {
+                Action::RecallPreset(slot)
+            });
         }
     }
+}
+
+/// Devět pozic aktivního materiálu: klik na obsazenou přepne, klik na
+/// prázdnou do ní uloží současnou podobu.
+pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
+    let Some(material) = editor.session.project.material(id) else {
+        return;
+    };
+    let current = material.preset;
+    ui.horizontal_wrapped(|ui| {
+        for slot in 1..=LOOK_SLOTS {
+            let preset = material.preset_at(slot);
+            let text = match preset {
+                Some(preset) => {
+                    let [r, g, b] = preset.color;
+                    RichText::new(format!("{slot} · {}", preset.effect.label()))
+                        .color(Color32::from_rgb(r, g, b))
+                        .strong()
+                }
+                None => RichText::new(format!("{slot} · prázdná")).weak(),
+            };
+            let hint = if preset.is_some() {
+                "Přepnout na tuto pozici (klávesa v Monster módu)"
+            } else {
+                "Uložit sem současnou podobu materiálu"
+            };
+            let button = egui::Button::selectable(current == Some(slot), text);
+            if ui.add(button).on_hover_text(hint).clicked() {
+                editor.queue.push(if preset.is_some() {
+                    Action::RecallPreset(slot)
+                } else {
+                    Action::SavePreset(slot)
+                });
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| match current {
+        Some(slot) => {
+            ui.colored_label(ACCENT, format!("Úpravy se ukládají do pozice {slot}."));
+            if ui.small_button(format!("Smazat pozici {slot}")).clicked() {
+                editor.queue.push(Action::DeletePreset(slot));
+            }
+        }
+        None => {
+            ui.weak("Klikni na prázdnou pozici a podoba se do ní uloží.");
+        }
+    });
+}
+
+/// Volba efektu materiálu.
+pub fn effect_row(ui: &mut Ui, session: &mut Session, id: &str) {
+    let Some(effect) = session.project.material(id).map(|m| m.effect) else {
+        return;
+    };
+    ui.horizontal(|ui| {
+        ui.label("Efekt:");
+        for option in Effect::ALL {
+            let text = RichText::new(option.label()).size(15.0).strong();
+            if ui.selectable_label(effect == option, text).clicked() {
+                session.set_effect(id, option);
+            }
+        }
+    });
 }
 
 pub fn looks_bar(ui: &mut Ui, editor: &mut Editor) {

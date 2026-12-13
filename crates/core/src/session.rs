@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
-use crate::material::{Face, Material, PALETTE};
+use crate::material::{Effect, Face, Material, PALETTE};
 use crate::math::{Pose, Xform};
 use crate::project::{
     Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
@@ -65,6 +65,10 @@ struct GroupEdit {
     start: Vec<(String, Xform)>,
     delta: GroupDelta,
 }
+
+/// Po kolika periodách se fáze efektu opakuje. Celé číslo, takže pruhy i
+/// kruhy navazují; náhodné bubliny se opakují po stejném počtu buněk.
+const PHASE_PERIOD: f64 = 1024.0;
 
 /// Nejvyšší počet kroků Zpět.
 const MAX_HISTORY: usize = 200;
@@ -143,7 +147,11 @@ impl Session {
     pub fn open(&mut self, path: &Path) -> Result<(), ProjectError> {
         let project = Project::load(path)?;
         *self = Self::with_project(project, Some(path.to_path_buf()));
-        self.active = self.matching_look();
+        self.active = if self.project.materials.iter().any(|m| m.preset.is_some()) {
+            None
+        } else {
+            self.matching_look()
+        };
         self.committed.1 = self.active;
         Ok(())
     }
@@ -170,6 +178,7 @@ impl Session {
     /// aktivního vzhledu. Editor to volá, jakmile uživatel pustí myš a
     /// klávesy, takže celé tažení posuvníku je jediný krok.
     pub fn commit_history(&mut self) {
+        self.sync_presets();
         self.sync_look();
         if self.project == self.committed.0 {
             return;
@@ -807,7 +816,12 @@ impl Session {
     /// Zásah posuvníkem. Je-li aktivní vzhled, hodnota se zapíše do materiálu
     /// (a tím do vzhledu); jinak je jen dočasná.
     pub fn set_live(&mut self, id: &str, key: &str, value: f32) {
-        if self.active.is_some() {
+        let stored = self.active.is_some()
+            || self
+                .project
+                .material(id)
+                .is_some_and(|m| m.preset.is_some());
+        if stored {
             self.set_default_param(id, key, value);
             return;
         }
@@ -887,12 +901,122 @@ impl Session {
         for (id, rate_param) in ids {
             let rate = f64::from(self.param(&id, rate_param));
             let phase = self.phases.entry(id).or_insert(0.0);
-            *phase = (*phase + rate * dt).rem_euclid(1.0);
+            *phase = (*phase + rate * dt).rem_euclid(PHASE_PERIOD);
         }
     }
 
     pub fn phase(&self, id: &str) -> f64 {
         self.phases.get(id).copied().unwrap_or(0.0)
+    }
+
+    // --- pozice materiálu ---------------------------------------------------
+
+    /// Zapíše současnou podobu materiálů do pozic, do kterých se ukládá.
+    fn sync_presets(&mut self) {
+        for material in &mut self.project.materials {
+            let Some(slot) = material.preset else {
+                continue;
+            };
+            let current = material.snapshot(slot);
+            if material.preset_at(slot) == Some(&current) {
+                continue;
+            }
+            material.presets.retain(|p| p.slot != slot);
+            material.presets.push(current);
+            material.presets.sort_by_key(|p| p.slot);
+        }
+    }
+
+    /// Změní efekt materiálu; parametry dostanou výchozí hodnoty nového.
+    pub fn set_effect(&mut self, id: &str, effect: Effect) {
+        let Some(material) = self.project.material_mut(id) else {
+            return;
+        };
+        if material.effect != effect {
+            material.effect = effect;
+            material.params = effect.default_params();
+            self.live.remove(id);
+        }
+    }
+
+    /// Uloží současnou podobu (i s živými hodnotami) do pozice a dál do ní
+    /// ukládá úpravy.
+    pub fn save_preset(&mut self, id: &str, slot: u8) {
+        if !(1..=LOOK_SLOTS).contains(&slot) {
+            return;
+        }
+        // Nejdřív dopsat rozdělané úpravy tam, kam patří dosud.
+        self.commit_history();
+        let values: Vec<(String, f32)> = match self.project.material(id) {
+            Some(material) => material
+                .effect
+                .params()
+                .iter()
+                .map(|def| (def.key.to_owned(), self.param(id, def.key)))
+                .collect(),
+            None => return,
+        };
+        let Some(material) = self.project.material_mut(id) else {
+            return;
+        };
+        material.params.extend(values);
+        material.preset = Some(slot);
+        self.live.remove(id);
+        self.active = None;
+        self.commit_history();
+    }
+
+    /// Přepne materiál na uloženou pozici. Prázdná pozice neudělá nic. Vzhled
+    /// sestavy se tím odpojí, aby ho přepínání materiálu nepřepsalo.
+    pub fn recall_preset(&mut self, id: &str, slot: u8) -> bool {
+        let exists = |s: &Self| {
+            s.project
+                .material(id)
+                .and_then(|m| m.preset_at(slot))
+                .is_some()
+        };
+        if !exists(self) {
+            return false;
+        }
+        self.commit_history();
+        self.active = None;
+        let clean = !self.is_dirty();
+        // Podoba, která není v žádné pozici, musí jít vrátit.
+        let keep_undo = self.project.material(id).is_some_and(|m| {
+            m.preset.is_none() && !m.presets.iter().any(|p| m.snapshot(p.slot) == *p)
+        });
+        let Some(material) = self.project.material_mut(id) else {
+            return false;
+        };
+        let Some(preset) = material.preset_at(slot).cloned() else {
+            return false;
+        };
+        material.apply(&preset);
+        material.preset = Some(slot);
+        self.live.remove(id);
+        if clean {
+            self.saved = self.project.clone();
+        }
+        let current = (self.project.clone(), self.active);
+        if keep_undo && current.0 != self.committed.0 {
+            let previous = std::mem::replace(&mut self.committed, current);
+            self.undo.push(previous);
+            self.redo.clear();
+        } else {
+            self.committed = current;
+        }
+        true
+    }
+
+    /// Smaže pozici; materiál vypadá dál stejně a ostatní čísla zůstanou.
+    pub fn delete_preset(&mut self, id: &str, slot: u8) {
+        self.commit_history();
+        if let Some(material) = self.project.material_mut(id) {
+            material.presets.retain(|p| p.slot != slot);
+            if material.preset == Some(slot) {
+                material.preset = None;
+            }
+        }
     }
 
     // --- vzhledy -----------------------------------------------------------
@@ -937,7 +1061,7 @@ impl Session {
         let mut materials: Vec<Material> = Vec::new();
         for material in &self.project.materials {
             if used(&material.id) && materials.iter().all(|m| m.id != material.id) {
-                let mut copy = material.clone();
+                let mut copy = material.without_presets();
                 for def in copy.effect.params() {
                     copy.params
                         .insert(def.key.to_owned(), self.param(&material.id, def.key));
@@ -1025,6 +1149,11 @@ impl Session {
             return false;
         };
         let look = self.current_look(slot, name);
+        for material in &look.materials {
+            if let Some(shown) = self.project.material_mut(&material.id) {
+                shown.preset = None;
+            }
+        }
         self.put_look(look);
         self.active = Some(slot);
         true
@@ -1048,9 +1177,10 @@ impl Session {
         for wanted in &look.materials {
             match self.project.material_mut(&wanted.id) {
                 Some(material) => {
-                    let name = std::mem::take(&mut material.name);
-                    *material = wanted.clone();
-                    material.name = name;
+                    // Pozice materiálu zůstanou, jen se do nich přestane ukládat.
+                    let preset = wanted.snapshot(0);
+                    material.apply(&preset);
+                    material.preset = None;
                 }
                 None => self.project.materials.push(wanted.clone()),
             }

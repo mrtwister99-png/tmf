@@ -28,11 +28,15 @@ Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každ�
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
 
+## Pozice materiálu
+
+`Material::presets` drží až 9 podob (`Preset`), `Material::preset` říká, do které se ukládá. `Session::sync_presets` (z `commit_history`) zapisuje současnou podobu jen do té jedné. `recall_preset` a `save_preset` odpojí aktivní vzhled sestavy; `recall_look` naopak nastaví `preset = None`, takže se cíle ukládání nepřekrývají. Vzhledy sestavy kopie materiálů pozice nenesou.
+
 ## Vzhledy
 
 `look::Look` = pozice, název, **vlastní kopie použitých materiálů** s tehdejšími hodnotami a přiřazení objektům a stěnám; ukládá se v `Project::looks`. Vyvolání (`Session::recall_look`) zapíše materiály a přiřazení vzhledu do scény a nastaví `active`; renderování čte jen scénu. `Session::sync_look` (volá ho `commit_history`, tedy editor po puštění myši a kláves) porovná scénu s aktivním vzhledem, uloží do něj rozdíl a přes `Look::follow` ho přenese i do vzhledů, které měly stejnou hodnotu. Zachycení aktivní vzhled nenastavuje. Historie Zpět nese s projektem i `active`, aby se obnovená scéna nezapsala do jiného vzhledu. Přepnutí samo není neuložená změna ani krok Zpět (výjimka: scéna, která neodpovídá žádnému vzhledu, se dá vrátit).
 
-Klávesy čte `looks_ui::look_keys` z `ButtonInput<KeyCode>` (`Digit1`–`Digit9`), tedy podle fyzické polohy, a řadí stejnou akci `Action::RecallLook` jako tlačítko.
+Klávesy čte `looks_ui::look_keys` z `ButtonInput<KeyCode>` (`Digit1`–`Digit9`), tedy podle fyzické polohy, a řadí stejnou akci jako tlačítko: `Action::RecallPreset`, se Shiftem `Action::RecallLook`.
 
 ## Historie, objekty a pohledy
 
@@ -124,6 +128,6 @@ Ruční řízení projektoru (`camera::fly`, `camera::look`) mění přímo `pro
 
 ## Kam se připojí další etapy
 
-- **Další efekty a vlastní shadery (M3):** přidat variantu `Effect` s tabulkou parametrů a větev ve vykreslení. Dnes umí uniform i shader jen Pruhy; import a editace shaderů za běhu s návratem k poslední funkční verzi budou potřebovat jiný způsob načítání.
+- **Další efekty a vlastní shadery:** přidat variantu `Effect` s tabulkou parametrů, číslo v `effect.rs` a větev v `stripes.wesl` (uniform ho nese v `color.w`). Import a editace shaderů za běhu s návratem k poslední funkční verzi budou potřebovat jiný způsob načítání.
 - **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité živé parametry se mění přes `Session::set_live`; gamepad je může volat stejně jako posuvníky.
 - **Výstup na druhý displej (M4):** projektorová kamera už kreslí do samostatné textury v daném rozlišení; přibude okno, které ji zobrazí na celou plochu.

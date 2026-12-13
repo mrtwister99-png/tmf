@@ -33,7 +33,7 @@ Tím jsou potvrzené jen tyto kroky. Ostatní scénáře v tomto dokumentu člov
 | # | Postup | Očekávaný výsledek |
 |---|---|---|
 | A | Otevřít starší projekt s animací dvou objektů, přehrát | bílé kostky, původní pohyb |
-| B | Označit oba, záložka Materiál, **+ Nové pruhy**, **Přiřadit**, mapování Přes sestavu; obletět pracovní kamerou | pruh pokračuje z čela přes hranu na bok; projekce se nemění a vzor po povrchu neklouže |
+| B | Označit oba, záložka Materiál, **+ Nový materiál**, **Přiřadit**, mapování Přes sestavu; obletět pracovní kamerou | pruh pokračuje z čela přes hranu na bok; projekce se nemění a vzor po povrchu neklouže |
 | C | Přehrát (se Smyčkou), **Monster mód**, Rychlost na 0 a zpět | pruhy se zastaví a rozběhnou bez skoku, kostky se hýbou dál |
 | D | Zpět, označit jednu kostku, **Duplikovat**, změnit barvu, vybrat stěnu, **Přepsat stěnu**, pak **Odebrat přepsání** | změní se jen ta stěna; po odebrání původní vzhled |
 | E | V Monster módu změnit hodnotu, **Použít jako výchozí**, **Uložit jako** nový soubor, zavřít, otevřít | stejné animace, materiály, stěna i pohled projektoru |
@@ -54,7 +54,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 | 8 | Otevřít soubor s obsahem `{ poskozeny` | červená chybová zpráva, projekt beze změny |
 | 9 | Nový, Animace, klíč v 0; čas 5 s, Měřítko – Vše na 2, klíč, přehrát | bez stisku tlačítka klíč nevznikne; s klíči v 0 a 5 s se kostka plynule zvětšuje |
 | 15 | Přetáhnout kosočtverec na jiný čas, pak na obsazený; prodloužit klip **+5 s** a zkusit zkrátit pod poslední klíč | klíč se přesune; obsazený čas a zkrácení aplikace odmítne se zprávou |
-| 14 | Krychli v panelu Materiál dát každé stěně jiný materiál (i **+ Nové pruhy**), uložit a otevřít; v Monster módu přepínat materiály tlačítky a klávesami 1–9 a šipkami měnit hodnoty | stěny drží své materiály; živé hodnoty zůstávají u svých materiálů |
+| 14 | Krychli v panelu Materiál dát každé stěně jiný materiál (i **+ Nový materiál**), uložit a otevřít; v Monster módu přepínat materiály tlačítky a šipkami měnit hodnoty | stěny drží své materiály; živé hodnoty zůstávají u svých materiálů |
 | 12 | Přidat kouli, posunout šipkou ▶, `Ctrl+Z`, `Ctrl+Y`; duplikovat, přejmenovat dvojklikem, smazat a vrátit | každý krok se vrátí a zopakuje |
 | 13 | Přepínat záložky Pracovní pohled / Projekční výstup / Monster mód | vždy jedna scéna; Monster bez materiálu napíše, co chybí |
 | 11 | Horní levé dát měřítko 0,5; označit ji i Horní pravou, vytvořit skupinu, Velikost `100`, pak `0` | měřítka 1 a 2, po `0` zpět 0,5 a 1 |
@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (46 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (49 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -99,11 +99,21 @@ Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nov
 
 **Neověřeno na skutečné české klávesnici.** Klávesy posílal testovací kód jako události Bevy (fyzická `Digit1`/`Digit2`/`Digit3`, napsaný znak `+`/`ě`/`š`), ne hardware. Klávesy 4–9, skutečné držení klávesy a Num Lock nezkoušel nikdo.
 
-- [ ] Na české klávesnici: `+ ě š č ř ž ý á í` v Monster módu vyvolají pozice 1–9, držení neopakuje, numerický blok nic nedělá.
+- [ ] Na české klávesnici: `Shift` + `+ ě š č ř ž ý á í` v Monster módu vyvolají vzhledy 1–9, držení neopakuje, numerický blok nic nedělá.
 
 ### Ukládání úprav do vzhledů (po hlášení uživatele, 13. 12. 2026)
 
 Uživatel zjistil, že úprava modré se při přepnutí 1/2 ztratila, a zvolil: úprava se hned ukládá, společné ve všech vzhledech, rozdílné jen v aktivním. Tím se mění dřívější pravidlo „posuvník vzhled nepřepíše“ (platí jen po **Neukládat** nebo bez vyvolaného vzhledu). V okně (viděl Claude): po otevření `m3-cue` aktivní vzhled 1; šířka modré změněná ve 1 platila i ve 2; šířka boku změněná ve 1 zůstala ve 2 původní. Okno se otevírá maximalizované (ověřeno dotazem na Windows).
+
+### Pozice materiálu, bubliny a kolečka (13. 12. 2026)
+
+**Automaticky:** přepínání tří pozic jednoho materiálu beze změny času, přehrávání a fáze; posuvník jen do aktivní pozice; uložení a otevření verze 6; smazání nepřečísluje; vzhled sestavy a pozice se nepřepisují; odmítnutí vadných pozic a nových efektů ve starší verzi.
+
+**V okně (viděl Claude na snímcích, klávesy poslané testovacím kódem jako události Bevy):** ukázka `m3-cue`; `ě` a `š` přepnuly modré čelo na bubliny a kolečka, červený bok měl vlastní pozice; klik na prázdnou pozici 4 ji uložil a volba Bubliny se projevila; `Shift+2` vyvolal vzhled; panel Materiál ukazuje pozice a efekt.
+
+**Neověřeno:** skutečná česká klávesnice, pozice 5–9, koule s novými efekty, mapování Přes sestavu u bublin a koleček, uložení a otevření pozic přes dialog (kryje test bez dialogu).
+
+- [ ] Na české klávesnici: `+ ě š č ř ž ý á í` v Monster módu přepínají pozice vybraného materiálu.
 
 ### Ruční klíče, přesun klíče a délka klipu (13. 12. 2026, stejným způsobem, viděl Claude)
 

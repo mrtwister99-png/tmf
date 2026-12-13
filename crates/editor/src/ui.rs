@@ -58,8 +58,10 @@ pub fn draw(
 
     if editor.view == View::Monster {
         Panel::bottom("monster")
-            .exact_size(340.0)
-            .show(&mut root, |ui| monster_panel(ui, editor));
+            .exact_size(400.0)
+            .show(&mut root, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| monster_panel(ui, editor));
+            });
         egui::CentralPanel::default().show(&mut root, |ui| {
             projector_image(ui, projector_texture, resolution, Sense::hover(), true);
         });

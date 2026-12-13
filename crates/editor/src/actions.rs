@@ -30,6 +30,10 @@ pub enum Action {
     CreateGroup,
     ResetProjector,
     SetView(View),
+    /// Přepne pozici materiálu, který ovládají posuvníky.
+    RecallPreset(u8),
+    SavePreset(u8),
+    DeletePreset(u8),
     /// Zobrazí vzhled v dané pozici (klávesa i tlačítko).
     RecallLook(u8),
     CaptureLook,
@@ -301,6 +305,25 @@ impl Editor {
                     self.flying = false;
                 }
                 self.view = view;
+            }
+            Action::RecallPreset(slot) => {
+                // Prázdná pozice nechá obraz beze změny.
+                if let Some(id) = self.materials.active.clone()
+                    && self.session.recall_preset(&id, slot)
+                {
+                    self.status = None;
+                }
+            }
+            Action::SavePreset(slot) => {
+                if let Some(id) = self.materials.active.clone() {
+                    self.session.save_preset(&id, slot);
+                    self.info(format!("Uloženo do pozice {slot}."));
+                }
+            }
+            Action::DeletePreset(slot) => {
+                if let Some(id) = self.materials.active.clone() {
+                    self.session.delete_preset(&id, slot);
+                }
             }
             Action::RecallLook(slot) => {
                 // Prázdná pozice nechá obraz i výběr beze změny.

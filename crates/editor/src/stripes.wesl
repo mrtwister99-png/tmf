@@ -1,4 +1,4 @@
-// Efekt „Pruhy“. Syntaxe WGSL; `import` je rozšíření WESL, které Bevy 0.20
+// Efekty „Pruhy“, „Bubliny“ a „Kolečka“. Syntaxe WGSL; `import` je rozšíření WESL, které Bevy 0.20
 // vyžaduje pro napojení na svou PBR pipeline.
 //
 // Kostka bez materiálu (nebo stěna bez efektu) se vykreslí jako dosud, bíle a
@@ -11,10 +11,11 @@ import bevy_pbr::render::{
 };
 
 struct FaceEffect {
-    // Barva pruhu a pozadí v lineárním prostoru.
+    // Barva vzoru (w = efekt: 0 pruhy, 1 bubliny, 2 kolečka) a pozadí,
+    // v lineárním prostoru.
     color: vec4<f32>,
     background: vec4<f32>,
-    // x: pruhů na metr, y: šířka pruhu (podíl periody), z: fáze (0..1),
+    // x: period na metr, y: šířka / velikost, z: fáze (0..1024),
     // w: mapování – 0 bez efektu, 1 na objektu, 2 přes sestavu.
     settings: vec4<f32>,
 }
@@ -51,6 +52,59 @@ fn stripe_coverage(field: f32, width: f32, footprint: f32) -> f32 {
     return clamp((center - distance) / max(footprint, 1e-5) + 0.5, 0.0, 1.0);
 }
 
+// Středisko kruhů při mapování přes sestavu (střed výchozí sestavy).
+const ASSEMBLY_CENTRE: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
+// Musí odpovídat periodě fáze v jádře.
+const PERIOD: f32 = 1024.0;
+
+fn hash(cell: vec3<f32>) -> vec3<f32> {
+    var p = fract(cell * vec3<f32>(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+// Rozvinutí povrchu do roviny. Na bočních stěnách je vodorovná souřadnice
+// x − z, takže vzor pokračuje z čela přes hranu na pravý bok stejně jako
+// pruhy; horní a spodní stěna používají x, z.
+fn unfold(p: vec3<f32>, face: i32) -> vec2<f32> {
+    if face == 2 || face == 3 {
+        return vec2<f32>(p.x, p.z);
+    }
+    return vec2<f32>(p.x - p.z, p.y);
+}
+
+// Poloha na stěně vůči jejímu středu – kruhy na objektu se šíří ze středu
+// každé stěny.
+fn on_face(p: vec3<f32>, face: i32) -> vec2<f32> {
+    if face == 0 || face == 1 {
+        return p.zy;
+    }
+    if face == 2 || face == 3 {
+        return p.xz;
+    }
+    return p.xy;
+}
+
+// Bubliny: v každé buňce roviny jedna bublina náhodné velikosti a polohy,
+// celé pole stoupá.
+fn bubble_coverage(point: vec2<f32>, size: f32, phase: f32, footprint: f32) -> f32 {
+    let q = point + vec2<f32>(0.37, 0.19 - phase);
+    var cell = floor(q);
+    let local = fract(q) - 0.5;
+    // Po celé periodě fáze se buňky opakují, takže vzor neskočí.
+    cell.y -= floor(cell.y / PERIOD) * PERIOD;
+    let random = hash(vec3<f32>(cell, 7.0));
+    let radius = size * 0.5 * (0.65 + 0.35 * random.x);
+    // Posun jen tak velký, aby se bublina vešla do buňky.
+    let centre = (random.yz - 0.5) * 2.0 * (0.5 - radius);
+    let distance = length(local - centre);
+    let edge = max(footprint, 1e-5);
+    let disc = clamp((radius - distance) / edge + 0.5, 0.0, 1.0);
+    let inner = clamp((radius * 0.72 - distance) / edge + 0.5, 0.0, 1.0);
+    // Jasný obvod a slabší vnitřek.
+    return disc - inner * 0.65;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     // Lokální pozice vrcholu je uložená v UV kanálech meshe.
@@ -60,6 +114,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Derivace se počítají mimo podmínky (požadavek WGSL).
     let footprint_object = fwidth(along_object);
     let footprint_world = fwidth(along_world);
+    let radius_world = length(in.world_position.xyz - ASSEMBLY_CENTRE);
+    let ring_world = fwidth(radius_world);
+    let pixel_object = length(fwidth(local));
+    let pixel_world = length(fwidth(in.world_position.xyz));
 
     let pbr_input = pbr_input_from_standard_material(in, is_front);
     var white = apply_pbr_lighting(pbr_input);
@@ -68,14 +126,26 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let face = stripes.faces[face_index(local)];
     let mapping = face.settings.w;
     let on_object = mapping < 1.5;
-    let along = select(along_world, along_object, on_object);
-    let footprint = select(footprint_world, footprint_object, on_object);
     let density = face.settings.x;
-    let coverage = stripe_coverage(
-        along * density - face.settings.z,
-        face.settings.y,
-        footprint * density,
-    );
+    let width = face.settings.y;
+    let phase = face.settings.z;
+    let effect = face.color.w;
+    var coverage: f32;
+    if effect < 0.5 {
+        let along = select(along_world, along_object, on_object);
+        let footprint = select(footprint_world, footprint_object, on_object);
+        coverage = stripe_coverage(along * density - phase, width, footprint * density);
+    } else if effect < 1.5 {
+        let point = select(in.world_position.xyz, local, on_object);
+        let pixel = select(pixel_world, pixel_object, on_object);
+        let plane = unfold(point, face_index(local));
+        coverage = bubble_coverage(plane * density, width, phase, pixel * density);
+    } else {
+        let radius_object = length(on_face(local, face_index(local)));
+        let radius = select(radius_world, radius_object, on_object);
+        let ring = select(ring_world, pixel_object, on_object);
+        coverage = stripe_coverage(radius * density - phase, width, ring * density);
+    }
 
     var out: FragmentOutput;
     if mapping < 0.5 {

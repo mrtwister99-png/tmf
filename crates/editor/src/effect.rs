@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use tms_core::material::{DENSITY, WIDTH};
-use tms_core::{Face, Mapping, Object, Session};
+use tms_core::{Effect, Face, Mapping, Object, Session};
 
 /// Nastavení jedné stěny; rozložení odpovídá `FaceEffect` v shaderu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
@@ -51,6 +51,15 @@ impl Plugin for EffectPlugin {
     }
 }
 
+/// Číslo efektu, jak ho čte shader.
+fn effect_index(effect: Effect) -> f32 {
+    match effect {
+        Effect::Stripes => 0.0,
+        Effect::Bubbles => 1.0,
+        Effect::Circles => 2.0,
+    }
+}
+
 fn linear([r, g, b]: [u8; 3]) -> Vec4 {
     Color::srgb_u8(r, g, b).to_linear().to_vec4()
 }
@@ -68,7 +77,9 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
             Mapping::Assembly => 2.0,
         };
         uniform.faces[face.shader_index()] = FaceEffect {
-            color: linear(material.color),
+            color: linear(material.color)
+                .truncate()
+                .extend(effect_index(material.effect)),
             background: linear(material.background),
             settings: Vec4::new(
                 session.param(&id, DENSITY),

@@ -14,8 +14,9 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - „Vstup do kamery“: létání projektorem ve směru pohledu šipkami / WASD a myší, kolečkem výška.
 - Pracovní pohled s obletem, posunem a přiblížením a čistý náhled virtuálního projektoru se samostatnou kamerou.
 - Nový, Otevřít, Uložit, Uložit jako; čitelný verzovaný JSON; poškozený soubor nenahradí otevřený projekt.
-- Vestavěný procedurální efekt **Pruhy**: pojmenované materiály (barvy, rychlost, hustota, šířka), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám (každá stěna může mít jiný materiál).
-- **Vzhledy 1–9**: zachycená podoba materiálů celé sestavy, v Monster módu přepínaná klávesami horní číselné řady (i na české klávesnici).
+- Vestavěné procedurální efekty **Pruhy**, **Bubliny** a **Kolečka**: pojmenované materiály (barvy, rychlost, hustota, šířka/velikost), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
+- **9 pozic na každý materiál**: každý materiál si pamatuje až devět vlastních podob (i s různými efekty), v Monster módu přepínaných klávesami nad písmeny (česky `+ ě š č ř ž ý á í`).
+- **Vzhledy celé sestavy 1–9**: zachycená podoba všech materiálů najednou, `Shift` + klávesa nad písmeny.
 - **Monster mód**: velký projekční obraz, přepínač materiálů a tři živé posuvníky se šipkami; živé změny se samy neukládají.
 
 Import modelů a shaderů, editor kódu shaderů, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
@@ -59,7 +60,7 @@ Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela p
 cargo run -- examples/m3-cue.tms.json
 ```
 
-Nahoře záložka **Monster mód**, `Mezerník` spustí smyčku a klávesy nad písmeny (na české klávesnici `+` a `ě`) přepínají **1 · Klid** a **2 · Náraz**.
+Nahoře záložka **Monster mód**, `Mezerník` spustí smyčku. Klávesy nad písmeny (na české klávesnici `+`, `ě`, `š`) přepínají pozice vybraného materiálu: u **Modrého čela** pruhy, bubliny a kolečka, **Červený bok** si zvolte nahoře a má vlastní tři. `Shift` + klávesa vyvolá vzhled celé sestavy **1 · Klid** nebo **2 · Náraz**.
 
 ## Ukázkový projekt s animací
 

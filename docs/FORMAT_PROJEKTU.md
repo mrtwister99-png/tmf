@@ -1,4 +1,4 @@
-# Formát projektu, verze 5
+# Formát projektu, verze 6
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 5,
+  "version": 6,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -100,6 +100,21 @@ Neutrální `offset` je `position [0,0,0]`, `rotation_deg [0,0,0]`, `scale [1,1,
 
 Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = base × offset` po složkách. Podrobnosti v [ARCHITEKTURA.md](ARCHITEKTURA.md).
 
+## Efekty a pozice materiálu
+
+`materials[].effect` je `stripes`, `bubbles` nebo `circles`. Parametry se u všech jmenují `speed`, `density`, `width`, rozsahy se liší:
+
+| Efekt | `speed` | `density` | `width` |
+|---|---|---|---|
+| `stripes` | 0–3 | 0,25–6 | 0,05–0,95 |
+| `bubbles` | 0–3 | 1–8 | 0,1–0,95 |
+| `circles` | 0–3 | 0,5–8 | 0,05–0,95 |
+
+| Pole | Význam | Platné hodnoty |
+|---|---|---|
+| `materials[].presets[]` | pozice materiálu (nepovinné): `slot`, `effect`, `mapping`, `color`, `background`, `params` | `slot` 1–9, jedinečný |
+| `materials[].preset` | pozice, do které se ukládají úpravy (nepovinné) | obsazená pozice |
+
 ## Vzhledy (`looks`)
 
 Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
@@ -125,7 +140,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 5, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- jiná `version` než 1 až 6, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -141,5 +156,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **3** – přidává `materials`, `objects[].material` a `objects[].face_materials`.
 - **4** – přidává tvar `sphere`.
 - **5** – přidává `looks`. Starší projekt se otevře se všemi pozicemi prázdnými.
+- **6** – přidává efekty `bubbles` a `circles` a `materials[].presets` / `preset`.
 
-Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 5 vznikne až uložením. Starší sestavení soubor verze 5 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 6 vznikne až uložením. Starší sestavení soubor verze 6 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

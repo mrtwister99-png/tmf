@@ -10,7 +10,7 @@ pub mod session;
 pub mod timeline;
 
 pub use look::{Appearance, Look, Surface};
-pub use material::{Effect, Face, Mapping, Material, ParamDef};
+pub use material::{Effect, Face, Mapping, Material, ParamDef, Preset};
 pub use math::{Pose, Xform};
 pub use project::{Clip, Group, Keyframe, Object, Project, ProjectError, Projector, Shape};
 pub use session::{GroupDelta, Mode, Session};

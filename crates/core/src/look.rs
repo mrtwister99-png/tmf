@@ -87,6 +87,14 @@ impl Look {
                 continue;
             };
             update(&mut material.name, &before.name, &after.name);
+            // Jiný efekt má jiné parametry; přenáší se jen celý.
+            if before.effect != after.effect {
+                if material.effect == before.effect {
+                    material.effect = after.effect;
+                    material.params = after.params.clone();
+                }
+                continue;
+            }
             update(&mut material.mapping, &before.mapping, &after.mapping);
             update(&mut material.color, &before.color, &after.color);
             update(
