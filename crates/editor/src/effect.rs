@@ -21,6 +21,8 @@ pub struct FaceEffect {
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
 pub struct StripesUniform {
     faces: [FaceEffect; 6],
+    /// Poloha objektu v základním rozložení.
+    rest: Mat4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug, Default)]
@@ -69,7 +71,10 @@ fn linear([r, g, b]: [u8; 3]) -> Vec4 {
 
 /// Sestaví nastavení stěn kostky z projektu a živého stavu.
 pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
-    let mut uniform = StripesUniform::default();
+    let mut uniform = StripesUniform {
+        rest: crate::custom::placement(session, object).0,
+        ..default()
+    };
     for face in Face::ALL {
         // Vyvolaný vzhled má přednost před materiály a přiřazením scény.
         let Some((id, material)) = session.shown_face(object, face) else {

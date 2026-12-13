@@ -264,6 +264,10 @@ struct TmsFace {
 }
 struct TmsData {
     faces: array<TmsFace, 6>,
+    // Poloha objektu v základním rozložení.
+    rest: mat4x4<f32>,
+    // Směr vzhůru v osách objektu.
+    up: vec4<f32>,
 }
 @group(GROUP) @binding(0) var<uniform> tms_data: TmsData;
 
@@ -283,6 +287,10 @@ struct Surface {
     phase: f32,
     // Poloha na objektu (−0.5 až 0.5), nezávisle na mapování.
     local: vec3<f32>,
+    // Skutečná poloha v prostoru a směr vzhůru v osách objektu – pro vzory,
+    // které se řídí tíhou (sníh, oheň).
+    world: vec3<f32>,
+    up: vec3<f32>,
 }
 
 fn band(field: f32, width: f32) -> f32 {
@@ -365,16 +373,26 @@ fn fragment(in: TmsVertex) -> @location(0) vec4<f32> {{
         discard;
     }}
     let on_object = face.settings.z < 1.5;
-    let world = in.world_position.xyz;
     let flat_pos = tms_on_face(local, index);
+    // Přes sestavu se vzor rozkládá podle základního rozložení a s objektem se
+    // pak hýbe; kdyby stál v prostoru, po otočení by se rozpadl.
+    let rest = (tms_data.rest * vec4<f32>(local, 1.0)).xyz;
+    var normals = array<vec3<f32>, 6>(
+        vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0),
+        vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0),
+        vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, -1.0),
+    );
+    let rest_face = tms_face_index((tms_data.rest * vec4<f32>(normals[index], 0.0)).xyz);
     let surface = Surface(
-        select(world, local, on_object),
+        select(rest, local, on_object),
         flat_pos + vec2<f32>(0.5, 0.5),
-        index,
-        select(length(world - vec3<f32>(0.0, 1.0, 0.0)), length(flat_pos), on_object),
+        select(rest_face, index, on_object),
+        select(length(rest - vec3<f32>(0.0, 1.0, 0.0)), length(flat_pos), on_object),
         face.settings.x,
         face.settings.y,
         local,
+        in.world_position.xyz,
+        tms_data.up.xyz,
     );
     let color = shade(surface, Params({}));
     return vec4<f32>(color, 1.0);

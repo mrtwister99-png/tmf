@@ -24,6 +24,8 @@ struct FaceEffect {
 struct Stripes {
     // Pořadí stěn: +X, −X, +Y, −Y, +Z, −Z.
     faces: array<FaceEffect, 6>,
+    // Poloha objektu v základním rozložení.
+    rest: mat4x4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> stripes: Stripes;
@@ -43,6 +45,12 @@ fn face_index(p: vec3<f32>) -> i32 {
         return select(3, 2, p.y > 0.0);
     }
     return select(5, 4, p.z > 0.0);
+}
+
+fn face_normal(face: i32) -> vec3<f32> {
+    let axis = face / 2;
+    let sign = 1.0 - 2.0 * f32(face % 2);
+    return sign * vec3<f32>(f32(axis == 0), f32(axis == 1), f32(axis == 2));
 }
 
 // Pokrytí pruhem 0..1 s vyhlazenou hranou. `field` je poloha podél směru
@@ -148,14 +156,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Lokální pozice vrcholu je uložená v UV kanálech meshe.
     let local = vec3<f32>(in.uv, in.uv_b.x);
     let along_object = dot(local, DIRECTION);
-    let along_world = dot(in.world_position.xyz, DIRECTION);
+    // Přes sestavu se vzor rozkládá podle základního rozložení a s objektem se
+    // pak hýbe; kdyby stál v prostoru, po otočení by se rozpadl.
+    let rest = (stripes.rest * vec4<f32>(local, 1.0)).xyz;
+    let along_world = dot(rest, DIRECTION);
     // Derivace se počítají mimo podmínky (požadavek WGSL).
     let footprint_object = fwidth(along_object);
     let footprint_world = fwidth(along_world);
-    let radius_world = length(in.world_position.xyz - ASSEMBLY_CENTRE);
+    let radius_world = length(rest - ASSEMBLY_CENTRE);
     let ring_world = fwidth(radius_world);
     let pixel_object = length(fwidth(local));
-    let pixel_world = length(fwidth(in.world_position.xyz));
+    let pixel_world = length(fwidth(rest));
 
     let pbr_input = pbr_input_from_standard_material(in, is_front);
     var white = apply_pbr_lighting(pbr_input);
@@ -174,9 +185,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let footprint = select(footprint_world, footprint_object, on_object);
         coverage = stripe_coverage(along * density - phase, width, footprint * density);
     } else if effect < 1.5 {
-        let point = select(in.world_position.xyz, local, on_object);
+        let point = select(rest, local, on_object);
         let pixel = select(pixel_world, pixel_object, on_object);
-        let plane = unfold(point, face_index(local));
+        // Stěna, na kterou je v rozložení vidět (i když má objekt základ otočený).
+        let normal = (stripes.rest * vec4<f32>(face_normal(face_index(local)), 0.0)).xyz;
+        let side = select(face_index(normal), face_index(local), on_object);
+        let plane = unfold(point, side);
         coverage = bubble_coverage(plane * density, width, phase, pixel * density);
     } else if effect > 2.5 {
         coverage = sphere_bubble_coverage(local, density, width, phase, pixel_object * density);

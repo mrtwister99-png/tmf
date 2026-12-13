@@ -71,7 +71,7 @@ Vše je ve fázi 1 v panelu **Materiály a stěny** vpravo. Úprava materiálu t
 | Režim | Co uvidíte |
 |---|---|
 | **Na objektu** | vzor drží na kostce; posun a otočení ho nesou s sebou, přes hrany navazuje. Zvětšení kostky zvětší i vzor. |
-| **Přes sestavu** | všechny kostky řežou jedno pole v prostoru; pruh na sousední kostce pokračuje a posunutá kostka polem prochází. |
+| **Přes sestavu** | všechny kostky řežou jedno pole podle základního rozložení; pruh na sousední kostce pokračuje. Při animaci si kostka svůj výřez nese s sebou. |
 
 **Koule** nesou vzor vždy s sebou (i při mapování Přes sestavu) a bubliny na nich mají vlastní výpočet: jsou kulaté, stoupají a u povrchu vyrůstají a mizí. Na kostkách bubliny přes hranu čelo–pravý bok navazují; na horní a spodní stěně tvoří vlastní pole. Pruhy mají jeden pevný šikmý směr. Přes hranu čelo–pravý bok pokračují rovně (při pohledu zleva se na hraně čelo–levý bok lomí do tvaru V, ale také navazují). Mezi vedle sebe stojícími kostkami je 4cm mezera, ve které může být vidět boční stěna sousední kostky.
 
@@ -83,7 +83,7 @@ Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka 
 
 Vlevo **CÍL — kde hraju** (skupiny a objekty), vpravo **EFEKT — co měním**, uprostřed projekční obraz. Vyberte cíl, klikněte na efekt a hrajte posuvníky; nic se nemusí označovat ani kopírovat ručně. **Šipky nahoru/dolů** listují cíli (nejdřív skupiny, pak objekty), **šipky vlevo/vpravo** efekty.
 
-Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany** a vlastní shadery projektu. Voda až Neon hrany si při výběru nastaví vlastní barvy (dají se změnit). Mráz zarůstá od hran a zase taje; s rychlostí 0 drží stav podle posuvníku **Zamrznutí**. Neon hrany svítí jen na hranách, na kouli po obrysech stěn krychle.
+Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany** a vlastní shadery projektu. Voda až Neon hrany si při výběru nastaví vlastní barvy (dají se změnit). Mráz zarůstá od hran a zase taje; s rychlostí 0 drží stav podle posuvníku **Zamrznutí**. Neon hrany svítí jen na hranách, na kouli po obrysech stěn krychle. Vzor drží na objektu i při otáčení a posunu (**Přes sestavu** navazuje mezi objekty v základním rozložení); jen sníh padá a oheň šlehá vždy v prostoru vzhůru.
 
 | Cíl | Jak se změna projeví |
 |---|---|

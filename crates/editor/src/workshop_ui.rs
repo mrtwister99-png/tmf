@@ -214,7 +214,7 @@ fn messages(ui: &mut Ui, workshop: &Workshop) {
             ui.label(&workshop.note);
         }
         ui.weak(
-            "Ctrl+Enter vyzkouší. K dispozici: s.pos, s.uv, s.face, s.radius, s.time, s.phase, s.local, \
+            "Ctrl+Enter vyzkouší. K dispozici: s.pos, s.uv, s.face, s.radius, s.time, s.phase, s.local, s.world, s.up, \
              band(poloha, šířka), hash(vec3). Cykly nejsou povolené.",
         );
     });

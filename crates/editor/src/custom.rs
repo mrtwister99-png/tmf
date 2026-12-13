@@ -17,7 +17,7 @@ use bevy::render::render_resource::{
 use bevy::shader::{Shader, ShaderRef};
 use tms_core::math::quat_from_deg;
 use tms_core::shader::{self, Compiled};
-use tms_core::{Face, Mapping, Object, Shape};
+use tms_core::{Face, Mapping, Object, Session, Shape};
 
 use crate::actions::{Editor, View};
 use crate::scene::{CubeAssets, PREVIEW_LAYER, SCENE_LAYER};
@@ -36,6 +36,8 @@ pub struct CustomFace {
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
 pub struct CustomUniform {
     faces: [CustomFace; 6],
+    rest: Mat4,
+    up: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -168,6 +170,18 @@ fn face_uniform(face: FaceValues) -> CustomFace {
     out
 }
 
+/// Základní umístění objektu (pro mapování přes sestavu) a směr vzhůru v jeho
+/// osách právě teď.
+pub fn placement(session: &Session, object: &Object) -> (Mat4, Vec4) {
+    let rest = Transform {
+        translation: Vec3::from_array(object.base.position),
+        rotation: quat_from_deg(object.base.rotation_deg),
+        scale: Vec3::from_array(object.base.scale),
+    };
+    let up = session.displayed_pose(object).rotation.inverse() * Vec3::Y;
+    (rest.to_matrix(), up.extend(0.0))
+}
+
 /// Vrstvy, které objekt potřebuje: shader → nastavení jeho stěn.
 fn object_layers(
     editor: &Editor,
@@ -176,6 +190,7 @@ fn object_layers(
     shaders: &mut Assets<Shader>,
 ) -> Vec<(u128, CustomUniform)> {
     let session = &editor.session;
+    let (rest, up) = placement(session, object);
     let mut layers: Vec<(u128, CustomUniform)> = Vec::new();
     for face in Face::ALL {
         let Some(material) = object
@@ -216,7 +231,14 @@ fn object_layers(
         let index = match layers.iter().position(|(k, _)| *k == key) {
             Some(index) => index,
             None => {
-                layers.push((key, CustomUniform::default()));
+                layers.push((
+                    key,
+                    CustomUniform {
+                        rest,
+                        up,
+                        ..default()
+                    },
+                ));
                 layers.len() - 1
             }
         };
@@ -243,11 +265,13 @@ fn preview_layer(
         phase: workshop.phase,
         mapping: draft.mapping,
     });
-    Some((
-        key,
-        CustomUniform { faces: [face; 6] },
-        preview_transform(editor),
-    ))
+    let transform = preview_transform(editor);
+    let data = CustomUniform {
+        faces: [face; 6],
+        rest: transform.to_matrix(),
+        up: (transform.rotation.inverse() * Vec3::Y).extend(0.0),
+    };
+    Some((key, data, transform))
 }
 
 /// Umístění kostky náhledu: základní póza prvního objektu s materiálem.

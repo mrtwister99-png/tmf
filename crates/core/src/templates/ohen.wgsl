@@ -28,10 +28,11 @@ fn sum3(q: vec3<f32>) -> f32 {
 
 fn shade(s: Surface, p: Params) -> vec3<f32> {
     // Plameny jsou protažené nahoru a stoupají.
-    let q = s.pos * p.density * vec3<f32>(1.0, 0.55, 1.0);
+    let q = s.world * p.density * vec3<f32>(1.0, 0.55, 1.0);
     let nahoru = vec3<f32>(0.0, -s.phase, 0.0);
     let n = sum3(q + nahoru) * 0.6 + sum3(q * 2.0 + nahoru * 2.0) * 0.3 + sum3(q * 4.0 + nahoru * 4.0) * 0.1;
-    let vyska = clamp(s.local.y + 0.5, 0.0, 1.0);
+    // Plameny vždy šlehají vzhůru, ať je objekt otočený jakkoli.
+    let vyska = clamp(dot(s.local, s.up) + 0.5, 0.0, 1.0);
     let sila = clamp((n - 0.5) * 1.8 + 1.0 - vyska / max(p.width, 0.05) * 0.75, 0.0, 1.0);
     var barva = mix(p.pozadi, p.vzor * 0.45, smoothstep(0.15, 0.4, sila));
     barva = mix(barva, p.vzor, smoothstep(0.4, 0.65, sila));

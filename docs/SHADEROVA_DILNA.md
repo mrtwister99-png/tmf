@@ -67,12 +67,13 @@ Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže z
 
 | | |
 |---|---|
-| `s.pos` | poloha v metrech: na objektu vůči středu kostky, přes sestavu v prostoru (na koulích vždy na objektu) |
+| `s.pos` | poloha v metrech: na objektu vůči středu kostky, přes sestavu podle základního rozložení (vzor se pak hýbe s objektem; na koulích vždy na objektu) |
 | `s.uv` | poloha na stěně, 0 až 1 |
 | `s.face` | 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z |
 | `s.radius` | vzdálenost od středu stěny (přes sestavu od středu sestavy) |
 | `s.time`, `s.phase` | čas a fáze v sekundách / periodách; opakují se po 1024 |
 | `s.local` | poloha na objektu, −0,5 až 0,5, nezávisle na mapování |
+| `s.world`, `s.up` | skutečná poloha v prostoru a směr vzhůru v osách objektu (pro sníh, oheň) |
 | `band(poloha, šířka)` | pásy s periodou 1 a vyhlazenou hranou, 0 až 1 |
 | `hash(vec3<f32>)` | tři pseudonáhodná čísla 0 až 1 |
 
