@@ -75,6 +75,25 @@ fn templates_compile_and_errors_point_at_the_authors_line() {
 }
 
 #[test]
+fn a_shader_file_loads_as_a_new_shader_even_with_an_error() {
+    let s = workshop();
+    let mut draft = s.open_draft(SIDE).unwrap();
+    let (name, source) = TEMPLATES[1];
+    let windows = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+    assert!(draft.use_file(name, &windows));
+    assert_eq!(
+        (draft.asset.as_deref(), draft.text.as_str()),
+        (None, source)
+    );
+    assert!(draft.preview_is_current() && draft.is_changed());
+
+    assert!(!draft.use_file("rozbity", "fn shade("));
+    assert_eq!(draft.text, "fn shade(");
+    assert_eq!(draft.compiled.source, source);
+    assert!(draft.error.is_some());
+}
+
+#[test]
 fn a_failed_compile_keeps_text_preview_and_scene() {
     let s = workshop();
     let scene = s.project.clone();

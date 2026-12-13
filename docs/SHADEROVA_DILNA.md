@@ -27,6 +27,8 @@ Když se text od náhledu liší, píše to náhled oranžově a **Použít na m
 
 **Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
 
+**📂 Otevřít soubor** načte kód ze souboru `.wgsl` nebo `.txt` (UTF-8, do 32 kB) jako nový shader se jménem souboru. Nahradí text v editoru; scéna se změní až po **Použít na materiál**. Soubor musí být napsaný pro dílnu (funkce `shade`, viz níže), cizí shadery (například ze Shadertoy) se musí přepsat. Soubor s chybou se otevře také, chyba je vidět dole.
+
 Odchod s nepoužitým návrhem se zeptá **Vrátit se do dílny / Zahodit změny**. Nepoužitý návrh se do projektu neukládá.
 
 ## Otevření z Monster módu

@@ -7,6 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
+use tms_core::shader::MAX_SOURCE_BYTES;
 use tms_core::{Draft, Mode, Place, Project, Session, Shape, Target};
 
 use crate::looks_ui::{LookPanel, effect_choices};
@@ -42,6 +43,8 @@ pub enum Action {
     /// Otevře shader aktivního materiálu v dílně.
     OpenWorkshop,
     CloseWorkshop,
+    /// Dílna: načte kód ze souboru.
+    OpenShaderFile,
     TryDraft,
     ApplyDraft,
     Undo,
@@ -267,6 +270,39 @@ impl Editor {
                 false
             }
         }
+    }
+
+    /// Soubor se shaderem se jen načte do dílny; na scénu nesáhne.
+    fn open_shader_file(&mut self) {
+        let dialog = rfd::FileDialog::new()
+            .set_title("Otevřít shader – nahradí kód v editoru")
+            .add_filter("Shader (*.wgsl, *.txt)", &["wgsl", "txt"])
+            .add_filter("Všechny soubory", &["*"]);
+        let Some(path) = attached(dialog, self.window.as_ref()).pick_file() else {
+            return;
+        };
+        let Some(workshop) = &mut self.workshop else {
+            return;
+        };
+        let name = path
+            .file_stem()
+            .map_or_else(|| "Shader".into(), |n| n.to_string_lossy().into_owned());
+        // Velikost se ověří předem, ať omylem vybraný obří soubor nezasekne okno.
+        let source = match std::fs::metadata(&path) {
+            Ok(m) if m.len() > MAX_SOURCE_BYTES as u64 => Err("je větší než 32 kB".to_owned()),
+            _ => std::fs::read_to_string(&path).map_err(|e| e.to_string()),
+        };
+        workshop.note = match source {
+            Ok(source) => {
+                if workshop.draft.use_file(&name, &source) {
+                    format!("Otevřeno: {}. Scéna se zatím nezměnila.", path.display())
+                } else {
+                    "Soubor je otevřený, ale má chybu; náhled ukazuje poslední funkční verzi."
+                        .into()
+                }
+            }
+            Err(e) => format!("Soubor se nepodařilo otevřít: {e}"),
+        };
     }
 
     fn suggested_name(&self) -> String {
@@ -529,6 +565,7 @@ impl Editor {
                     }
                 }
             }
+            Action::OpenShaderFile => self.open_shader_file(),
             Action::TryDraft => {
                 if let Some(workshop) = &mut self.workshop {
                     workshop.note = if workshop.draft.try_compile() {
@@ -669,7 +706,11 @@ pub fn allowed(view: View, action: Action) -> bool {
 /// Nativní dialog, který patří hlavnímu oknu: zůstane nad ním, okno se po dobu
 /// jeho zobrazení chová jako zablokované a dialog se nemůže schovat za ně.
 fn file_dialog(window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
-    let mut dialog = rfd::FileDialog::new().add_filter("Projekt TMS (*.json)", &["json"]);
+    let dialog = rfd::FileDialog::new().add_filter("Projekt TMS (*.json)", &["json"]);
+    attached(dialog, window)
+}
+
+fn attached(mut dialog: rfd::FileDialog, window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
     if let Some(window) = window {
         // SAFETY: voláno jen ze systému `run`, který běží na hlavním vlákně
         // (`NonSendMarker`), jak to platforma pro práci s oknem vyžaduje.

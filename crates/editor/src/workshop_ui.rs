@@ -118,6 +118,13 @@ fn header(
             }
         });
         if ui
+            .button("📂 Otevřít soubor")
+            .on_hover_text("Načte kód shaderu ze souboru .wgsl nebo .txt")
+            .clicked()
+        {
+            actions.push(Action::OpenShaderFile);
+        }
+        if ui
             .button("Duplikovat")
             .on_hover_text("Další úpravy půjdou do nového shaderu")
             .clicked()

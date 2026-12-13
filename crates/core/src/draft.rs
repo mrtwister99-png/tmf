@@ -133,6 +133,18 @@ impl Draft {
         self.try_compile();
     }
 
+    /// „Otevřít soubor“: nový shader z textu souboru, scény se zatím nedotkne.
+    /// Text s chybou zůstane v editoru k opravě; vrací `false`.
+    pub fn use_file(&mut self, name: &str, source: &str) -> bool {
+        self.asset = None;
+        self.name = name.to_owned();
+        // Značku pořadí bajtů a konce řádků z Windows editor nepotřebuje.
+        self.text = source.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        self.values.clear();
+        self.colors.clear();
+        self.try_compile()
+    }
+
     /// „Duplikovat“: další úpravy půjdou do nového shaderu.
     pub fn make_copy(&mut self) {
         self.asset = None;
