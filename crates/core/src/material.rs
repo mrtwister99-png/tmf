@@ -121,6 +121,8 @@ pub enum Effect {
     Bubbles,
     /// Soustředné kruhy šířící se od středu.
     Circles,
+    /// Vlastní shader uložený v projektu (`Material::shader`).
+    Custom,
 }
 
 impl Effect {
@@ -131,6 +133,7 @@ impl Effect {
             Self::Stripes => "Pruhy",
             Self::Bubbles => "Bubliny",
             Self::Circles => "Kolečka",
+            Self::Custom => "Vlastní",
         }
     }
 
@@ -146,6 +149,8 @@ impl Effect {
             Self::Stripes => STRIPES_PARAMS,
             Self::Bubbles => BUBBLES_PARAMS,
             Self::Circles => CIRCLES_PARAMS,
+            // Vlastní shader si parametry deklaruje ve zdrojovém kódu.
+            Self::Custom => &[],
         }
     }
 
@@ -156,7 +161,7 @@ impl Effect {
     /// Který parametr určuje, o kolik period se za sekundu posune fáze.
     pub fn rate_param(self) -> &'static str {
         match self {
-            Self::Stripes | Self::Bubbles | Self::Circles => SPEED,
+            Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => SPEED,
         }
     }
 }
@@ -192,6 +197,12 @@ pub struct Material {
     pub background: [u8; 3],
     /// Uložené výchozí hodnoty živých parametrů efektu.
     pub params: BTreeMap<String, f32>,
+    /// ID vlastního shaderu (jen u efektu `custom`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shader: Option<String>,
+    /// Barvy, které si vlastní shader deklaruje.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors: BTreeMap<String, [u8; 3]>,
     /// Vlastní pozice materiálu (1–9), mezi kterými se přepíná klávesami.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<Preset>,
@@ -210,6 +221,10 @@ pub struct Preset {
     pub color: [u8; 3],
     pub background: [u8; 3],
     pub params: BTreeMap<String, f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shader: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors: BTreeMap<String, [u8; 3]>,
 }
 
 /// Barvy pruhů pro nové materiály, aby se hned lišily.
@@ -232,6 +247,8 @@ impl Material {
             color: [30, 170, 255],
             background: [12, 14, 40],
             params: Effect::Stripes.default_params(),
+            shader: None,
+            colors: BTreeMap::new(),
             presets: Vec::new(),
             preset: None,
         }
@@ -246,6 +263,8 @@ impl Material {
             color: self.color,
             background: self.background,
             params: self.params.clone(),
+            shader: self.shader.clone(),
+            colors: self.colors.clone(),
         }
     }
 
@@ -255,6 +274,8 @@ impl Material {
         self.color = preset.color;
         self.background = preset.background;
         self.params = preset.params.clone();
+        self.shader = preset.shader.clone();
+        self.colors = preset.colors.clone();
     }
 
     pub fn preset_at(&self, slot: u8) -> Option<&Preset> {

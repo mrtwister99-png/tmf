@@ -64,7 +64,7 @@ Pro bod B je nejlepší výchozí pohled projektoru (tlačítko **Výchozí polo
 
 ### Automatické testy
 
-`cargo fmt --check`, `cargo check`, `cargo test` (49 testů), `cargo clippy --all-targets` – bez chyb a varování.
+`cargo fmt --check`, `cargo check`, `cargo test` (57 testů), `cargo clippy --all-targets` – bez chyb a varování.
 
 K M2 testy pokrývají: otevření verzí 1 a 2, uložení a načtení verze 3 s klíči dvou objektů a skupinou, že otevření nemění soubor, že práce s materiály nemění klíče, přiřazení více objektům, přednost přepsání stěny, odmítnutí neplatného odkazu a hodnot (včetně toho, že vadný soubor nenahradí scénu), že živá změna nepřepíše uložený materiál, že změna rychlosti nezpůsobí skok fáze a že volba stejného režimu nezastaví přehrávání. **Shader testy nepokrývají** – vyžaduje GPU.
 
@@ -104,6 +104,16 @@ Na jedné krychli celý povrch modrý, čelo červené a pravý bok zelený (nov
 ### Ukládání úprav do vzhledů (po hlášení uživatele, 13. 12. 2026)
 
 Uživatel zjistil, že úprava modré se při přepnutí 1/2 ztratila, a zvolil: úprava se hned ukládá, společné ve všech vzhledech, rozdílné jen v aktivním. Tím se mění dřívější pravidlo „posuvník vzhled nepřepíše“ (platí jen po **Neukládat** nebo bez vyvolaného vzhledu). V okně (viděl Claude): po otevření `m3-cue` aktivní vzhled 1; šířka modré změněná ve 1 platila i ve 2; šířka boku změněná ve 1 zůstala ve 2 původní. Okno se otevírá maximalizované (ověřeno dotazem na Windows).
+
+### Shaderová dílna (13. 12. 2026)
+
+**Automaticky** ([crates/core/tests/shader.rs](../crates/core/tests/shader.rs), bez GPU): šablony projdou překladem; chyba ukazuje na řádek autora; cykly a vadné deklarace se odmítnou; neúspěšný překlad nezmění text, náhled ani scénu a starší verzi nejde použít; použití změní jen daný materiál, ne čas, klíče ani projektor; dva materiály se stejným shaderem mají vlastní hodnoty; vestavěný efekt dostane kopii; rozdělení sdíleného materiálu; uložení a načtení; vadný shader v souboru se neotevře; změna rychlosti neskočí.
+
+**V okně** (viděl Claude na snímcích; myš a klávesy posílal dočasný testovací kód, ne hardware): čtyři body ručního testu na `shaderova-dilna` – Duplikovat, šikmé pásy v náhledu, chyba s řádkem, oprava a použití, Monster mód za běhu animace (rozestup 0,3 → 0,77 jen na boku), **Použít jako výchozí**, uložení, ukončení procesu, nové spuštění a otevření v dílně. Navíc: všechny čtyři šablony na grafické kartě, dotaz při odchodu s návrhem, volba u sdíleného materiálu včetně „Jen horní“, návrat do původního pohledu po zahození.
+
+**Neověřeno:** skutečná myš a klávesnice (psaní delšího kódu, schránka, `Tab`), dialog Uložit jako / Otevřít s vlastním shaderem, mapování Přes sestavu u vlastního shaderu, koule s vlastním shaderem, zavření okna křížkem s nepoužitým návrhem, jiná grafická karta.
+
+- [ ] Čtyři body ručního testu ze [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
 
 ### Pozice materiálu, bubliny a kolečka (13. 12. 2026)
 

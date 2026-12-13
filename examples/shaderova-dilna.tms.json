@@ -1,0 +1,180 @@
+{
+  "format": "tms-project",
+  "version": 7,
+  "clip": {
+    "duration_s": 4.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      3.2,
+      1.9,
+      5.0
+    ],
+    "rotation_deg": [
+      -8.5,
+      32.6,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube",
+      "name": "Kostka",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.7,
+          1.7,
+          1.7
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              -0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.0,
+          "offset": {
+            "position": [
+              0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 4.0,
+          "offset": {
+            "position": [
+              -0.25,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "front",
+      "face_materials": {
+        "right": "side"
+      }
+    }
+  ],
+  "groups": [],
+  "materials": [
+    {
+      "id": "front",
+      "name": "Modré čelo",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        30,
+        170,
+        255
+      ],
+      "background": [
+        10,
+        30,
+        90
+      ],
+      "params": {
+        "density": 1.5,
+        "speed": 0.25,
+        "width": 0.6
+      }
+    },
+    {
+      "id": "side",
+      "name": "Červený bok",
+      "effect": "custom",
+      "mapping": "object",
+      "color": [
+        255,
+        70,
+        40
+      ],
+      "background": [
+        30,
+        6,
+        6
+      ],
+      "params": {
+        "rozestup": 0.3,
+        "sirka": 0.5,
+        "speed": 0.4
+      },
+      "shader": "shader-1",
+      "colors": {
+        "pas": [
+          255,
+          70,
+          40
+        ],
+        "pozadi": [
+          30,
+          6,
+          6
+        ]
+      }
+    }
+  ],
+  "shaders": [
+    {
+      "id": "shader-1",
+      "name": "Pásy",
+      "source": "// Ovládání: každý řádek „//!“ vytvoří posuvník nebo barvu.\n//   //! param jméno \"Popisek\" minimum maximum výchozí\n//   //! color jméno \"Popisek\" #rrggbb\n//! param speed \"Rychlost\" 0 3 0.4\n//! param rozestup \"Rozestup pásů\" 0.1 1 0.3\n//! param sirka \"Šířka pásu\" 0.05 0.95 0.5\n//! color pas \"Barva pásu\" #ff4628\n//! color pozadi \"Pozadí\" #1e0606\n\n// Vrací barvu jednoho bodu povrchu.\n//   s.pos    poloha v metrech (x doprava, y nahoru, z k divákovi)\n//   s.phase  nasčítaná rychlost, s.time  sekundy\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    // VZOR: s.pos.y dává vodorovné pásy.\n    // Šikmé pásy: s.pos.y + s.pos.x - s.pos.z\n    let pole = s.pos.y;\n\n    // POHYB: odečtená fáze posouvá pásy.\n    let poloha = pole / p.rozestup - s.phase;\n    let pas = band(poloha, p.sirka);\n\n    // BARVA\n    return mix(p.pozadi, p.pas, pas);\n}\n"
+    }
+  ]
+}

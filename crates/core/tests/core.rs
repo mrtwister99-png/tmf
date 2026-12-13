@@ -214,7 +214,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 6", "\"version\": 99"),
+            good.replace("\"version\": 7", "\"version\": 99"),
         ),
         (
             "zaporna-delka",
@@ -693,7 +693,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 6);
+    assert_eq!(reopened.project.version, 7);
     assert_eq!(
         reopened
             .project
@@ -981,7 +981,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 6", "\"version\": 3");
+    let old = text.replace("\"version\": 7", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1432,7 +1432,7 @@ fn bad_presets_and_old_versions_are_rejected() {
             .insert(DENSITY.into(), 100.0);
     });
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 6", "\"version\": 5");
+    let old = text.replace("\"version\": 7", "\"version\": 5");
     assert!(Project::from_json(&old).is_err());
     for effect in Effect::ALL {
         for def in effect.params() {

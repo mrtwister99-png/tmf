@@ -87,11 +87,13 @@ impl Look {
                 continue;
             };
             update(&mut material.name, &before.name, &after.name);
-            // Jiný efekt má jiné parametry; přenáší se jen celý.
-            if before.effect != after.effect {
-                if material.effect == before.effect {
+            // Jiný efekt nebo shader má jiné parametry; přenáší se jen celý.
+            if (before.effect, &before.shader) != (after.effect, &after.shader) {
+                if (material.effect, &material.shader) == (before.effect, &before.shader) {
                     material.effect = after.effect;
+                    material.shader = after.shader.clone();
                     material.params = after.params.clone();
+                    material.colors = after.colors.clone();
                 }
                 continue;
             }
@@ -102,6 +104,11 @@ impl Look {
                 &before.background,
                 &after.background,
             );
+            for (key, value) in &mut material.colors {
+                if let (Some(b), Some(a)) = (before.colors.get(key), after.colors.get(key)) {
+                    update(value, b, a);
+                }
+            }
             for (key, value) in &mut material.params {
                 if let (Some(b), Some(a)) = (before.params.get(key), after.params.get(key)) {
                     update(value, b, a);

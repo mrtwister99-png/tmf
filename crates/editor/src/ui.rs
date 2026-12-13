@@ -18,6 +18,7 @@ use tms_core::{Mode, Object, Session, Shape};
 use crate::actions::{Action, Editor, Rename, RenameTarget, Tab, View};
 use crate::material_ui::{material_tab, monster_panel};
 use crate::scene::Views;
+use crate::workshop_ui;
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 const KEY_COLOR: Color32 = Color32::from_rgb(255, 210, 60);
@@ -26,20 +27,23 @@ pub fn draw(
     mut contexts: EguiContexts,
     mut editor: ResMut<Editor>,
     mut views: ResMut<Views>,
-    mut textures: Local<Option<(TextureId, TextureId)>>,
+    mut textures: Local<Option<(TextureId, TextureId, TextureId)>>,
     images: Res<bevy::prelude::Assets<bevy::prelude::Image>>,
 ) -> Result {
-    let (work_texture, projector_texture) = *textures.get_or_insert_with(|| {
+    let (work_texture, projector_texture, preview_texture) = *textures.get_or_insert_with(|| {
         (
             contexts.add_image(EguiTextureHandle::Strong(views.work.clone())),
             contexts.add_image(EguiTextureHandle::Strong(views.projector.clone())),
+            contexts.add_image(EguiTextureHandle::Strong(views.preview.clone())),
         )
     });
     let ctx = contexts.ctx_mut()?;
     let editor = &mut *editor;
     editor.typing = ctx.text_edit_focused();
 
-    shortcuts(ctx, editor);
+    if editor.view != View::Workshop {
+        shortcuts(ctx, editor);
+    }
 
     let mut root = Ui::new(
         ctx.clone(),
@@ -52,6 +56,14 @@ pub fn draw(
     let resolution = images
         .get(&views.projector)
         .map_or(UVec2::ONE, |i| i.size());
+
+    // Dílna má vlastní lištu; odchází se z ní jen tlačítkem Zpět.
+    if editor.view == View::Workshop {
+        workshop_ui::draw(ctx, &mut root, editor, preview_texture);
+        confirm_dialog(ctx, editor);
+        record_history(ctx, editor);
+        return Ok(());
+    }
 
     // Horní lišta je ve všech pohledech, aby šlo mezi nimi přepínat.
     Panel::top("toolbar").show(&mut root, |ui| toolbar(ui, editor));
@@ -1295,6 +1307,16 @@ fn confirm_dialog(ctx: &egui::Context, editor: &mut Editor) {
         ui.label("Aktuální projekt má změny, které nejsou uložené.");
         if editor.session.has_drafts() {
             ui.colored_label(ACCENT, "Póza bez klíče se neuloží ani volbou Uložit.");
+        }
+        if editor
+            .workshop
+            .as_ref()
+            .is_some_and(|w| w.draft.is_changed())
+        {
+            ui.colored_label(
+                ACCENT,
+                "Návrh shaderu v dílně není použitý na materiál a ztratí se.",
+            );
         }
         ui.add_space(8.0);
         ui.horizontal(|ui| {

@@ -28,6 +28,12 @@ Entity Bevy jsou jen **obraz** těchto dat. Systém `scene::sync_objects` každ�
 
 Neuložené změny se poznají porovnáním `project` s kopií z posledního uložení/otevření, takže vrácení hodnoty zpět příznak zase zruší.
 
+## Vlastní shadery
+
+`core::shader` čte deklarace `//!`, obalí autorovu funkci `shade` do čistého WGSL modulu (bez importů) a zkontroluje ho přes `naga`; do grafické karty jde doslova zkontrolovaný text. `core::Draft` drží text, poslední funkční překlad a hodnoty; `Session::apply_draft` je jediná cesta z dílny do scény a odmítne ji, když se text od překladu liší. Projekt ukládá jen ověřený zdroj (`Project::shaders`).
+
+V editoru (`custom.rs`) je `CustomMaterial`, který v `specialize` dosadí shader podle klíče. Každý vlastní shader na objektu je samostatná vrstva téhož meshe: uniform nese pro každou stěnu, zda jí patří, ostatní stěny vrstva zahodí (`discard`). Stejně je zahodí i základní `stripes.wesl` (mapování 3). Náhled dílny je táž vrstva na vrstvě vykreslování 2 se samostatnou kamerou.
+
 ## Pozice materiálu
 
 `Material::presets` drží až 9 podob (`Preset`), `Material::preset` říká, do které se ukládá. `Session::sync_presets` (z `commit_history`) zapisuje současnou podobu jen do té jedné. `recall_preset` a `save_preset` odpojí aktivní vzhled sestavy; `recall_look` naopak nastaví `preset = None`, takže se cíle ukládání nepřekrývají. Vzhledy sestavy kopie materiálů pozice nenesou.
@@ -128,6 +134,6 @@ Ruční řízení projektoru (`camera::fly`, `camera::look`) mění přímo `pro
 
 ## Kam se připojí další etapy
 
-- **Další efekty a vlastní shadery:** přidat variantu `Effect` s tabulkou parametrů, číslo v `effect.rs` a větev v `stripes.wesl` (uniform ho nese v `color.w`). Import a editace shaderů za běhu s návratem k poslední funkční verzi budou potřebovat jiný způsob načítání.
+- **Další efekty a vstupy shaderu:** vestavěný efekt je varianta `Effect` s tabulkou parametrů a větev v `stripes.wesl`; textury nebo zvuk pro vlastní shadery znamenají rozšířit obal v `core::shader` a uniform v `custom.rs`.
 - **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité živé parametry se mění přes `Session::set_live`; gamepad je může volat stejně jako posuvníky.
 - **Výstup na druhý displej (M4):** projektorová kamera už kreslí do samostatné textury v daném rozlišení; přibude okno, které ji zobrazí na celou plochu.

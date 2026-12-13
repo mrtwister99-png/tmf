@@ -1,6 +1,6 @@
 //! Uložitelný projekt: datový model, validace a práce se souborem.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::Write;
@@ -11,13 +11,14 @@ use serde::{Deserialize, Serialize};
 use crate::look::{LOOK_SLOTS, Look};
 use crate::material::{Effect, Face, Material};
 use crate::math::Xform;
+use crate::shader::{self, ColorSpec, ParamSpec, ShaderAsset};
 use crate::timeline::quantize;
 
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
-/// vzhledy, verze 6 bubliny, kolečka a pozice materiálů. Starší soubory se
+/// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -33,6 +34,7 @@ pub const MAX_OBJECTS: usize = 256;
 pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
 pub const MAX_GROUPS: usize = 256;
 pub const MAX_MATERIALS: usize = 256;
+pub const MAX_SHADERS: usize = 64;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -51,6 +53,9 @@ pub struct Project {
     /// Zachycené vzhledy v pozicích 1–9.
     #[serde(default)]
     pub looks: Vec<Look>,
+    /// Vlastní shadery se zdrojovým kódem; soubor nezávisí na cestách na disku.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shaders: Vec<ShaderAsset>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -190,6 +195,7 @@ impl Default for Project {
             groups: Vec::new(),
             materials: Vec::new(),
             looks: Vec::new(),
+            shaders: Vec::new(),
         }
     }
 }
@@ -219,6 +225,7 @@ impl Project {
         if self.format != FORMAT_NAME {
             return Err(ProjectError::NotTms);
         }
+        let shaders = check_shaders(&self.shaders)?;
         if self.version != FORMAT_VERSION {
             return Err(ProjectError::UnsupportedVersion(self.version.into()));
         }
@@ -302,7 +309,7 @@ impl Project {
                 !material.id.trim().is_empty() && material_ids.insert(material.id.as_str()),
                 || format!("ID materiálu „{}“ je prázdné nebo se opakuje.", material.id),
             )?;
-            check_material(material)?;
+            check_material(material, &shaders)?;
         }
         for object in &self.objects {
             check(
@@ -319,7 +326,7 @@ impl Project {
             }
         }
 
-        self.validate_looks()?;
+        self.validate_looks(&shaders)?;
 
         check(self.groups.len() <= MAX_GROUPS, || {
             format!("skupin může být nejvýše {MAX_GROUPS}.")
@@ -352,7 +359,7 @@ impl Project {
         Ok(())
     }
 
-    fn validate_looks(&self) -> Result<(), ProjectError> {
+    fn validate_looks(&self, shaders: &Declarations) -> Result<(), ProjectError> {
         let mut slots = HashSet::new();
         for look in &self.looks {
             check(
@@ -368,7 +375,7 @@ impl Project {
                     !material.id.trim().is_empty() && ids.insert(material.id.as_str()),
                     || format!("vzhled {}: opakované ID materiálu.", look.slot),
                 )?;
-                check_material(material)?;
+                check_material(material, shaders)?;
             }
             let mut objects = HashSet::new();
             for surface in &look.surfaces {
@@ -413,12 +420,28 @@ impl Project {
         }
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
+            let built_in = |m: &Material| {
+                m.effect != Effect::Custom
+                    && m.shader.is_none()
+                    && m.colors.is_empty()
+                    && m.presets.iter().all(|p| p.shader.is_none())
+            };
+            check(
+                project.shaders.is_empty()
+                    && project.materials.iter().all(built_in)
+                    && project
+                        .looks
+                        .iter()
+                        .all(|l| l.materials.iter().all(built_in)),
+                || "verze starší než 7 vlastní shadery neobsahují.".into(),
+            )?;
             let plain = |m: &Material| {
                 m.effect == Effect::Stripes && m.presets.is_empty() && m.preset.is_none()
             };
             check(
-                project.materials.iter().all(plain)
-                    && project.looks.iter().all(|l| l.materials.iter().all(plain)),
+                project.version >= 6
+                    || project.materials.iter().all(plain)
+                        && project.looks.iter().all(|l| l.materials.iter().all(plain)),
                 || "verze starší než 6 nové efekty ani pozice materiálů neobsahují.".into(),
             )?;
             check(project.version >= 5 || project.looks.is_empty(), || {
@@ -482,6 +505,55 @@ impl Project {
     }
 }
 
+fn builtin_specs(effect: Effect) -> Vec<ParamSpec> {
+    effect
+        .params()
+        .iter()
+        .map(|p| ParamSpec {
+            key: p.key.to_owned(),
+            label: p.label.to_owned(),
+            unit: p.unit.to_owned(),
+            min: p.min,
+            max: p.max,
+            default: p.default,
+            step: p.step,
+        })
+        .collect()
+}
+
+impl Project {
+    pub fn shader(&self, id: &str) -> Option<&ShaderAsset> {
+        self.shaders.iter().find(|s| s.id == id)
+    }
+
+    /// Číselné parametry materiálu – vestavěné i deklarované ve shaderu.
+    pub fn param_specs(&self, material: &Material) -> Vec<ParamSpec> {
+        match material.shader.as_deref().and_then(|id| self.shader(id)) {
+            Some(asset) => shader::declarations(&asset.source)
+                .map(|(numbers, _)| numbers)
+                .unwrap_or_default(),
+            None => builtin_specs(material.effect),
+        }
+    }
+
+    pub fn color_specs(&self, material: &Material) -> Vec<ColorSpec> {
+        material
+            .shader
+            .as_deref()
+            .and_then(|id| self.shader(id))
+            .and_then(|asset| shader::declarations(&asset.source).ok())
+            .map(|(_, colors)| colors)
+            .unwrap_or_default()
+    }
+
+    /// Jak se efekt materiálu jmenuje pro uživatele.
+    pub fn effect_label(&self, effect: Effect, shader: Option<&str>) -> String {
+        shader
+            .and_then(|id| self.shader(id))
+            .map_or_else(|| effect.label().to_owned(), |s| s.name.clone())
+    }
+}
+
 fn syntax_error(e: serde_json::Error) -> ProjectError {
     let message = e.to_string();
     let detail = message.split(" at line ").next().unwrap_or_default();
@@ -492,7 +564,33 @@ fn syntax_error(e: serde_json::Error) -> ProjectError {
     ))
 }
 
-fn check_material(material: &Material) -> Result<(), ProjectError> {
+type Declarations = HashMap<String, (Vec<ParamSpec>, Vec<ColorSpec>)>;
+
+/// Každý uložený shader musí projít překladem, jinak se soubor neotevře
+/// (ani neuloží).
+fn check_shaders(shaders: &[ShaderAsset]) -> Result<Declarations, ProjectError> {
+    check(shaders.len() <= MAX_SHADERS, || {
+        format!("shaderů může být nejvýše {MAX_SHADERS}.")
+    })?;
+    let mut declared = Declarations::new();
+    for asset in shaders {
+        check(
+            !asset.id.is_empty() && !asset.name.trim().is_empty(),
+            || "shader musí mít ID a název.".into(),
+        )?;
+        let compiled = shader::compile(&asset.source)
+            .map_err(|e| ProjectError::Invalid(format!("shader „{}“, {e}", asset.name)))?;
+        check(
+            declared
+                .insert(asset.id.clone(), (compiled.numbers, compiled.colors))
+                .is_none(),
+            || format!("opakované ID shaderu „{}“.", asset.id),
+        )?;
+    }
+    Ok(declared)
+}
+
+fn check_material(material: &Material, shaders: &Declarations) -> Result<(), ProjectError> {
     let mut slots = HashSet::new();
     for preset in &material.presets {
         check(
@@ -506,7 +604,7 @@ fn check_material(material: &Material) -> Result<(), ProjectError> {
         )?;
         let mut as_material = material.without_presets();
         as_material.apply(preset);
-        check_material(&as_material)?;
+        check_material(&as_material, shaders)?;
     }
     check(
         material.preset.is_none_or(|slot| slots.contains(&slot)),
@@ -515,16 +613,41 @@ fn check_material(material: &Material) -> Result<(), ProjectError> {
     check(!material.name.trim().is_empty(), || {
         format!("materiál „{}“ má prázdný název.", material.id)
     })?;
+    let (specs, colors) = match (material.effect, &material.shader) {
+        (Effect::Custom, Some(id)) => shaders.get(id).cloned().ok_or_else(|| {
+            ProjectError::Invalid(format!(
+                "materiál „{}“ odkazuje na neexistující shader „{id}“.",
+                material.name
+            ))
+        })?,
+        (Effect::Custom, None) => {
+            return Err(ProjectError::Invalid(format!(
+                "materiálu „{}“ chybí shader.",
+                material.name
+            )));
+        }
+        (effect, shader) => {
+            check(shader.is_none(), || {
+                format!("vestavěný efekt materiálu „{}“ nemá shader.", material.name)
+            })?;
+            (builtin_specs(effect), Vec::new())
+        }
+    };
+    check(
+        material.colors.len() == colors.len()
+            && colors.iter().all(|c| material.colors.contains_key(&c.key)),
+        || format!("materiál „{}“: barvy neodpovídají shaderu.", material.name),
+    )?;
     for key in material.params.keys() {
-        check(material.effect.param(key).is_some(), || {
+        check(specs.iter().any(|p| p.key == *key), || {
             format!("materiál „{}“ má neznámý parametr „{key}“.", material.name)
         })?;
     }
-    for def in material.effect.params() {
+    for def in &specs {
         check(
             material
                 .params
-                .get(def.key)
+                .get(&def.key)
                 .is_some_and(|v| v.is_finite() && (def.min..=def.max).contains(v)),
             || {
                 format!(

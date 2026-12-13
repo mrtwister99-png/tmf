@@ -13,13 +13,18 @@ use tms_core::camera::WORK_FOV_Y_DEG;
 use tms_core::math::quat_from_deg;
 use tms_core::{Object, Pose, Session, Shape};
 
-use crate::actions::Editor;
+use crate::actions::{Editor, View};
+use crate::custom::preview_transform;
 use crate::effect::{CubeMaterial, StripesExtension, uniform_for};
 
 /// Vrstva scény (vidí obě kamery).
-const SCENE_LAYER: usize = 0;
+pub const SCENE_LAYER: usize = 0;
 /// Vrstva pomůcek editoru (vidí jen pracovní kamera).
 const HELPER_LAYER: usize = 1;
+/// Kostka náhledu v shaderové dílně (vidí jen kamera náhledu).
+pub const PREVIEW_LAYER: usize = 2;
+/// Rozlišení náhledu dílny.
+const PREVIEW_SIZE: UVec2 = UVec2::new(960, 720);
 
 /// Vazba entity na uložitelný identifikátor a tvar objektu.
 #[derive(Component)]
@@ -31,10 +36,14 @@ pub struct WorkCamera;
 #[derive(Component)]
 pub struct ProjectorCamera;
 
+#[derive(Component)]
+pub struct PreviewCamera;
+
 #[derive(Resource)]
 pub struct Views {
     pub work: Handle<Image>,
     pub projector: Handle<Image>,
+    pub preview: Handle<Image>,
     /// Požadovaná velikost pracovního pohledu v pixelech (nastavuje UI).
     pub work_size: UVec2,
 }
@@ -43,6 +52,15 @@ pub struct Views {
 pub struct CubeAssets {
     cube: Handle<Mesh>,
     sphere: Handle<Mesh>,
+}
+
+impl CubeAssets {
+    pub fn mesh(&self, shape: Shape) -> Handle<Mesh> {
+        match shape {
+            Shape::Cube => self.cube.clone(),
+            Shape::Sphere => self.sphere.clone(),
+        }
+    }
 }
 
 fn target_image(size: UVec2) -> Image {
@@ -71,6 +89,7 @@ pub fn setup(
     let views = Views {
         work: images.add(target_image(UVec2::new(800, 600))),
         projector: images.add(target_image(UVec2::new(1280, 720))),
+        preview: images.add(target_image(PREVIEW_SIZE)),
         work_size: UVec2::new(800, 600),
     };
 
@@ -105,6 +124,20 @@ pub fn setup(
         Tonemapping::None,
         DebandDither::Disabled,
         RenderLayers::layer(SCENE_LAYER),
+    ));
+    commands.spawn((
+        PreviewCamera,
+        Camera3d::default(),
+        Camera {
+            order: -3,
+            is_active: false,
+            clear_color: ClearColorConfig::Custom(Color::BLACK),
+            ..default()
+        },
+        RenderTarget::Image(views.preview.clone().into()),
+        Tonemapping::None,
+        DebandDither::Disabled,
+        RenderLayers::layer(PREVIEW_LAYER),
     ));
     // Kamera okna, která kreslí jen uživatelské rozhraní.
     commands.spawn((PrimaryEguiContext, Camera2d, RenderLayers::none()));
@@ -190,10 +223,7 @@ pub fn sync_objects(
             let pose = session.displayed_pose(object);
             commands.spawn((
                 SceneObject(object.id.clone(), object.shape),
-                Mesh3d(match object.shape {
-                    Shape::Cube => assets.cube.clone(),
-                    Shape::Sphere => assets.sphere.clone(),
-                }),
+                Mesh3d(assets.mesh(object.shape)),
                 MeshMaterial3d(materials.add(cube_material(session, object))),
                 Transform {
                     translation: pose.position,
@@ -256,6 +286,28 @@ pub fn sync_cameras(
             });
         }
     }
+}
+
+/// Kamera náhledu obíhá kostku z dílny; běží jen, když je dílna otevřená.
+pub fn sync_preview_camera(
+    editor: Res<Editor>,
+    camera: Single<(&mut Camera, &mut Transform), With<PreviewCamera>>,
+) {
+    let (mut camera, mut transform) = camera.into_inner();
+    let open = editor.view == View::Workshop && editor.workshop.is_some();
+    if camera.is_active != open {
+        camera.is_active = open;
+    }
+    let Some(workshop) = editor.workshop.as_ref() else {
+        return;
+    };
+    let cube = preview_transform(&editor);
+    let distance = 3.2 * cube.scale.max_element();
+    let direction = Quat::from_euler(EulerRot::YXZ, workshop.yaw, workshop.pitch, 0.0) * Vec3::Z;
+    transform.set_if_neq(
+        Transform::from_translation(cube.translation + direction * distance)
+            .looking_at(cube.translation, Vec3::Y),
+    );
 }
 
 /// Obrys krychle (hrany) nebo koule (tři kružnice).

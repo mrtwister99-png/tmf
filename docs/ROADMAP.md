@@ -48,7 +48,7 @@ Devět pozic na každý materiál (efekty Pruhy, Bubliny, Kolečka) a devět vzh
 
 
 
-Chybí: import GLB/glTF modelů, import a editace shaderů s návratem k poslední funkční verzi, knihovna materiálů, sekvence a časová osa show.
+Hotová je Shaderová dílna (vlastní WGSL uložený v projektu, poslední funkční verze při chybě). Chybí: import GLB/glTF modelů, import shaderů ze souborů, textury a cykly v shaderech, knihovna materiálů, sekvence a časová osa show.
 
 ## M4 – Fyzická projekce
 

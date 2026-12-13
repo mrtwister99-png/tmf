@@ -7,6 +7,8 @@ publish.workspace = true
 
 [dependencies]
 glam = "0.33.2"
+# Stejný překladač WGSL, jaký používá wgpu v rendereru (bez GPU).
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"] }
 serde.workspace = true
 serde_json.workspace = true
 

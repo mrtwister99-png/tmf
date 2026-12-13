@@ -147,6 +147,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         coverage = stripe_coverage(radius * density - phase, width, ring * density);
     }
 
+    // Stěnu s vlastním shaderem kreslí jeho vlastní vrstva.
+    if mapping > 2.5 {
+        discard;
+    }
+
     var out: FragmentOutput;
     if mapping < 0.5 {
         out.color = white;

@@ -122,6 +122,10 @@ Prázdnou pozici vyberete kliknutím; na obraze se nic nestane. Aktivní vzhled 
 
 **Vzhled a scéna.** Vyvolání nastaví materiály a přiřazení scény podle vzhledu; čas, přehrávání, klíče ani poloha pruhů se nemění a samotné přepnutí se nepočítá jako neuložená změna. Při otevření projektu se vzhled shodný se scénou rovnou aktivuje. Úpravy si uložte pomocí **Uložit** (`Ctrl+S`).
 
+## Shaderová dílna
+
+**Materiál → Otevřít v Shaderové dílně**. Vlastní shadery se pak objeví i v řádku **Efekt**. Podrobně v [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
+
 ## Monster mód
 
 Klikněte nahoře na záložku **Monster mód** (nebo vpravo na **▶ Monster mód**). Zůstane projekční obraz, volba materiálu, jeho devět pozic, **Efekt** a tři posuvníky s velkými šipkami **◀ ▶**.
@@ -228,5 +232,6 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Esc` | opustit kameru projektoru nebo Monster mód |
 | `1`–`9` (horní řada) | v Monster módu přepnout pozici vybraného materiálu |
 | `Shift+1`–`9` | v Monster módu vyvolat vzhled celé sestavy |
+| `Ctrl+Enter` | v dílně Vyzkoušet |
 
 Zkratky neplatí, když píšete do pole.

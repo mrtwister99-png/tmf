@@ -7,7 +7,7 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
-use tms_core::{Mode, Project, Session, Shape};
+use tms_core::{Draft, Mode, Place, Project, Session, Shape};
 
 use crate::looks_ui::LookPanel;
 
@@ -40,6 +40,11 @@ pub enum Action {
     UpdateLook(u8),
     DeleteLook(u8),
     DetachLook,
+    /// Otevře shader aktivního materiálu v dílně.
+    OpenWorkshop,
+    CloseWorkshop,
+    TryDraft,
+    ApplyDraft,
     Undo,
     Redo,
     AddObject(Shape),
@@ -55,6 +60,8 @@ pub enum View {
     Projector,
     /// Živé hraní: jen projekční obraz a živé parametry aktivního materiálu.
     Monster,
+    /// Shaderová dílna: kód, náhled a parametry jednoho materiálu.
+    Workshop,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +95,62 @@ pub struct MaterialPanel {
     pub confirm_delete: Option<String>,
 }
 
+/// Otevřená dílna; neukládá se do projektu.
+pub struct Workshop {
+    pub draft: Draft,
+    /// Zda běží náhled (nezávisle na časové ose projektu).
+    pub playing: bool,
+    pub time: f64,
+    pub phase: f64,
+    /// Úhly kamery náhledu v radiánech.
+    pub yaw: f32,
+    pub pitch: f32,
+    /// Pohled, do kterého se z dílny vrací.
+    pub back: View,
+    /// Čeká se na rozhodnutí o neuloženém návrhu.
+    pub confirm_leave: bool,
+    /// Materiál je na více místech: kam shader použít.
+    pub choose_place: Option<Vec<Place>>,
+    /// Výsledek poslední akce pro uživatele.
+    pub note: String,
+}
+
+impl Workshop {
+    fn new(draft: Draft, back: View) -> Self {
+        Self {
+            draft,
+            back,
+            playing: true,
+            time: 0.0,
+            phase: 0.0,
+            yaw: 0.65,
+            pitch: -0.4,
+            confirm_leave: false,
+            choose_place: None,
+            note: String::new(),
+        }
+    }
+
+    pub fn tick(&mut self, dt: f64) {
+        if !self.playing || dt.is_nan() || dt <= 0.0 {
+            return;
+        }
+        // Stejné pravidlo jako ve scéně: „speed“ se nasčítává do fáze.
+        let rate = self.draft.values.get("speed").copied().unwrap_or(1.0);
+        self.time = (self.time + dt).rem_euclid(1024.0);
+        self.phase = (self.phase + f64::from(rate) * dt).rem_euclid(1024.0);
+    }
+
+    /// Použije ověřenou verzi na daný materiál.
+    pub fn apply(&mut self, session: &mut Session, material: &str) {
+        self.choose_place = None;
+        self.note = match session.apply_draft(&mut self.draft, material) {
+            Ok(()) => format!("Použito na materiál. Shader: {}.", self.draft.name),
+            Err(message) => message,
+        };
+    }
+}
+
 pub struct Status {
     pub text: String,
     pub is_error: bool,
@@ -103,6 +166,7 @@ pub struct Editor {
     pub tab: Tab,
     pub materials: MaterialPanel,
     pub view: View,
+    pub workshop: Option<Workshop>,
     /// Čas klíče, který se právě táhne po časové ose.
     pub key_drag: Option<f64>,
     pub looks: LookPanel,
@@ -161,9 +225,10 @@ impl Editor {
 
     /// Po výměně projektu zapomene odkazy na jeho obsah.
     fn reset_panels(&mut self) {
-        if self.view == View::Monster {
+        if matches!(self.view, View::Monster | View::Workshop) {
             self.view = View::Work;
         }
+        self.workshop = None;
         self.rename = None;
         self.key_drag = None;
         self.looks = LookPanel::default();
@@ -238,8 +303,12 @@ impl Editor {
     fn apply(&mut self, action: Action) -> bool {
         match action {
             Action::NewProject | Action::OpenProject | Action::Quit => {
-                // Zahodila by se i póza, která ještě není v klíči.
-                if self.session.is_dirty() || self.session.has_drafts() {
+                // Zahodila by se i póza, která ještě není v klíči, a návrh
+                // shaderu v dílně.
+                if self.session.is_dirty()
+                    || self.session.has_drafts()
+                    || self.workshop.as_ref().is_some_and(|w| w.draft.is_changed())
+                {
                     self.confirm = Some(action);
                 } else {
                     return self.discard_and_run(action);
@@ -351,6 +420,52 @@ impl Editor {
                 self.info(format!("Vzhled {slot} smazán."));
             }
             Action::DetachLook => self.session.detach_look(),
+            Action::OpenWorkshop => {
+                let Some(id) = self.materials.active.clone() else {
+                    return false;
+                };
+                match self.session.open_draft(&id) {
+                    Ok(draft) => {
+                        self.workshop = Some(Workshop::new(draft, self.view));
+                        self.view = View::Workshop;
+                        self.flying = false;
+                        self.status = None;
+                    }
+                    Err(message) => self.error(format!("Dílnu nejde otevřít: {message}")),
+                }
+            }
+            Action::CloseWorkshop => {
+                if let Some(workshop) = &mut self.workshop {
+                    if workshop.draft.is_changed() {
+                        workshop.confirm_leave = true;
+                    } else {
+                        self.view = workshop.back;
+                        self.workshop = None;
+                    }
+                }
+            }
+            Action::TryDraft => {
+                if let Some(workshop) = &mut self.workshop {
+                    workshop.note = if workshop.draft.try_compile() {
+                        "Náhled odpovídá kódu v editoru.".into()
+                    } else {
+                        "Chyba v kódu; náhled ukazuje poslední funkční verzi.".into()
+                    };
+                }
+            }
+            Action::ApplyDraft => {
+                if let Some(workshop) = &mut self.workshop {
+                    let material = workshop.draft.material.clone();
+                    let places = self.session.material_places(&material);
+                    if !workshop.draft.preview_is_current() {
+                        workshop.note = "Kód se od náhledu liší. Nejdřív ho vyzkoušej.".into();
+                    } else if places.len() > 1 {
+                        workshop.choose_place = Some(places);
+                    } else {
+                        workshop.apply(&mut self.session, &material);
+                    }
+                }
+            }
             Action::Undo => {
                 if !self.session.undo() {
                     self.info("Není co vrátit.");
@@ -458,5 +573,8 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
     }
     if editor.session.is_playing() {
         editor.session.tick(time.delta_secs_f64());
+    }
+    if let Some(workshop) = &mut editor.workshop {
+        workshop.tick(time.delta_secs_f64());
     }
 }

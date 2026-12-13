@@ -4,13 +4,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::draft::Draft;
 use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
-use crate::material::{Effect, Face, Material, PALETTE};
+use crate::material::{Effect, Face, Material, PALETTE, SPEED};
 use crate::math::{Pose, Xform};
 use crate::project::{
     Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
-    MAX_SCALE, MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError, Shape,
+    MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError, Shape,
 };
+use crate::shader::{ParamSpec, ShaderAsset};
 use crate::timeline::{self, quantize, same_time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +68,14 @@ struct GroupEdit {
     delta: GroupDelta,
 }
 
+/// Jedno místo, kde je materiál přiřazený.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub object: String,
+    pub face: Option<Face>,
+    pub label: String,
+}
+
 /// Po kolika periodách se fáze efektu opakuje. Celé číslo, takže pruhy i
 /// kruhy navazují; náhodné bubliny se opakují po stejném počtu buněk.
 const PHASE_PERIOD: f64 = 1024.0;
@@ -102,6 +112,8 @@ pub struct Session {
     /// Fáze efektu každého materiálu v periodách (0..1). Neukládá se a běží
     /// nezávisle na animační ose.
     phases: BTreeMap<String, f64>,
+    /// Čas efektů v sekundách pro vlastní shadery. Neukládá se.
+    clock: f64,
     /// Stavy projektu pro Zpět a Znovu.
     undo: Vec<Step>,
     redo: Vec<Step>,
@@ -134,6 +146,7 @@ impl Session {
             active: None,
             live: BTreeMap::new(),
             phases: BTreeMap::new(),
+            clock: 0.0,
         }
     }
 
@@ -699,9 +712,9 @@ impl Session {
         copy.name = self.free_material_name(&format!("{} – kopie", copy.name));
         copy.id = self.free_material_id();
         // Kopie začne vypadat stejně jako originál právě teď.
-        for def in copy.effect.params() {
-            copy.params
-                .insert(def.key.to_owned(), self.param(id, def.key));
+        for def in self.project.param_specs(&copy) {
+            let value = self.param(id, &def.key);
+            copy.params.insert(def.key, value);
         }
         let phase = self.phase(id);
         let new_id = self.push_material(copy)?;
@@ -828,7 +841,7 @@ impl Session {
         let Some(material) = self.shown_material(id) else {
             return;
         };
-        let Some(def) = material.effect.param(key) else {
+        let Some(def) = self.param_spec(id, key) else {
             return;
         };
         if !value.is_finite() {
@@ -874,10 +887,11 @@ impl Session {
     /// Úprava uložené hodnoty v editoru materiálu; zruší živou hodnotu téhož
     /// parametru, aby byla změna hned vidět.
     pub fn set_default_param(&mut self, id: &str, key: &str, value: f32) {
+        let def = self.param_spec(id, key);
         let Some(material) = self.project.material_mut(id) else {
             return;
         };
-        if let Some(def) = material.effect.param(key)
+        if let Some(def) = def
             && value.is_finite()
         {
             material
@@ -893,16 +907,38 @@ impl Session {
         if dt.is_nan() || dt <= 0.0 {
             return;
         }
-        let ids: Vec<(String, &'static str)> = self
+        self.clock = (self.clock + dt).rem_euclid(PHASE_PERIOD);
+        let ids: Vec<(String, bool)> = self
             .shown_materials()
             .iter()
-            .map(|m| (m.id.clone(), m.effect.rate_param()))
+            .map(|m| {
+                // Vlastní shader bez parametru „speed“ má fázi = čas.
+                let timed = m.effect == Effect::Custom && !m.params.contains_key(SPEED);
+                (m.id.clone(), timed)
+            })
             .collect();
-        for (id, rate_param) in ids {
-            let rate = f64::from(self.param(&id, rate_param));
+        for (id, timed) in ids {
+            let rate = if timed {
+                1.0
+            } else {
+                f64::from(self.param(&id, SPEED))
+            };
             let phase = self.phases.entry(id).or_insert(0.0);
             *phase = (*phase + rate * dt).rem_euclid(PHASE_PERIOD);
         }
+    }
+
+    /// Čas efektů v sekundách (běží stejně jako fáze).
+    pub fn effect_time(&self) -> f64 {
+        self.clock
+    }
+
+    fn param_spec(&self, id: &str, key: &str) -> Option<ParamSpec> {
+        let material = self.project.material(id)?;
+        self.project
+            .param_specs(material)
+            .into_iter()
+            .find(|p| p.key == key)
     }
 
     pub fn phase(&self, id: &str) -> f64 {
@@ -935,6 +971,8 @@ impl Session {
         if material.effect != effect {
             material.effect = effect;
             material.params = effect.default_params();
+            material.shader = None;
+            material.colors.clear();
             self.live.remove(id);
         }
     }
@@ -948,11 +986,14 @@ impl Session {
         // Nejdřív dopsat rozdělané úpravy tam, kam patří dosud.
         self.commit_history();
         let values: Vec<(String, f32)> = match self.project.material(id) {
-            Some(material) => material
-                .effect
-                .params()
-                .iter()
-                .map(|def| (def.key.to_owned(), self.param(id, def.key)))
+            Some(material) => self
+                .project
+                .param_specs(material)
+                .into_iter()
+                .map(|def| {
+                    let value = self.param(id, &def.key);
+                    (def.key, value)
+                })
                 .collect(),
             None => return,
         };
@@ -1019,6 +1060,208 @@ impl Session {
         }
     }
 
+    // --- vlastní shadery ----------------------------------------------------
+
+    /// Nasadí na materiál shader, který už v projektu je. Hodnoty se stejným
+    /// jménem zůstanou.
+    pub fn set_shader(&mut self, id: &str, shader_id: &str) {
+        let Some(asset) = self.project.shader(shader_id) else {
+            return;
+        };
+        let Ok((numbers, colors)) = crate::shader::declarations(&asset.source) else {
+            return;
+        };
+        let Some(material) = self.project.material_mut(id) else {
+            return;
+        };
+        if material.shader.as_deref() == Some(shader_id) {
+            return;
+        }
+        material.params = numbers
+            .iter()
+            .map(|p| {
+                let value = material.params.get(&p.key).copied().unwrap_or(p.default);
+                (p.key.clone(), value.clamp(p.min, p.max))
+            })
+            .collect();
+        material.colors = colors
+            .iter()
+            .map(|c| {
+                let value = material.colors.get(&c.key).copied().unwrap_or(c.default);
+                (c.key.clone(), value)
+            })
+            .collect();
+        if let Some(first) = colors.first() {
+            material.color = material.colors[&first.key];
+        }
+        material.effect = Effect::Custom;
+        material.shader = Some(shader_id.to_owned());
+        self.live.remove(id);
+    }
+
+    /// Barva deklarovaná shaderem; první z nich je i barva materiálu v seznamech.
+    pub fn set_color(&mut self, id: &str, key: &str, value: [u8; 3]) {
+        let first = self
+            .project
+            .material(id)
+            .map(|m| self.project.color_specs(m))
+            .and_then(|c| c.into_iter().next())
+            .is_some_and(|c| c.key == key);
+        let Some(material) = self.project.material_mut(id) else {
+            return;
+        };
+        if let Some(color) = material.colors.get_mut(key) {
+            *color = value;
+            if first {
+                material.color = value;
+            }
+        }
+    }
+
+    /// Smí se shader upravit na místě, aniž se změní něco jiného než tento
+    /// materiál (a vyvolaný vzhled, do kterého se jeho úpravy stejně ukládají)?
+    fn shader_is_private(&self, shader_id: &str, material_id: &str) -> bool {
+        let same = |s: &Option<String>| s.as_deref() == Some(shader_id);
+        let others = self.project.materials.iter().all(|m| {
+            let presets = m
+                .presets
+                .iter()
+                .filter(|p| m.id != material_id || Some(p.slot) != m.preset)
+                .any(|p| same(&p.shader));
+            (m.id == material_id || !same(&m.shader)) && !presets
+        });
+        let looks = self
+            .project
+            .looks
+            .iter()
+            .filter(|l| Some(l.slot) != self.active)
+            .all(|l| l.materials.iter().all(|m| !same(&m.shader)));
+        others && looks
+    }
+
+    fn free_shader_name(&self, wanted: &str) -> String {
+        let taken = |name: &str| self.project.shaders.iter().any(|s| s.name == name);
+        if !taken(wanted) {
+            return wanted.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{wanted} {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    /// „Použít na materiál“: přenese ověřenou verzi návrhu do scény. Odmítne
+    /// se, pokud se text od posledního funkčního náhledu změnil. Animace, čas,
+    /// klíče ani kamery se nemění.
+    pub fn apply_draft(&mut self, draft: &mut Draft, material_id: &str) -> Result<(), String> {
+        if !draft.preview_is_current() {
+            return Err("Kód se od náhledu liší. Nejdřív ho vyzkoušej.".into());
+        }
+        if self.project.material(material_id).is_none() {
+            return Err("Materiál už neexistuje.".into());
+        }
+        self.commit_history();
+        let wanted = match draft.name.trim() {
+            "" => "Shader".to_owned(),
+            name => name.to_owned(),
+        };
+        let existing = draft
+            .asset
+            .as_deref()
+            .and_then(|id| self.project.shader(id))
+            .cloned();
+        let unchanged = existing
+            .as_ref()
+            .is_some_and(|a| a.source == draft.compiled.source && a.name == wanted);
+        let shader_id = match existing {
+            Some(a) if unchanged || self.shader_is_private(&a.id, material_id) => a.id,
+            _ => {
+                if self.project.shaders.len() >= MAX_SHADERS {
+                    return Err(format!("Shaderů může být nejvýše {MAX_SHADERS}."));
+                }
+                (1..)
+                    .map(|n| format!("shader-{n}"))
+                    .find(|id| self.project.shader(id).is_none())
+                    .unwrap_or_default()
+            }
+        };
+        let keeps_name = self
+            .project
+            .shader(&shader_id)
+            .is_some_and(|a| a.name == wanted);
+        let name = if keeps_name {
+            wanted
+        } else {
+            self.free_shader_name(&wanted)
+        };
+        let asset = ShaderAsset {
+            id: shader_id.clone(),
+            name: name.clone(),
+            source: draft.compiled.source.clone(),
+        };
+        match self.project.shaders.iter_mut().find(|s| s.id == shader_id) {
+            Some(old) => *old = asset,
+            None => self.project.shaders.push(asset),
+        }
+        let Some(material) = self.project.material_mut(material_id) else {
+            return Err("Materiál už neexistuje.".into());
+        };
+        material.effect = Effect::Custom;
+        material.shader = Some(shader_id.clone());
+        material.mapping = draft.mapping;
+        material.params = draft.values.clone();
+        material.colors = draft.colors.clone();
+        if let Some(first) = draft.compiled.colors.first() {
+            material.color = draft.colors[&first.key];
+        }
+        self.live.remove(material_id);
+        draft.name = name;
+        draft.mark_applied(material_id.to_owned(), shader_id);
+        self.commit_history();
+        Ok(())
+    }
+
+    /// Jednotlivá přiřazení materiálu: celý povrch objektu nebo jedna stěna.
+    pub fn material_places(&self, id: &str) -> Vec<Place> {
+        let mut places = Vec::new();
+        for object in &self.project.objects {
+            let place = |face: Option<Face>| Place {
+                object: object.id.clone(),
+                face,
+                label: format!(
+                    "{}: {}",
+                    object.name,
+                    face.map_or("celý povrch", Face::label)
+                ),
+            };
+            if object.material.as_deref() == Some(id) {
+                places.push(place(None));
+            }
+            places.extend(
+                object
+                    .face_materials
+                    .iter()
+                    .filter(|(_, m)| *m == id)
+                    .map(|(f, _)| place(Some(*f))),
+            );
+        }
+        places
+    }
+
+    /// Samostatná kopie materiálu jen pro jedno přiřazení.
+    pub fn split_material(&mut self, id: &str, place: &Place) -> Result<String, String> {
+        let copy = self.duplicate_material(id)?;
+        if let Some(object) = self.project.object_mut(&place.object) {
+            match place.face {
+                Some(face) => {
+                    object.face_materials.insert(face, copy.clone());
+                }
+                None => object.material = Some(copy.clone()),
+            }
+        }
+        Ok(copy)
+    }
+
     // --- vzhledy -----------------------------------------------------------
 
     /// Vyvolaný vzhled, pokud překrývá scénu.
@@ -1062,9 +1305,9 @@ impl Session {
         for material in &self.project.materials {
             if used(&material.id) && materials.iter().all(|m| m.id != material.id) {
                 let mut copy = material.without_presets();
-                for def in copy.effect.params() {
-                    copy.params
-                        .insert(def.key.to_owned(), self.param(&material.id, def.key));
+                for def in self.project.param_specs(&copy) {
+                    let value = self.param(&material.id, &def.key);
+                    copy.params.insert(def.key, value);
                 }
                 materials.push(copy);
             }

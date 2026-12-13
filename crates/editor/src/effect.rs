@@ -57,6 +57,8 @@ fn effect_index(effect: Effect) -> f32 {
         Effect::Stripes => 0.0,
         Effect::Bubbles => 1.0,
         Effect::Circles => 2.0,
+        // Kreslí vrstva z `custom`; základ stěnu vypustí.
+        Effect::Custom => 0.0,
     }
 }
 
@@ -73,6 +75,7 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
             continue;
         };
         let mapping = match material.mapping {
+            _ if material.effect == Effect::Custom => 3.0,
             Mapping::Object => 1.0,
             Mapping::Assembly => 2.0,
         };

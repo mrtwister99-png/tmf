@@ -1,11 +1,13 @@
 //! Desktopový editor TMS (tomo mefekr studio).
 
 mod actions;
+mod custom;
 mod effect;
 mod looks_ui;
 mod material_ui;
 mod scene;
 mod ui;
+mod workshop_ui;
 
 use std::path::PathBuf;
 
@@ -35,6 +37,7 @@ fn main() {
         }))
         .add_plugins(EguiPlugin::default())
         .add_plugins(effect::EffectPlugin)
+        .add_plugins(custom::CustomPlugin)
         .insert_resource(editor)
         .add_systems(Startup, (scene::setup, maximize_window))
         .add_systems(
@@ -53,7 +56,9 @@ fn main() {
             (
                 scene::sync_objects,
                 scene::sync_cameras,
+                scene::sync_preview_camera,
                 scene::draw_helpers,
+                custom::sync_layers,
             )
                 .before(TransformSystems::Propagate),
         )

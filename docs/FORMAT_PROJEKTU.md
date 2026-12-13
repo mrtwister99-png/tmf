@@ -1,4 +1,4 @@
-# Formát projektu, verze 6
+# Formát projektu, verze 7
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 6,
+  "version": 7,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -115,6 +115,20 @@ Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = 
 | `materials[].presets[]` | pozice materiálu (nepovinné): `slot`, `effect`, `mapping`, `color`, `background`, `params` | `slot` 1–9, jedinečný |
 | `materials[].preset` | pozice, do které se ukládají úpravy (nepovinné) | obsazená pozice |
 
+## Vlastní shadery (`shaders`)
+
+Příklad: [examples/shaderova-dilna.tms.json](../examples/shaderova-dilna.tms.json).
+
+| Pole | Význam | Platné hodnoty |
+|---|---|---|
+| `shaders[]` | `id`, `name`, `source` (celý zdrojový kód) | nejvýše 64; kód do 32 kB a musí projít překladem |
+| `materials[].effect` | `custom` u vlastního shaderu | |
+| `materials[].shader` | ID shaderu | existující; jen u `custom` |
+| `materials[].params` | hodnoty číselných parametrů | přesně ty, které kód deklaruje, v jejich rozsahu |
+| `materials[].colors` | hodnoty barev `[r, g, b]` | přesně ty, které kód deklaruje |
+
+Pozice materiálu a materiály ve vzhledech nesou `shader` a `colors` stejně. Definice parametrů jsou součástí `source` (řádky `//!`).
+
 ## Vzhledy (`looks`)
 
 Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
@@ -140,7 +154,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 6, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- jiná `version` než 1 až 7, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -157,5 +171,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **4** – přidává tvar `sphere`.
 - **5** – přidává `looks`. Starší projekt se otevře se všemi pozicemi prázdnými.
 - **6** – přidává efekty `bubbles` a `circles` a `materials[].presets` / `preset`.
+- **7** – přidává `shaders`, efekt `custom`, `materials[].shader` a `colors`.
 
-Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 6 vznikne až uložením. Starší sestavení soubor verze 6 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.
+Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 7 vznikne až uložením. Starší sestavení soubor verze 7 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

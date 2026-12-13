@@ -1,8 +1,7 @@
 //! Panel materiálů a Monster mód. Nic zde nemění klíče ani transformace.
 
 use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
-use tms_core::material::ParamDef;
-use tms_core::{Face, Mapping, Object, Session, Shape};
+use tms_core::{Face, Mapping, Object, ParamSpec, Session, Shape};
 
 use crate::actions::{Action, Editor, View};
 use crate::looks_ui::{effect_row, looks_bar, preset_bar};
@@ -56,6 +55,15 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
     {
         editor.queue.push(Action::SetView(View::Monster));
     }
+    let workshop = egui::Button::new(RichText::new("Otevřít v Shaderové dílně").size(16.0))
+        .min_size(vec2(ui.available_width(), 30.0));
+    if ui
+        .add(workshop)
+        .on_hover_text("Kód shaderu aktivního materiálu s živým náhledem")
+        .clicked()
+    {
+        editor.queue.push(Action::OpenWorkshop);
+    }
 
     ui.separator();
     assignment(ui, editor);
@@ -77,7 +85,13 @@ fn material_list(ui: &mut Ui, editor: &mut Editor) {
                 .rect_filled(rect, 2.0, Color32::from_rgb(r, g, b));
             if ui
                 .selectable_label(active, label)
-                .on_hover_text(format!("Efekt: {}", material.effect.label()))
+                .on_hover_text(format!(
+                    "Efekt: {}",
+                    editor
+                        .session
+                        .project
+                        .effect_label(material.effect, material.shader.as_deref())
+                ))
                 .clicked()
             {
                 clicked = Some(material.id.clone());
@@ -285,7 +299,33 @@ fn warn_text(message: &str) {
     bevy::log::warn!("{message}");
 }
 
-fn param_spec(def: &ParamDef) -> SliderSpec {
+/// Barvy, které deklaruje vlastní shader; mění se rovnou na materiálu.
+fn shader_colors(ui: &mut Ui, session: &mut Session, id: &str) {
+    let Some(material) = session.project.material(id) else {
+        return;
+    };
+    let colors: Vec<(String, String, [u8; 3])> = session
+        .project
+        .color_specs(material)
+        .into_iter()
+        .map(|c| {
+            let value = material.colors.get(&c.key).copied().unwrap_or(c.default);
+            (c.key, c.label, value)
+        })
+        .collect();
+    ui.horizontal_wrapped(|ui| {
+        for (key, label, mut value) in colors {
+            let before = value;
+            ui.label(label);
+            ui.color_edit_button_srgb(&mut value);
+            if value != before {
+                session.set_color(id, &key, value);
+            }
+        }
+    });
+}
+
+fn param_spec(def: &ParamSpec) -> SliderSpec {
     SliderSpec::new(def.min..=def.max, def.min..=def.max, 0.01, def.step, 130.0)
 }
 
@@ -315,6 +355,12 @@ fn live_buttons(ui: &mut Ui, session: &mut Session, id: &str) {
         {
             session.revert_live(id);
         }
+        if live {
+            ui.colored_label(
+                ACCENT,
+                "Živé hodnoty se do souboru neuloží, dokud je nepotvrdíš.",
+            );
+        }
     });
 }
 
@@ -326,7 +372,8 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
     let Some(material) = session.project.material(id) else {
         return;
     };
-    let effect = material.effect;
+    let custom = material.shader.is_some();
+    let specs = session.project.param_specs(material);
     let (mut name, mut mapping) = (material.name.clone(), material.mapping);
     let (mut color, mut background) = (material.color, material.background);
 
@@ -362,12 +409,14 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
                 ui.radio_value(&mut mapping, option, option.label());
             }
         });
-        ui.horizontal(|ui| {
-            ui.label("Barva vzoru");
-            ui.color_edit_button_srgb(&mut color);
-            ui.label("Pozadí");
-            ui.color_edit_button_srgb(&mut background);
-        });
+        if !custom {
+            ui.horizontal(|ui| {
+                ui.label("Barva vzoru");
+                ui.color_edit_button_srgb(&mut color);
+                ui.label("Pozadí");
+                ui.color_edit_button_srgb(&mut background);
+            });
+        }
     });
     if let Some(material) = session.project.material_mut(id) {
         material.name = name;
@@ -375,19 +424,24 @@ fn material_editor(ui: &mut Ui, editor: &mut Editor, id: &str) {
         material.color = color;
         material.background = background;
     }
+    shader_colors(ui, session, id);
 
     ui.add_space(4.0);
     ui.label("Uložené výchozí hodnoty");
-    for def in effect.params() {
+    for def in &specs {
         let Some(material) = session.project.material(id) else {
             return;
         };
-        let mut value = material.default_value(def.key);
+        let mut value = material.default_value(&def.key);
         let before = value;
-        ui.label(format!("{} [{}]", def.label, def.unit));
+        if def.unit.is_empty() {
+            ui.label(&def.label);
+        } else {
+            ui.label(format!("{} [{}]", def.label, def.unit));
+        }
         slider_row(ui, "", &mut value, &param_spec(def));
         if value != before {
-            session.set_default_param(id, def.key, value);
+            session.set_default_param(id, &def.key, value);
         }
     }
     if session.has_live(id) {
@@ -440,18 +494,22 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
     preset_bar(ui, editor, &id);
     let session = &mut editor.session;
     effect_row(ui, session, &id);
-    let Some(effect) = session.shown_material(&id).map(|m| m.effect) else {
+    let Some(specs) = session
+        .shown_material(&id)
+        .map(|m| session.project.param_specs(m))
+    else {
         return;
     };
+    shader_colors(ui, session, &id);
 
     ui.add_space(6.0);
-    for def in effect.params() {
-        let mut value = session.param(&id, def.key);
+    for def in &specs {
+        let mut value = session.param(&id, &def.key);
         let before = value;
         ui.horizontal(|ui| {
             ui.add_sized(
                 vec2(190.0, 36.0),
-                egui::Label::new(RichText::new(def.label).size(19.0)),
+                egui::Label::new(RichText::new(&def.label).size(19.0)),
             );
             let arrow = |text: &str| egui::Button::new(RichText::new(text).size(20.0));
             if ui.add_sized(vec2(40.0, 40.0), arrow("◀")).clicked() {
@@ -470,10 +528,10 @@ pub fn monster_panel(ui: &mut Ui, editor: &mut Editor) {
                 value = (((value + def.step) * 1000.0).round() / 1000.0).min(def.max);
             }
             ui.label(RichText::new(format!("{value:.2}")).size(20.0).monospace());
-            ui.weak(def.unit);
+            ui.weak(&def.unit);
         });
         if value != before {
-            session.set_live(&id, def.key, value);
+            session.set_live(&id, &def.key, value);
         }
     }
 

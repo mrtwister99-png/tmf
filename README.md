@@ -17,9 +17,10 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - Vestavěné procedurální efekty **Pruhy**, **Bubliny** a **Kolečka**: pojmenované materiály (barvy, rychlost, hustota, šířka/velikost), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
 - **9 pozic na každý materiál**: každý materiál si pamatuje až devět vlastních podob (i s různými efekty), v Monster módu přepínaných klávesami nad písmeny (česky `+ ě š č ř ž ý á í`).
 - **Vzhledy celé sestavy 1–9**: zachycená podoba všech materiálů najednou, `Shift` + klávesa nad písmeny.
-- **Monster mód**: velký projekční obraz, přepínač materiálů a tři živé posuvníky se šipkami; živé změny se samy neukládají.
+- **Monster mód**: velký projekční obraz, přepínač materiálů a živé posuvníky se šipkami; živé změny se samy neukládají.
+- **Shaderová dílna**: vlastní WGSL shader pro materiál s náhledem na kostce a vlastními parametry ([návod](docs/SHADEROVA_DILNA.md)).
 
-Import modelů a shaderů, editor kódu shaderů, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
+Import modelů a souborů se shadery, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ## Požadavky
 
@@ -53,6 +54,14 @@ cargo run -- examples/m2-pruhy.tms.json
 ```
 
 Pruhy běží hned po otevření a v projekčním výstupu pokračují z čela přes hranu na pravý bok. **První živý zásah:** nahoře záložka **Monster mód** → posuvník **Rychlost** stáhněte na nulu a zase nahoru. `Esc` vrací do editoru.
+
+## Ukázka Shaderové dílny
+
+```powershell
+cargo run -- examples/shaderova-dilna.tms.json
+```
+
+Postup prvního pokusu je v [docs/SHADEROVA_DILNA.md](docs/SHADEROVA_DILNA.md).
 
 ## Ukázka vzhledů
 

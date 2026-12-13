@@ -76,13 +76,15 @@ pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
         return;
     };
     let current = material.preset;
+    let project = &editor.session.project;
     ui.horizontal_wrapped(|ui| {
         for slot in 1..=LOOK_SLOTS {
             let preset = material.preset_at(slot);
             let text = match preset {
                 Some(preset) => {
                     let [r, g, b] = preset.color;
-                    RichText::new(format!("{slot} · {}", preset.effect.label()))
+                    let label = project.effect_label(preset.effect, preset.shader.as_deref());
+                    RichText::new(format!("{slot} · {label}"))
                         .color(Color32::from_rgb(r, g, b))
                         .strong()
                 }
@@ -118,15 +120,33 @@ pub fn preset_bar(ui: &mut Ui, editor: &mut Editor, id: &str) {
 
 /// Volba efektu materiálu.
 pub fn effect_row(ui: &mut Ui, session: &mut Session, id: &str) {
-    let Some(effect) = session.project.material(id).map(|m| m.effect) else {
+    let Some((effect, shader)) = session
+        .project
+        .material(id)
+        .map(|m| (m.effect, m.shader.clone()))
+    else {
         return;
     };
-    ui.horizontal(|ui| {
+    let custom: Vec<(String, String)> = session
+        .project
+        .shaders
+        .iter()
+        .map(|s| (s.id.clone(), s.name.clone()))
+        .collect();
+    ui.horizontal_wrapped(|ui| {
         ui.label("Efekt:");
         for option in Effect::ALL {
             let text = RichText::new(option.label()).size(15.0).strong();
             if ui.selectable_label(effect == option, text).clicked() {
                 session.set_effect(id, option);
+            }
+        }
+        // Vlastní shadery uložené v projektu.
+        for (shader_id, name) in custom {
+            let text = RichText::new(name).size(15.0).strong();
+            let active = shader.as_deref() == Some(shader_id.as_str());
+            if ui.selectable_label(active, text).clicked() {
+                session.set_shader(id, &shader_id);
             }
         }
     });
