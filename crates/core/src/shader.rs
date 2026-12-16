@@ -77,7 +77,7 @@ fn error(line: impl Into<Option<usize>>, message: impl Into<String>) -> ShaderEr
 }
 
 /// Šablony pro „Nový ze šablony“: (název, zdroj).
-pub const TEMPLATES: [(&str, &str); 11] = [
+pub const TEMPLATES: [(&str, &str); 15] = [
     ("Pásy", include_str!("templates/pasy.wgsl")),
     ("Pruhy", include_str!("templates/pruhy.wgsl")),
     ("Bubliny", include_str!("templates/bubliny.wgsl")),
@@ -89,6 +89,10 @@ pub const TEMPLATES: [(&str, &str); 11] = [
     ("Oheň", include_str!("templates/ohen.wgsl")),
     ("Pixely", include_str!("templates/pixely.wgsl")),
     ("Neon hrany", include_str!("templates/neon.wgsl")),
+    ("Ocel", include_str!("templates/ocel.wgsl")),
+    ("Matný", include_str!("templates/matny.wgsl")),
+    ("Beton", include_str!("templates/beton.wgsl")),
+    ("Kaleidoskop", include_str!("templates/kaleidoskop.wgsl")),
 ];
 
 /// Krok šipky: zhruba čtyřicetina rozsahu zaokrouhlená na 1, 2 nebo 5.
@@ -401,6 +405,33 @@ fn fragment(in: TmsVertex) -> @location(0) vec4<f32> {{
         args.join(", ")
     );
     (module, before)
+}
+
+const CONTROLS: &str = include_str!("templates/ovladani.wgsl");
+const SPEED_LINE: &str = "//! param speed \"Rychlost\" 0 3 1\n";
+
+/// Shader, který kromě rychlosti nic nenastavuje (typicky převzatý odjinud),
+/// dostane obecné posuvníky: velikost, otočení, posun, odstín, sytost a jas.
+/// Ve výchozí poloze vypadá stejně jako předtím. `None` = shader má vlastní
+/// ovládání, nebo ho takhle doplnit nejde.
+pub fn with_controls(source: &str) -> Option<String> {
+    let (numbers, colors) = declarations(source).ok()?;
+    if !colors.is_empty() || numbers.iter().any(|p| p.key != "speed") {
+        return None;
+    }
+    if !source.contains("fn shade(") || source.contains("shade_base") {
+        return None;
+    }
+    let mut out = source.replacen("fn shade(", "fn shade_base(", 1);
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(CONTROLS);
+    if numbers.is_empty() {
+        out.push_str(SPEED_LINE);
+    }
+    compile(&out).ok()?;
+    Some(out)
 }
 
 /// Zkontroluje autorův kód a vrátí modul pro grafickou kartu.

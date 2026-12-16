@@ -966,23 +966,29 @@
     {
       "id": "material-1",
       "name": "jedna",
-      "effect": "pixels",
+      "effect": "custom",
       "mapping": "assembly",
       "color": [
-        250,
-        250,
-        250
-      ],
-      "background": [
-        0,
-        158,
+        30,
+        170,
         255
       ],
+      "background": [
+        42,
+        111,
+        168
+      ],
       "params": {
-        "density": 8.0,
-        "speed": 2.0,
-        "width": 0.45
-      }
+        "jas": 1.0,
+        "odstin": 0.445,
+        "otoceni": 12.0,
+        "posun_x": 0.03,
+        "posun_y": -0.02,
+        "speed": 1.67,
+        "sytost": 1.12,
+        "velikost": 0.55
+      },
+      "shader": "shader-2"
     },
     {
       "id": "material-2",
@@ -1028,23 +1034,23 @@
     },
     {
       "id": "material-4",
-      "name": "Sníh 2 · nehejbajíc",
-      "effect": "snow",
+      "name": "Neon hrany 2 · nehejbajíc",
+      "effect": "neon",
       "mapping": "assembly",
       "color": [
-        255,
-        255,
+        0,
+        240,
         255
       ],
       "background": [
-        11,
-        23,
-        54
+        0,
+        0,
+        0
       ],
       "params": {
-        "density": 5.0,
+        "density": 0.45,
         "speed": 0.5,
-        "width": 0.5
+        "width": 0.25
       },
       "local": "group:group-1",
       "presets": [
@@ -1241,8 +1247,61 @@
             "width": 0.5
           }
         }
+      ]
+    },
+    {
+      "id": "material-5",
+      "name": "09-oko",
+      "effect": "custom",
+      "mapping": "assembly",
+      "color": [
+        200,
+        80,
+        255
       ],
-      "preset": 8
+      "background": [
+        12,
+        14,
+        40
+      ],
+      "params": {
+        "jas": 1.0,
+        "odstin": 0.0,
+        "otoceni": 0.0,
+        "posun_x": 0.0,
+        "posun_y": 0.0,
+        "speed": 0.4,
+        "sytost": 1.0,
+        "velikost": 1.0
+      },
+      "shader": "shader-2"
+    },
+    {
+      "id": "material-6",
+      "name": "barvy",
+      "effect": "custom",
+      "mapping": "assembly",
+      "color": [
+        0,
+        240,
+        255
+      ],
+      "background": [
+        0,
+        0,
+        0
+      ],
+      "params": {
+        "jas": 1.0,
+        "odstin": 0.0,
+        "otoceni": 0.0,
+        "posun_x": 0.0,
+        "posun_y": 0.0,
+        "speed": 0.5,
+        "sytost": 1.0,
+        "velikost": 1.0
+      },
+      "shader": "shader-3"
     }
   ],
   "looks": [
@@ -1600,6 +1659,16 @@
       "id": "shader-1",
       "name": "Pruhy – vlastní",
       "source": "// Vlastní kopie vestavěných Pruhů.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param density \"Hustota\" 0.25 6 1.2\n//! param width \"Šířka pruhu\" 0.05 0.95 0.4\n//! color vzor \"Barva pruhu\" #1eaaff\n//! color pozadi \"Pozadí\" #0c0e28\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    // VZOR: směr, podle kterého se pruhy střídají.\n    let smer = vec3<f32>(0.6154575, 0.492366, -0.6154575);\n    // POHYB\n    let poloha = dot(s.pos, smer) * p.density - s.phase;\n    // BARVA\n    return mix(p.pozadi, p.vzor, band(poloha, p.width));\n}\n"
+    },
+    {
+      "id": "shader-2",
+      "name": "09-oko",
+      "source": "// Vyexportováno ze Shader Labu\n//! param speed \"Rychlost\" 0 3 1\n\nvar<private> sl_iTime: f32;\nvar<private> sl_iTimeDelta: f32;\nvar<private> sl_iFrame: i32;\nvar<private> sl_iSampleRate: f32;\nvar<private> sl_iResolution: vec3<f32>;\nvar<private> sl_iMouse: vec4<f32>;\nvar<private> sl_iDate: vec4<f32>;\nvar<private> sl_coord: vec2<f32>;\nvar<private> sl_out: vec4<f32>;\n\nfn sl_pal(t: f32) -> vec3<f32> {\n    var t_1: f32;\n\n    t_1 = t;\n    let _e14 = t_1;\n    return (vec3(0.5f) + (0.5f * cos((6.28318f * (vec3(_e14) + vec3<f32>(0f, 0.33f, 0.67f))))));\n}\n\nfn sl_mainImage(fragColor: ptr<function, vec4<f32>>, fragCoord: vec2<f32>) {\n    var fragCoord_1: vec2<f32>;\n    var uv: vec2<f32>;\n    var look: vec2<f32>;\n    var p: vec2<f32>;\n    var r: f32;\n    var a: f32;\n    var fibers: f32;\n    var iris: vec3<f32>;\n    var col: vec3<f32>;\n\n    fragCoord_1 = fragCoord;\n    let _e12 = fragCoord_1;\n    let _e15 = sl_iResolution;\n    let _e18 = sl_iResolution;\n    uv = (((_e12 * 2f) - _e15.xy) / vec2(_e18.y));\n    let _e23 = sl_iTime;\n    let _e27 = sl_iTime;\n    look = (vec2<f32>(sin((_e23 * 0.7f)), cos((_e27 * 0.53f))) * 0.12f);\n    let _e35 = uv;\n    let _e36 = look;\n    p = (_e35 - _e36);\n    let _e39 = p;\n    r = length(_e39);\n    let _e42 = p;\n    let _e44 = p;\n    a = atan2(_e42.y, _e44.x);\n    let _e50 = a;\n    let _e53 = r;\n    let _e56 = sl_iTime;\n    fibers = (0.5f + (0.5f * sin(((_e50 * 40f) + (sin(((_e53 * 22f) - _e56)) * 2f)))));\n    let _e66 = r;\n    let _e69 = fibers;\n    let _e73 = sl_pal(((_e66 * 1.3f) + (_e69 * 0.25f)));\n    let _e76 = fibers;\n    iris = (_e73 * (0.5f + (0.5f * _e76)));\n    let _e83 = iris;\n    let _e86 = r;\n    col = mix(vec3(0.92f), _e83, vec3(smoothstep(0.55f, 0.52f, _e86)));\n    let _e91 = col;\n    let _e96 = r;\n    col = mix(_e91, vec3(0f), vec3(smoothstep(0.2f, 0.17f, _e96)));\n    let _e100 = col;\n    let _e105 = p;\n    col = (_e100 + (vec3(1f) * smoothstep(0.06f, 0.02f, length((_e105 - vec2<f32>(0.14f, 0.16f))))));\n    let _e114 = col;\n    let _e117 = uv;\n    col = (_e114 * smoothstep(1.15f, 0.75f, length((_e117 * vec2<f32>(0.75f, 1.25f)))));\n    let _e125 = col;\n    (*fragColor) = vec4<f32>(_e125.x, _e125.y, _e125.z, 1f);\n    return;\n}\n\nfn sl_main() {\n    var c: vec4<f32> = vec4<f32>(0f, 0f, 0f, 1f);\n\n    let _e16 = sl_coord;\n    sl_mainImage((&c), _e16);\n    let _e18 = c;\n    sl_out = _e18;\n    return;\n}\n\nfn sl_run() {\n    sl_main();\n    return;\n}\n\n\nfn sl_linear(c: vec3<f32>) -> vec3<f32> {\n    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));\n}\n\nfn shade_base(s: Surface, p: Params) -> vec3<f32> {\n    sl_iResolution = vec3<f32>(1024.0, 1024.0, 1.0);\n    sl_iTime = s.phase;\n    sl_iTimeDelta = 1.0 / 60.0;\n    sl_iFrame = i32(s.phase * 60.0);\n    sl_iSampleRate = 44100.0;\n    sl_coord = s.uv * 1024.0;\n    sl_run();\n    return sl_linear(clamp(sl_out.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));\n}\n\n// --- Posuvníky doplněné dílnou ---\n//! param velikost \"Velikost vzoru\" 0.25 4 1\n//! param otoceni \"Otočení (°)\" -180 180 0\n//! param posun_x \"Posun do strany\" -1 1 0\n//! param posun_y \"Posun nahoru\" -1 1 0\n//! param odstin \"Odstín barev\" 0 1 0\n//! param sytost \"Sytost\" 0 2 1\n//! param jas \"Jas\" 0 3 1\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    // Vzor: posunout, otočit a zvětšit souřadnice.\n    let a = radians(p.otoceni);\n    let turn = mat2x2<f32>(cos(a), sin(a), -sin(a), cos(a));\n    let shift = vec2<f32>(p.posun_x, p.posun_y);\n    var t = s;\n    t.uv = turn * (s.uv - 0.5 - shift) / p.velikost + 0.5;\n    t.pos = vec3<f32>(turn * (s.pos.xy - shift) / p.velikost, s.pos.z / p.velikost);\n    t.local = vec3<f32>(turn * (s.local.xy - shift) / p.velikost, s.local.z / p.velikost);\n    let color = shade_base(t, p);\n    // Barvy: otočení odstínu kolem šedé osy, sytost a jas.\n    let h = p.odstin * 6.2831853;\n    let k = vec3<f32>(0.57735027);\n    let hued = color * cos(h) + cross(k, color) * sin(h) + k * dot(k, color) * (1.0 - cos(h));\n    let gray = vec3<f32>(dot(hued, vec3<f32>(0.2126, 0.7152, 0.0722)));\n    return max(mix(gray, hued, p.sytost), vec3<f32>(0.0)) * p.jas;\n}\n"
+    },
+    {
+      "id": "shader-3",
+      "name": "barvy",
+      "source": "// Vyexportováno ze Shader Labu\n//! param speed \"Rychlost\" 0 3 1\n\nvar<private> sl_iTime: f32;\nvar<private> sl_iTimeDelta: f32;\nvar<private> sl_iFrame: i32;\nvar<private> sl_iSampleRate: f32;\nvar<private> sl_iResolution: vec3<f32>;\nvar<private> sl_iMouse: vec4<f32>;\nvar<private> sl_iDate: vec4<f32>;\nvar<private> sl_coord: vec2<f32>;\nvar<private> sl_out: vec4<f32>;\n\nfn sl_pal(t: f32) -> vec3<f32> {\n    var t_1: f32;\n\n    t_1 = t;\n    let _e14 = t_1;\n    return (vec3(0.5f) + (0.5f * cos((6.28318f * (vec3(_e14) + vec3<f32>(0f, 0.33f, 0.66f))))));\n}\n\nfn sl_mainImage(fragColor: ptr<function, vec4<f32>>, fragCoord: vec2<f32>) {\n    var fragCoord_1: vec2<f32>;\n    var uv: vec2<f32>;\n    var p: vec2<f32>;\n    var rings: f32;\n    var grid: f32;\n    var col: vec3<f32>;\n\n    fragCoord_1 = fragCoord;\n    let _e12 = fragCoord_1;\n    let _e15 = sl_iResolution;\n    let _e18 = sl_iResolution;\n    uv = (((_e12 * 2f) - _e15.xy) / vec2(_e18.y));\n    let _e23 = uv;\n    p = _e23;\n    let _e26 = p;\n    let _e28 = p;\n    let _e32 = sl_iTime;\n    p.x = (_e26.x + (sin(((_e28.y * 5.35f) + (_e32 * 1.6f))) * 0.14f));\n    let _e41 = p;\n    let _e43 = p;\n    let _e47 = sl_iTime;\n    p.y = (_e41.y + (cos(((_e43.x * 4f) - (_e47 * 1.3f))) * 0.14f));\n    let _e55 = p;\n    let _e59 = sl_iTime;\n    rings = sin(((length(_e55) * 11f) - (_e59 * 2.2f)));\n    let _e67 = p;\n    let _e75 = p;\n    grid = max(smoothstep(0.92f, 1f, fract((_e67.x * 4f))), smoothstep(0.92f, 1f, fract((_e75.y * 4f))));\n    let _e83 = rings;\n    let _e86 = p;\n    let _e91 = sl_iTime;\n    let _e95 = sl_pal((((_e83 * 0.2f) + (length(_e86) * 0.35f)) - (_e91 * 0.04f)));\n    col = _e95;\n    let _e97 = col;\n    let _e100 = grid;\n    col = mix(_e97, vec3(1f), vec3((_e100 * 0.55f)));\n    let _e105 = col;\n    (*fragColor) = vec4<f32>(_e105.x, _e105.y, _e105.z, 1f);\n    return;\n}\n\nfn sl_main() {\n    var c: vec4<f32> = vec4<f32>(0f, 0f, 0f, 1f);\n\n    let _e16 = sl_coord;\n    sl_mainImage((&c), _e16);\n    let _e18 = c;\n    sl_out = _e18;\n    return;\n}\n\nfn sl_run() {\n    sl_main();\n    return;\n}\n\n\nfn sl_linear(c: vec3<f32>) -> vec3<f32> {\n    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));\n}\n\nfn shade_base(s: Surface, p: Params) -> vec3<f32> {\n    sl_iResolution = vec3<f32>(1024.0, 1024.0, 1.0);\n    sl_iTime = s.phase;\n    sl_iTimeDelta = 1.0 / 60.0;\n    sl_iFrame = i32(s.phase * 60.0);\n    sl_iSampleRate = 44100.0;\n    sl_coord = s.uv * 1024.0;\n    sl_run();\n    return sl_linear(clamp(sl_out.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));\n}\n\n// --- Posuvníky doplněné dílnou ---\n//! param velikost \"Velikost vzoru\" 0.25 4 1\n//! param otoceni \"Otočení (°)\" -180 180 0\n//! param posun_x \"Posun do strany\" -1 1 0\n//! param posun_y \"Posun nahoru\" -1 1 0\n//! param odstin \"Odstín barev\" 0 1 0\n//! param sytost \"Sytost\" 0 2 1\n//! param jas \"Jas\" 0 3 1\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    // Vzor: posunout, otočit a zvětšit souřadnice.\n    let a = radians(p.otoceni);\n    let turn = mat2x2<f32>(cos(a), sin(a), -sin(a), cos(a));\n    let shift = vec2<f32>(p.posun_x, p.posun_y);\n    var t = s;\n    t.uv = turn * (s.uv - 0.5 - shift) / p.velikost + 0.5;\n    t.pos = vec3<f32>(turn * (s.pos.xy - shift) / p.velikost, s.pos.z / p.velikost);\n    t.local = vec3<f32>(turn * (s.local.xy - shift) / p.velikost, s.local.z / p.velikost);\n    let color = shade_base(t, p);\n    // Barvy: otočení odstínu kolem šedé osy, sytost a jas.\n    let h = p.odstin * 6.2831853;\n    let k = vec3<f32>(0.57735027);\n    let hued = color * cos(h) + cross(k, color) * sin(h) + k * dot(k, color) * (1.0 - cos(h));\n    let gray = vec3<f32>(dot(hued, vec3<f32>(0.2126, 0.7152, 0.0722)));\n    return max(mix(gray, hued, p.sytost), vec3<f32>(0.0)) * p.jas;\n}\n"
     }
   ]
 }

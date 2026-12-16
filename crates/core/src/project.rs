@@ -499,6 +499,35 @@ impl Project {
         Ok(text)
     }
 
+    /// Doplní posuvníky shaderům, které je nemají (viz `shader::with_controls`),
+    /// a jejich výchozí hodnoty všude, kde se shader používá.
+    pub fn add_controls(&mut self) {
+        for index in 0..self.shaders.len() {
+            let Some(source) = shader::with_controls(&self.shaders[index].source) else {
+                continue;
+            };
+            let Ok((numbers, _)) = shader::declarations(&source) else {
+                continue;
+            };
+            let id = self.shaders[index].id.clone();
+            self.shaders[index].source = source;
+            let fill = |shader: &Option<String>, params: &mut BTreeMap<String, f32>| {
+                if shader.as_deref() == Some(id.as_str()) {
+                    for p in &numbers {
+                        params.entry(p.key.clone()).or_insert(p.default);
+                    }
+                }
+            };
+            let looks = self.looks.iter_mut().flat_map(|l| &mut l.materials);
+            for material in self.materials.iter_mut().chain(looks) {
+                fill(&material.shader, &mut material.params);
+                for preset in &mut material.presets {
+                    fill(&preset.shader, &mut preset.params);
+                }
+            }
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, ProjectError> {
         let io = |e: std::io::Error| ProjectError::Io(e.to_string());
         let meta = fs::metadata(path).map_err(io)?;

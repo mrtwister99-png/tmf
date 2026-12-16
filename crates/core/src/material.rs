@@ -322,6 +322,126 @@ const NEON_PARAMS: &[ParamDef] = &[
     },
 ];
 
+const STEEL_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Pohyb odlesku",
+        unit: "",
+        min: 0.0,
+        max: 1.0,
+        default: 0.08,
+        step: 0.02,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Jemnost broušení",
+        unit: "",
+        min: 1.0,
+        max: 8.0,
+        default: 3.0,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Lesk",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.55,
+        step: 0.05,
+    },
+];
+
+const MATTE_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Obíhání světla",
+        unit: "otáček/s",
+        min: 0.0,
+        max: 1.0,
+        default: 0.0,
+        step: 0.02,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Jemnost zrna",
+        unit: "",
+        min: 10.0,
+        max: 120.0,
+        default: 45.0,
+        step: 5.0,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Kontrast stínu",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.55,
+        step: 0.05,
+    },
+];
+
+const CONCRETE_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Obíhání světla",
+        unit: "otáček/s",
+        min: 0.0,
+        max: 1.0,
+        default: 0.0,
+        step: 0.02,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Jemnost struktury",
+        unit: "",
+        min: 1.0,
+        max: 10.0,
+        default: 3.5,
+        step: 0.25,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Póry",
+        unit: "",
+        min: 0.05,
+        max: 0.95,
+        default: 0.45,
+        step: 0.05,
+    },
+];
+
+const KALEIDO_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: SPEED,
+        label: "Rychlost",
+        unit: "",
+        min: 0.0,
+        max: 3.0,
+        default: 0.4,
+        step: 0.05,
+    },
+    ParamDef {
+        key: DENSITY,
+        label: "Počet cípů",
+        unit: "",
+        min: 3.0,
+        max: 12.0,
+        default: 6.0,
+        step: 1.0,
+    },
+    ParamDef {
+        key: WIDTH,
+        label: "Šířka prstenců",
+        unit: "podíl periody",
+        min: 0.05,
+        max: 0.95,
+        default: 0.5,
+        step: 0.05,
+    },
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
@@ -340,12 +460,20 @@ pub enum Effect {
     Pixels,
     /// Svítící hrany na tmě.
     Neon,
+    /// Broušený kov.
+    Steel,
+    /// Pevná barva s měkkým stínem.
+    Matte,
+    /// Kámen se skvrnami a póry.
+    Concrete,
+    /// Do sebe vnořené točící se mnohoúhelníky.
+    Kaleido,
     /// Vlastní shader uložený v projektu (`Material::shader`).
     Custom,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 10] = [
+    pub const ALL: [Effect; 14] = [
         Effect::Stripes,
         Effect::Bubbles,
         Effect::Circles,
@@ -356,6 +484,10 @@ impl Effect {
         Effect::Fire,
         Effect::Pixels,
         Effect::Neon,
+        Effect::Steel,
+        Effect::Matte,
+        Effect::Concrete,
+        Effect::Kaleido,
     ];
 
     /// Zdrojový kód efektu, který se kreslí stejnou cestou jako vlastní
@@ -369,6 +501,10 @@ impl Effect {
             Self::Fire => Some(include_str!("templates/ohen.wgsl")),
             Self::Pixels => Some(include_str!("templates/pixely.wgsl")),
             Self::Neon => Some(include_str!("templates/neon.wgsl")),
+            Self::Steel => Some(include_str!("templates/ocel.wgsl")),
+            Self::Matte => Some(include_str!("templates/matny.wgsl")),
+            Self::Concrete => Some(include_str!("templates/beton.wgsl")),
+            Self::Kaleido => Some(include_str!("templates/kaleidoskop.wgsl")),
             Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => None,
         }
     }
@@ -384,6 +520,10 @@ impl Effect {
             Self::Fire => Some(([255, 85, 0], [8, 2, 4])),
             Self::Pixels => Some(([53, 255, 160], [6, 16, 28])),
             Self::Neon => Some(([0, 240, 255], [0, 0, 0])),
+            Self::Steel => Some(([195, 204, 214], [43, 49, 56])),
+            Self::Matte => Some(([185, 178, 168], [58, 52, 47])),
+            Self::Concrete => Some(([154, 152, 145], [75, 74, 70])),
+            Self::Kaleido => Some(([255, 43, 214], [7, 2, 26])),
             Self::Stripes | Self::Bubbles | Self::Circles | Self::Custom => None,
         }
     }
@@ -400,6 +540,10 @@ impl Effect {
             Self::Fire => "Oheň",
             Self::Pixels => "Pixely",
             Self::Neon => "Neon hrany",
+            Self::Steel => "Ocel",
+            Self::Matte => "Matný",
+            Self::Concrete => "Beton",
+            Self::Kaleido => "Kaleidoskop",
             Self::Custom => "Vlastní",
         }
     }
@@ -423,6 +567,10 @@ impl Effect {
             Self::Fire => FIRE_PARAMS,
             Self::Pixels => PIXELS_PARAMS,
             Self::Neon => NEON_PARAMS,
+            Self::Steel => STEEL_PARAMS,
+            Self::Matte => MATTE_PARAMS,
+            Self::Concrete => CONCRETE_PARAMS,
+            Self::Kaleido => KALEIDO_PARAMS,
             // Vlastní shader si parametry deklaruje ve zdrojovém kódu.
             Self::Custom => &[],
         }

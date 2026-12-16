@@ -83,7 +83,7 @@ Efekt běží pořád, i když animační osa stojí; přetáčení ani smyčka 
 
 Vlevo **CÍL — kde hraju** (skupiny a objekty), vpravo **EFEKT — co měním**, uprostřed projekční obraz. Vyberte cíl, klikněte na efekt a hrajte posuvníky; nic se nemusí označovat ani kopírovat ručně. **Šipky nahoru/dolů** listují cíli (nejdřív skupiny, pak objekty), **šipky vlevo/vpravo** efekty.
 
-Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany** a vlastní shadery projektu. Voda až Neon hrany si při výběru nastaví vlastní barvy (dají se změnit). Mráz zarůstá od hran a zase taje; s rychlostí 0 drží stav podle posuvníku **Zamrznutí**. Neon hrany svítí jen na hranách, na kouli po obrysech stěn krychle. Vzor drží na objektu i při otáčení a posunu (**Přes sestavu** navazuje mezi objekty v základním rozložení); jen sníh padá a oheň šlehá vždy v prostoru vzhůru.
+Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany, Ocel, Matný, Beton, Kaleidoskop** a vlastní shadery projektu. Voda až Kaleidoskop si při výběru nastaví vlastní barvy (dají se změnit). Mráz zarůstá od hran a zase taje; s rychlostí 0 drží stav podle posuvníku **Zamrznutí**. Neon hrany svítí jen na hranách, na kouli po obrysech stěn krychle. **Ocel, Matný** a **Beton** jsou klidné pevné materiály (rychlost hýbe jen odleskem nebo světlem, 0 je zastaví), **Kaleidoskop** jsou do sebe vnořené točící se mnohoúhelníky. Vzor drží na objektu i při otáčení a posunu (**Přes sestavu** navazuje mezi objekty v základním rozložení); jen sníh padá a oheň šlehá vždy v prostoru vzhůru.
 
 | Cíl | Jak se změna projeví |
 |---|---|

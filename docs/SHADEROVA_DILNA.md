@@ -25,7 +25,7 @@ cargo run -- examples/shaderova-dilna.tms.json
 
 Když se text od náhledu liší, píše to náhled oranžově a **Použít na materiál** je zakázané. Při chybě zůstane text i poslední funkční náhled; dole je hláška překladače (anglicky) a u čísla řádku značka `▶`. Řádek je místo, kde si překladač chyby všiml, což může být o kousek dál, než kde vznikla (například u chybějícího středníku nebo slova navíc).
 
-**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
+**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany, Ocel, Matný, Beton, Kaleidoskop) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
 
 **📂 Otevřít soubor** načte kód ze souboru `.wgsl` nebo `.txt` (UTF-8, do 32 kB) jako nový shader se jménem souboru. Nahradí text v editoru; scéna se změní až po **Použít na materiál**. Soubor musí být napsaný pro dílnu (funkce `shade`, viz níže), cizí shadery (například ze Shadertoy) se musí přepsat. Soubor s chybou se otevře také, chyba je vidět dole.
 
@@ -66,6 +66,10 @@ fn shade(s: Surface, p: Params) -> vec3<f32> {
 `jméno` je stálý identifikátor (malá písmena bez háčků, číslice, `_`); podle něj se drží uložené hodnoty, i když popisek nebo rozsah změníte. Nejvýše 8 čísel a 4 barvy. Posuvníky se objeví po **Vyzkoušet** v dílně, po použití i v panelu Materiál a v Monster módu.
 
 Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže změna rychlosti vzor neposkočí. Bez něj je `s.phase` rovna času.
+
+### Doplněné posuvníky
+
+Shader, který nemá žádný vlastní posuvník kromě rychlosti a žádnou barvu (typicky export odjinud), dostane automaticky **Velikost vzoru, Otočení, Posun do strany, Posun nahoru, Odstín barev, Sytost** a **Jas**. Děje se to při **Otevřít soubor**, **Přidat efekt** a při otevření projektu; ve výchozí poloze vypadá efekt stejně. Kód se doplní na konec (původní `shade` se přejmenuje na `shade_base`). Velikost, otočení a posun mění `s.uv`, `s.pos` a `s.local`. Vlastní konstanty uvnitř cizího kódu se za posuvníky nehledají – chcete-li je ovládat, přepište je na `//! param`.
 
 ### Vstupy
 

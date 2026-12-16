@@ -12,7 +12,7 @@ use crate::project::{
     Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
     MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError, Shape,
 };
-use crate::shader::{ParamSpec, ShaderAsset};
+use crate::shader::{ParamSpec, ShaderAsset, with_controls};
 use crate::timeline::{self, quantize, same_time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,7 +166,8 @@ impl Session {
 
     /// Načte a zvaliduje soubor; aktivní projekt nahradí jen při úspěchu.
     pub fn open(&mut self, path: &Path) -> Result<(), ProjectError> {
-        let project = Project::load(path)?;
+        let mut project = Project::load(path)?;
+        project.add_controls();
         *self = Self::with_project(project, Some(path.to_path_buf()));
         self.active = if self.project.materials.iter().any(|m| m.preset.is_some()) {
             None
@@ -1238,6 +1239,11 @@ impl Session {
     pub fn add_effect(&mut self, draft: &mut Draft) -> Result<String, String> {
         if !draft.preview_is_current() {
             return Err("Kód se od náhledu liší. Nejdřív ho vyzkoušej.".into());
+        }
+        // Kód bez vlastního ovládání dostane obecné posuvníky.
+        if let Some(source) = with_controls(&draft.compiled.source) {
+            draft.text = source;
+            draft.try_compile();
         }
         let wanted = match draft.name.trim() {
             "" => "Shader",

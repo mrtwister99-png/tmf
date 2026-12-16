@@ -114,6 +114,42 @@ fn an_added_effect_joins_the_list_and_leaves_the_scene_alone() {
     assert_eq!(s.project.shaders.len(), before + 1);
 }
 
+const BARE: &str =
+    "fn shade(s: Surface, p: Params) -> vec3<f32> {\n    return vec3<f32>(s.uv, 0.5);\n}\n";
+
+#[test]
+fn a_shader_without_controls_gets_sliders() {
+    let speed_only = format!("//! param speed \"Rychlost\" 0 3 1\n{BARE}");
+    for source in [BARE, speed_only.as_str()] {
+        let out = shader::with_controls(source).unwrap();
+        let (numbers, _) = shader::declarations(&out).unwrap();
+        assert_eq!(numbers.len(), 8);
+        assert!(numbers.iter().any(|p| p.key == "speed"));
+        assert_eq!(shader::with_controls(&out), None);
+    }
+    for (name, source) in TEMPLATES {
+        assert_eq!(shader::with_controls(source), None, "{name}");
+    }
+}
+
+#[test]
+fn an_old_project_gets_sliders_and_still_saves() {
+    let mut s = workshop();
+    let id = s.project.material(SIDE).unwrap().shader.clone().unwrap();
+    let asset = s.project.shaders.iter_mut().find(|a| a.id == id).unwrap();
+    asset.source = BARE.into();
+    for material in &mut s.project.materials {
+        if material.shader.as_deref() == Some(id.as_str()) {
+            material.params.clear();
+            material.colors.clear();
+        }
+    }
+    s.project.add_controls();
+    let side = s.project.material(SIDE).unwrap();
+    assert_eq!(side.params.get("velikost"), Some(&1.0));
+    assert!(Project::from_json(&s.project.to_json().unwrap()).is_ok());
+}
+
 #[test]
 fn a_failed_compile_keeps_text_preview_and_scene() {
     let s = workshop();

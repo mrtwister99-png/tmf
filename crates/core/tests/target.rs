@@ -235,7 +235,7 @@ fn a_shader_from_the_workshop_applies_to_the_group_only() {
     let b = s.project.object("cube-b").unwrap();
     assert_eq!(b.face_material(Face::Right), Some("bok"));
     assert!(draft.try_compile());
-    assert_eq!(TEMPLATES.len(), 11);
+    assert_eq!(TEMPLATES.len(), 15);
 }
 
 #[test]

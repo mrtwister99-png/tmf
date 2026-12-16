@@ -50,6 +50,10 @@ fn template_for(effect: Effect) -> (&'static str, &'static str) {
         Effect::Fire => 8,
         Effect::Pixels => 9,
         Effect::Neon => 10,
+        Effect::Steel => 11,
+        Effect::Matte => 12,
+        Effect::Concrete => 13,
+        Effect::Kaleido => 14,
     }]
 }
 
@@ -142,6 +146,10 @@ impl Draft {
         self.text = source.trim_start_matches('\u{feff}').replace("\r\n", "\n");
         self.values.clear();
         self.colors.clear();
+        // Soubor bez vlastního ovládání dostane obecné posuvníky.
+        if let Some(source) = shader::with_controls(&self.text) {
+            self.text = source;
+        }
         self.try_compile()
     }
 
