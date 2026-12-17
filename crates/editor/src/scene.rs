@@ -1,6 +1,8 @@
 //! 3D scéna: jedna sada entit, dvě kamery renderující do textur.
 //! Entity jsou jen obraz dat v [`tms_core::Session`]; nic se z nich nečte zpět.
 
+use std::collections::HashMap;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{RenderTarget, visibility::RenderLayers};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
@@ -11,7 +13,7 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
 use tms_core::camera::WORK_FOV_Y_DEG;
 use tms_core::math::quat_from_deg;
-use tms_core::{Object, Pose, Session, Shape};
+use tms_core::{Object, Pose, ScannedMesh, Session, Shape};
 
 use crate::actions::{Editor, View};
 use crate::custom::preview_transform;
@@ -26,9 +28,9 @@ pub const PREVIEW_LAYER: usize = 2;
 /// Rozlišení náhledu dílny.
 const PREVIEW_SIZE: UVec2 = UVec2::new(960, 720);
 
-/// Vazba entity na uložitelný identifikátor a tvar objektu.
+/// Vazba entity na uložitelný identifikátor, tvar a model objektu.
 #[derive(Component)]
-pub struct SceneObject(pub String, pub Shape);
+pub struct SceneObject(pub String, pub Shape, pub Option<String>);
 
 #[derive(Component)]
 pub struct WorkCamera;
@@ -55,12 +57,52 @@ pub struct CubeAssets {
 }
 
 impl CubeAssets {
-    pub fn mesh(&self, shape: Shape) -> Handle<Mesh> {
+    /// Mesh objektu; naskenovaný model se vezme z knihovny.
+    pub fn mesh(&self, shape: Shape, model: Option<&str>, library: &MeshLibrary) -> Handle<Mesh> {
         match shape {
             Shape::Cube => self.cube.clone(),
             Shape::Sphere => self.sphere.clone(),
+            Shape::Mesh => model
+                .and_then(|id| library.0.get(id).cloned())
+                .unwrap_or_else(|| self.cube.clone()),
         }
     }
+}
+
+/// Meshe naskenovaných modelů podle ID.
+#[derive(Resource, Default)]
+pub struct MeshLibrary(HashMap<String, Handle<Mesh>>);
+
+/// Nahraje modely, které ještě nejsou na grafické kartě.
+pub fn sync_library(
+    editor: Res<Editor>,
+    mut library: ResMut<MeshLibrary>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    for asset in &editor.session.project.meshes {
+        if !library.0.contains_key(&asset.id)
+            && let Some(data) = editor.session.mesh_data(&asset.id)
+        {
+            library
+                .0
+                .insert(asset.id.clone(), meshes.add(scanned_mesh(data)));
+        }
+    }
+}
+
+/// Bevy mesh skenu s lokální pozicí v UV kanálech jako u krychle.
+pub fn scanned_mesh(data: &ScannedMesh) -> Mesh {
+    let uv_xy: Vec<[f32; 2]> = data.positions.iter().map(|p| [p[0], p[1]]).collect();
+    let uv_z: Vec<[f32; 2]> = data.positions.iter().map(|p| [p[2], 0.0]).collect();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, data.positions.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, data.normals.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv_xy)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_z)
+    .with_inserted_indices(Indices::U32(data.indices.clone()))
 }
 
 fn target_image(size: UVec2) -> Image {
@@ -158,6 +200,8 @@ pub fn setup(
                 ..default()
             },
             Transform::from_translation(direction).looking_at(Vec3::ZERO, Vec3::Y),
+            // Svítí i na model v náhledu Scan dílny.
+            RenderLayers::from_layers(&[SCENE_LAYER, PREVIEW_LAYER]),
         ));
     }
 
@@ -185,6 +229,7 @@ pub fn sync_objects(
     mut commands: Commands,
     editor: Res<Editor>,
     assets: Res<CubeAssets>,
+    library: Res<MeshLibrary>,
     mut materials: ResMut<Assets<CubeMaterial>>,
     mut objects: Query<(
         Entity,
@@ -197,7 +242,11 @@ pub fn sync_objects(
     let mut present = Vec::new();
     for (entity, id, mut transform, material) in &mut objects {
         // Stejné ID může po smazání patřit objektu jiného tvaru.
-        match session.project.object(&id.0).filter(|o| o.shape == id.1) {
+        match session
+            .project
+            .object(&id.0)
+            .filter(|o| o.shape == id.1 && o.mesh == id.2)
+        {
             Some(object) => {
                 let pose = session.displayed_pose(object);
                 transform.set_if_neq(Transform {
@@ -222,8 +271,8 @@ pub fn sync_objects(
         if !present.contains(&object.id.as_str()) {
             let pose = session.displayed_pose(object);
             commands.spawn((
-                SceneObject(object.id.clone(), object.shape),
-                Mesh3d(assets.mesh(object.shape)),
+                SceneObject(object.id.clone(), object.shape, object.mesh.clone()),
+                Mesh3d(assets.mesh(object.shape, object.mesh.as_deref(), &library)),
                 MeshMaterial3d(materials.add(cube_material(session, object))),
                 Transform {
                     translation: pose.position,
@@ -294,6 +343,13 @@ pub fn sync_preview_camera(
     camera: Single<(&mut Camera, &mut Transform), With<PreviewCamera>>,
 ) {
     let (mut camera, mut transform) = camera.into_inner();
+    if editor.view == View::Scan {
+        camera.is_active = true;
+        if let Some(scan) = &editor.scan {
+            transform.set_if_neq(scan.camera());
+        }
+        return;
+    }
     let open = editor.view == View::Workshop && editor.workshop.is_some();
     if camera.is_active != open {
         camera.is_active = open;
@@ -311,7 +367,9 @@ pub fn sync_preview_camera(
 }
 
 /// Obrys krychle (hrany) nebo koule (tři kružnice).
-fn outline(gizmos: &mut Gizmos, shape: Shape, pose: &Pose, grow: f32, color: Color) {
+fn outline(gizmos: &mut Gizmos, session: &Session, object: &Object, grow: f32, color: Color) {
+    let shape = object.shape;
+    let pose: Pose = session.displayed_pose(object);
     let transform = Transform {
         translation: pose.position,
         rotation: pose.rotation,
@@ -319,6 +377,21 @@ fn outline(gizmos: &mut Gizmos, shape: Shape, pose: &Pose, grow: f32, color: Col
     };
     match shape {
         Shape::Cube => gizmos.cube(transform, color),
+        Shape::Mesh => {
+            if let Some(mesh) = object.mesh.as_deref().and_then(|id| session.mesh_data(id)) {
+                let (min, max) = mesh.bounds();
+                let (min, max) = (Vec3::from_array(min), Vec3::from_array(max));
+                let centre = transform.transform_point((min + max) * 0.5);
+                gizmos.cube(
+                    Transform {
+                        translation: centre,
+                        scale: transform.scale * (max - min),
+                        ..transform
+                    },
+                    color,
+                );
+            }
+        }
         Shape::Sphere => {
             for axis in 0..3 {
                 let ring = (0..=48).map(|i| {
@@ -375,8 +448,8 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
             if has_effect && !session.is_selected(&object.id) {
                 outline(
                     &mut gizmos,
-                    object.shape,
-                    &session.displayed_pose(object),
+                    session,
+                    object,
                     1.003,
                     Color::srgba(1.0, 1.0, 1.0, 0.45),
                 );
@@ -386,8 +459,8 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     for object in session.selected_objects() {
         outline(
             &mut gizmos,
-            object.shape,
-            &session.displayed_pose(object),
+            session,
+            object,
             1.03,
             Color::srgb(1.0, 0.55, 0.0),
         );

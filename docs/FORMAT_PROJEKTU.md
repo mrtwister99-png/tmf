@@ -1,4 +1,4 @@
-# Formát projektu, verze 9
+# Formát projektu, verze 11
 
 Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skutečné příklady: [examples/m2-pruhy.tms.json](../examples/m2-pruhy.tms.json) (verze 3, ponechána pro kontrolu kompatibility) a [examples/ukazka.tms.json](../examples/ukazka.tms.json) (verze 2, ponechán pro kontrolu kompatibility). Automatický test ověřuje, že se oba načtou.
 
@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 10,
+  "version": 11,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -130,6 +130,22 @@ Příklad: [examples/shaderova-dilna.tms.json](../examples/shaderova-dilna.tms.j
 
 Pozice materiálu a materiály ve vzhledech nesou `shader` a `colors` stejně. Definice parametrů jsou součástí `source` (řádky `//!`).
 
+## Naskenované modely (`meshes`)
+
+Geometrie není v JSON. Každý model je soubor `.glb` vedle projektu, obvykle ve složce `meshes/`. Při přenosu projektu kopírujte i ji („Uložit jako“ to udělá samo).
+
+| Pole | Význam | Platné hodnoty |
+|---|---|---|
+| `meshes` | modely (nepovinné) | nejvýše 256 |
+| `meshes[].id` | ID modelu | neprázdné, jedinečné |
+| `meshes[].name` | název | neprázdný |
+| `meshes[].glb_path` | cesta od složky projektu | relativní, lomítka `/`, bez `..`, končí `.glb` |
+| `meshes[].width_m`, `height_m`, `depth_m` | rozměry v metrech | nezáporné |
+| `objects[].shape` = `mesh` | objekt se skenem | |
+| `objects[].mesh` | ID modelu | právě u tvaru `mesh` |
+
+Objekt se skenem nemá `face_materials`, materiál platí pro celý povrch a vzor drží na objektu (mapování `object`). `.glb` zapisuje a čte jen TMS: metry, pozice, normály, barvy vrcholů a indexy. Soubor smí mít nejvýše 64 MB.
+
 ## Vzhledy (`looks`)
 
 Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
@@ -140,7 +156,7 @@ Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
 | `looks[].slot` | pozice | 1–9, jedinečná |
 | `looks[].name` | název | neprázdný |
 | `looks[].materials` | kopie materiálů včetně tehdejších `params` | stejná pravidla jako `materials` |
-| `looks[].surfaces[]` | `object`, volitelně `material` a `faces` | existující objekt; materiály z `looks[].materials`; koule bez `faces` |
+| `looks[].surfaces[]` | `object`, volitelně `material` a `faces` | existující objekt; materiály z `looks[].materials`; jen krychle má `faces` |
 
 Prázdná pozice se nezapisuje. Vyvolaný vzhled se do souboru neukládá.
 
@@ -155,7 +171,8 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neexistující nebo nečitelný soubor, soubor větší než 16 MB,
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
-- jiná `version` než 1 až 10, efekty `water` až `neon` ve verzi starší než 10, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- chybějící, poškozený nebo příliš velký soubor modelu, neplatná cesta k němu,
+- jiná `version` než 1 až 11, modely ve verzi starší než 11, efekty `water` až `neon` ve verzi starší než 10, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -175,5 +192,7 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **7** – přidává `shaders`, efekt `custom`, `materials[].shader` a `colors`.
 - **8** – přidává `materials[].local`.
 - **9** – úhly mezi klíči se počítají přesně podle čísel (dřív nejkratší cestou). Při otevření staršího souboru se úhly v klíčích přepíšou tak, aby animace vypadala stejně (180° → −90° na 180° → 270°).
+- **10** – přidává efekty `water`, `frost`, `snow`, `lava`, `fire`, `pixels` a `neon`.
+- **11** – přidává `meshes`, tvar `mesh` a `objects[].mesh`.
 
 Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 9 vznikne až uložením. Starší sestavení soubor verze 9 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

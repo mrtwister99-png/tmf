@@ -314,7 +314,7 @@ fn custom_shader_survives_saving_and_reopening() {
     assert!(reopened.open(&path).is_err());
     assert_eq!(reopened.project, before);
     // Starší verze formátu vlastní shadery nezná.
-    assert!(Project::from_json(&text.replace("\"version\": 10", "\"version\": 6")).is_err());
+    assert!(Project::from_json(&text.replace("\"version\": 11", "\"version\": 6")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

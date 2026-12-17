@@ -50,6 +50,10 @@ Devět pozic na každý materiál (efekty Pruhy, Bubliny, Kolečka) a devět vzh
 
 Hotová je Shaderová dílna (vlastní WGSL uložený v projektu, poslední funkční verze při chybě). Chybí: import GLB/glTF modelů, import shaderů ze souborů, textury a cykly v shaderech, knihovna materiálů, sekvence a časová osa show.
 
+## Scan dílna: implementováno
+
+3D model z fotek (visual hull), formát 11. Omezení: z obrysů nevzniknou prohlubně, barvy vrcholů jsou jen v náhledu dílny a exportu (ve scéně je sken bílý, dokud nedostane materiál), fotky a masky se neukládají, fotky nejde řadit tažením.
+
 ## M4 – Fyzická projekce
 
 Chybí: výstup na druhý displej, testovací obrazec, zarovnání podle známých bodů, uložení a ochrana kalibrace.

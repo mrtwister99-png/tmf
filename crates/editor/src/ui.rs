@@ -8,7 +8,7 @@ use bevy_egui::egui::{
     RichText, Sense, Slider, SliderClamping, Stroke, TextureId, Ui, vec2,
 };
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_object, view_ray};
+use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_mesh, ray_object, view_ray};
 use tms_core::project::{
     MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
     MIN_FOV_DEG, MIN_SCALE,
@@ -18,6 +18,8 @@ use tms_core::{Mode, Object, Session, Shape};
 use crate::actions::{Action, Editor, Rename, RenameTarget, View, allowed};
 use crate::material_ui::material_tab;
 use crate::monster_ui;
+use crate::scan_mask_editor::Textures;
+use crate::scan_ui;
 use crate::scene::Views;
 use crate::workshop_ui;
 
@@ -30,6 +32,7 @@ pub fn draw(
     mut views: ResMut<Views>,
     mut textures: Local<Option<(TextureId, TextureId, TextureId)>>,
     images: Res<bevy::prelude::Assets<bevy::prelude::Image>>,
+    mut scan_textures: Local<Textures>,
 ) -> Result {
     let (work_texture, projector_texture, preview_texture) = *textures.get_or_insert_with(|| {
         (
@@ -42,7 +45,7 @@ pub fn draw(
     let editor = &mut *editor;
     editor.typing = ctx.text_edit_focused();
 
-    if editor.view != View::Workshop {
+    if !matches!(editor.view, View::Workshop | View::Scan) {
         shortcuts(ctx, editor);
     }
 
@@ -61,6 +64,13 @@ pub fn draw(
     // Dílna má vlastní lištu; odchází se z ní jen tlačítkem Zpět.
     if editor.view == View::Workshop {
         workshop_ui::draw(ctx, &mut root, editor, preview_texture);
+        confirm_dialog(ctx, editor);
+        record_history(ctx, editor);
+        return Ok(());
+    }
+
+    if editor.view == View::Scan {
+        scan_ui::draw(ctx, &mut root, editor, &mut scan_textures, preview_texture);
         confirm_dialog(ctx, editor);
         record_history(ctx, editor);
         return Ok(());
@@ -285,6 +295,13 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
         {
             editor.queue.push(Action::OpenWorkshop);
         }
+        if ui
+            .button("Scan dílna")
+            .on_hover_text("3D model z fotek; s označeným skenem ho jde nahradit")
+            .clicked()
+        {
+            editor.queue.push(Action::OpenScan);
+        }
     });
     ui.add_space(8.0);
     if editor.view == View::Monster {
@@ -431,6 +448,7 @@ fn object_row(
         let shape = match object.shape {
             Shape::Cube => "krychle",
             Shape::Sphere => "koule",
+            Shape::Mesh => "sken",
         };
         let response = ui
             .selectable_label(selected, label)
@@ -1255,7 +1273,12 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             .objects
             .iter()
             .filter_map(|o| {
-                ray_object(ray, o.shape, &session.displayed_pose(o)).map(|t| (t, &o.id))
+                let pose = session.displayed_pose(o);
+                let hit = match o.mesh.as_deref().and_then(|id| session.mesh_data(id)) {
+                    Some(mesh) => ray_mesh(ray, mesh, &pose),
+                    None => ray_object(ray, o.shape, &pose),
+                };
+                hit.map(|t| (t, &o.id))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id)| id.clone());

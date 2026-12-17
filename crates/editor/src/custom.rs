@@ -20,7 +20,7 @@ use tms_core::shader::{self, Compiled};
 use tms_core::{Face, Mapping, Object, Session, Shape};
 
 use crate::actions::{Editor, View};
-use crate::scene::{CubeAssets, PREVIEW_LAYER, SCENE_LAYER};
+use crate::scene::{CubeAssets, MeshLibrary, PREVIEW_LAYER, SCENE_LAYER};
 
 // Obal shaderu v jádře píše číslo skupiny natvrdo.
 const _: () = assert!(MATERIAL_BIND_GROUP_INDEX == shader::BIND_GROUP);
@@ -134,6 +134,7 @@ pub struct CustomLayer {
     /// `None` = kostka náhledu v dílně.
     object: Option<String>,
     shape: Shape,
+    model: Option<String>,
     shader: u128,
 }
 
@@ -221,8 +222,8 @@ fn object_layers(
             },
             time: session.effect_time(),
             phase: session.phase(&material.id),
-            // Na kouli vzor vždy drží na povrchu (viz `effect.rs`).
-            mapping: if object.shape == Shape::Sphere {
+            // Na kouli a skenu vzor vždy drží na povrchu (viz `effect.rs`).
+            mapping: if object.shape != Shape::Cube {
                 Mapping::Object
             } else {
                 material.mapping
@@ -303,17 +304,19 @@ pub fn preview_transform(editor: &Editor) -> Transform {
 struct Wanted {
     object: Option<String>,
     shape: Shape,
+    model: Option<String>,
     shader: u128,
     data: CustomUniform,
     transform: Transform,
 }
 
 /// Udržuje vrstvy vlastních shaderů ve scéně i v náhledu.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_layers(
     mut commands: Commands,
     editor: Res<Editor>,
     assets: Res<CubeAssets>,
+    library: Res<MeshLibrary>,
     mut cache: ResMut<ShaderCache>,
     mut shaders: ResMut<Assets<Shader>>,
     mut materials: ResMut<Assets<CustomMaterial>>,
@@ -332,6 +335,7 @@ pub fn sync_layers(
             wanted.push(Wanted {
                 object: Some(object.id.clone()),
                 shape: object.shape,
+                model: object.mesh.clone(),
                 shader,
                 data,
                 transform: Transform {
@@ -348,6 +352,7 @@ pub fn sync_layers(
         wanted.push(Wanted {
             object: None,
             shape: Shape::Cube,
+            model: None,
             shader,
             data,
             transform,
@@ -356,7 +361,10 @@ pub fn sync_layers(
 
     for (entity, layer, mut transform, handle) in &mut layers {
         let found = wanted.iter().position(|w| {
-            w.object == layer.object && w.shape == layer.shape && w.shader == layer.shader
+            w.object == layer.object
+                && w.shape == layer.shape
+                && w.model == layer.model
+                && w.shader == layer.shader
         });
         let Some(index) = found else {
             commands.entity(entity).despawn();
@@ -378,7 +386,7 @@ pub fn sync_layers(
             PREVIEW_LAYER
         };
         commands.spawn((
-            Mesh3d(assets.mesh(want.shape)),
+            Mesh3d(assets.mesh(want.shape, want.model.as_deref(), &library)),
             MeshMaterial3d(materials.add(CustomMaterial {
                 data: want.data,
                 shader: want.shader,
@@ -388,6 +396,7 @@ pub fn sync_layers(
             CustomLayer {
                 object: want.object,
                 shape: want.shape,
+                model: want.model,
                 shader: want.shader,
             },
         ));

@@ -34,6 +34,12 @@ Neuložené změny se poznají porovnáním `project` s kopií z posledního ulo
 
 V editoru (`custom.rs`) je `CustomMaterial`, který v `specialize` dosadí shader podle klíče. Každý vlastní shader na objektu je samostatná vrstva téhož meshe: uniform nese pro každou stěnu, zda jí patří, ostatní stěny vrstva zahodí (`discard`). Stejně je zahodí i základní `stripes.wesl` (mapování 3). Náhled dílny je táž vrstva na vrstvě vykreslování 2 se samostatnou kamerou.
 
+## Scan dílna
+
+`tms_core::scan` je čistý výpočet: maska (`segment`), rekonstrukce průnikem siluet (`pipeline`, rayon) a soubory (`export`). Algoritmus je port z projektu grokko, zobecněný na libovolný azimut a elevaci. Povrch se na rozdíl od předlohy nebere z obsazených voxelů, ale z podepsaných vzdáleností od obrysů (bez schodů); azimut 0 je zepředu, 90 z levé strany diváka, při pohledu shora je předek ve fotce dole.
+
+Stejně jako u shaderů platí tři stavy: fotky a nastavení v `ScanDraft`, náhled (poslední úspěšný mesh) a scéna. Do scény vede jen `Session::apply_scan` / `replace_mesh`, které odmítnou zastaralý náhled. Geometrie modelů žije v `Session` mimo `Project` (kvůli Zpět se nemaže) a zapisuje se do `.glb` dřív než projekt. Výpočet i načítání fotek běží na vlastním vlákně.
+
 ## Fáze a cíle
 
 `View::Work` / `Projector` / `Monster` jsou fáze; dílna (`View::Workshop`) je nástroj, který si pamatuje, odkud se přišlo. `actions::allowed` propouští akce měnící scénu jen ve fázi Scéna a animace a projektor jen ve fázi Projektor (hlídá to i test). `Session::undo_projector` vrací jen kroky, které měnily výhradně projektor.

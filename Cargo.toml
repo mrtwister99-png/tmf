@@ -18,3 +18,7 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# Rekonstrukce a zpracování fotek by bez optimalizace trvaly minuty.
+[profile.dev.package.tms-core]
+opt-level = 3

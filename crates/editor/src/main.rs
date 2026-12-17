@@ -6,6 +6,10 @@ mod effect;
 mod looks_ui;
 mod material_ui;
 mod monster_ui;
+mod scan;
+mod scan_mask_editor;
+mod scan_scene;
+mod scan_ui;
 mod scene;
 mod ui;
 mod workshop_ui;
@@ -40,6 +44,7 @@ fn main() {
         .add_plugins(effect::EffectPlugin)
         .add_plugins(custom::CustomPlugin)
         .insert_resource(editor)
+        .init_resource::<scene::MeshLibrary>()
         .add_systems(Startup, (scene::setup, maximize_window))
         .add_systems(
             Update,
@@ -48,6 +53,7 @@ fn main() {
                 looks_ui::look_keys,
                 actions::run,
                 actions::playback,
+                scan::poll,
             )
                 .chain(),
         )
@@ -55,12 +61,15 @@ fn main() {
         .add_systems(
             PostUpdate,
             (
+                scene::sync_library,
                 scene::sync_objects,
                 scene::sync_cameras,
                 scene::sync_preview_camera,
                 scene::draw_helpers,
                 custom::sync_layers,
+                scan_scene::sync,
             )
+                .chain()
                 .before(TransformSystems::Propagate),
         )
         .run();

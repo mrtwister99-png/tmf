@@ -11,15 +11,16 @@ use serde::{Deserialize, Serialize};
 use crate::look::{LOOK_SLOTS, Look};
 use crate::material::{Effect, Face, Material};
 use crate::math::Xform;
+use crate::scan::{ScanMeshAsset, export::MAX_GLB_BYTES};
 use crate::shader::{self, ColorSpec, ParamSpec, ShaderAsset};
 use crate::timeline::{self, quantize};
 
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
 /// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery, verze 8 místní kopie materiálů pro cíl, verze 9 otáčení mezi klíči přesně
-/// podle čísel. Starší soubory se
+/// podle čísel, verze 10 nové efekty, verze 11 naskenované meshe. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -36,6 +37,7 @@ pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
 pub const MAX_GROUPS: usize = 256;
 pub const MAX_MATERIALS: usize = 256;
 pub const MAX_SHADERS: usize = 64;
+pub const MAX_MESHES: usize = 256;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,6 +59,9 @@ pub struct Project {
     /// Vlastní shadery se zdrojovým kódem; soubor nezávisí na cestách na disku.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shaders: Vec<ShaderAsset>,
+    /// Naskenované modely; geometrie je v souborech `.glb` vedle projektu.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<ScanMeshAsset>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,6 +99,8 @@ pub enum Shape {
     Cube,
     /// Koule o průměru 1 m se středem v počátku. Nemá samostatné stěny.
     Sphere,
+    /// Naskenovaný model v metrech. Nemá samostatné stěny.
+    Mesh,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +120,9 @@ pub struct Object {
     /// Přepsání materiálu jednotlivých stěn.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub face_materials: BTreeMap<Face, String>,
+    /// ID modelu z `meshes`; jen u tvaru `mesh`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<String>,
 }
 
 impl Object {
@@ -173,6 +183,7 @@ impl Default for Project {
             keys: Vec::new(),
             material: None,
             face_materials: BTreeMap::new(),
+            mesh: None,
         };
         Self {
             format: FORMAT_NAME.into(),
@@ -197,6 +208,7 @@ impl Default for Project {
             materials: Vec::new(),
             looks: Vec::new(),
             shaders: Vec::new(),
+            meshes: Vec::new(),
         }
     }
 }
@@ -216,6 +228,10 @@ impl Project {
 
     pub fn material_mut(&mut self, id: &str) -> Option<&mut Material> {
         self.materials.iter_mut().find(|m| m.id == id)
+    }
+
+    pub fn mesh(&self, id: &str) -> Option<&ScanMeshAsset> {
+        self.meshes.iter().find(|m| m.id == id)
     }
 
     pub fn look(&self, slot: u8) -> Option<&Look> {
@@ -315,8 +331,20 @@ impl Project {
         for object in &self.objects {
             check(
                 object.shape == Shape::Cube || object.face_materials.is_empty(),
-                || format!("koule „{}“ nemá stěny k přepsání.", object.name),
+                || format!("objekt „{}“ nemá stěny k přepsání.", object.name),
             )?;
+            check(
+                (object.shape == Shape::Mesh) == object.mesh.is_some(),
+                || format!("objekt „{}“: model patří právě k tvaru mesh.", object.name),
+            )?;
+            if let Some(id) = &object.mesh {
+                check(self.mesh(id).is_some(), || {
+                    format!(
+                        "objekt „{}“ odkazuje na neexistující model „{id}“.",
+                        object.name
+                    )
+                })?;
+            }
             for id in object.material.iter().chain(object.face_materials.values()) {
                 check(material_ids.contains(id.as_str()), || {
                     format!(
@@ -328,6 +356,7 @@ impl Project {
         }
 
         self.validate_looks(&shaders)?;
+        self.validate_meshes()?;
 
         check(self.groups.len() <= MAX_GROUPS, || {
             format!("skupin může být nejvýše {MAX_GROUPS}.")
@@ -356,6 +385,45 @@ impl Project {
                     format!("objekt „{member}“ je ve skupinách víckrát.")
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    fn validate_meshes(&self) -> Result<(), ProjectError> {
+        check(self.meshes.len() <= MAX_MESHES, || {
+            format!("modelů může být nejvýše {MAX_MESHES}.")
+        })?;
+        let mut ids = HashSet::new();
+        for mesh in &self.meshes {
+            check(
+                !mesh.id.trim().is_empty() && ids.insert(mesh.id.as_str()),
+                || format!("ID modelu „{}“ je prázdné nebo se opakuje.", mesh.id),
+            )?;
+            check(!mesh.name.trim().is_empty(), || {
+                format!("model „{}“ má prázdný název.", mesh.id)
+            })?;
+            check(safe_mesh_path(&mesh.glb_path), || {
+                format!("model „{}“ má neplatnou cestu k souboru.", mesh.name)
+            })?;
+            let size = [mesh.width_m, mesh.height_m, mesh.depth_m];
+            check(size.iter().all(|v| v.is_finite() && *v >= 0.0), || {
+                format!("model „{}“ má neplatné rozměry.", mesh.name)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Soubory modelů musí existovat vedle projektu a mít přípustnou velikost.
+    fn check_mesh_files(&self, project: &Path) -> Result<(), ProjectError> {
+        let folder = project.parent().unwrap_or(Path::new(""));
+        for mesh in &self.meshes {
+            let meta = fs::metadata(folder.join(&mesh.glb_path));
+            check(meta.as_ref().is_ok_and(|m| m.is_file()), || {
+                format!("chybí soubor modelu „{}“.", mesh.glb_path)
+            })?;
+            check(meta.is_ok_and(|m| m.len() <= MAX_GLB_BYTES), || {
+                format!("soubor modelu „{}“ je větší než 64 MB.", mesh.glb_path)
+            })?;
         }
         Ok(())
     }
@@ -392,7 +460,7 @@ impl Project {
                 )?;
                 check(
                     object.is_some_and(|o| o.shape == Shape::Cube) || surface.faces.is_empty(),
-                    || format!("vzhled {}: koule nemá stěny.", look.slot),
+                    || format!("vzhled {}: jen krychle má stěny.", look.slot),
                 )?;
                 for id in surface.material.iter().chain(surface.faces.values()) {
                     check(ids.contains(id.as_str()), || {
@@ -422,6 +490,15 @@ impl Project {
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
             let shared = |m: &Material| m.local.is_none();
+            check(
+                project.version >= 11
+                    || (project.meshes.is_empty()
+                        && project
+                            .objects
+                            .iter()
+                            .all(|o| o.shape != Shape::Mesh && o.mesh.is_none())),
+                || "verze starší než 11 naskenované modely neobsahují.".into(),
+            )?;
             check(
                 project.version >= 8
                     || (project.materials.iter().all(shared)
@@ -476,8 +553,9 @@ impl Project {
                 m.effect.source().is_none() && m.presets.iter().all(|p| p.effect.source().is_none())
             };
             check(
-                project.materials.iter().all(older)
-                    && project.looks.iter().all(|l| l.materials.iter().all(older)),
+                project.version >= 10
+                    || project.materials.iter().all(older)
+                        && project.looks.iter().all(|l| l.materials.iter().all(older)),
                 || "verze starší než 10 tyto efekty neobsahují.".into(),
             )?;
             if project.version < 9 {
@@ -534,7 +612,9 @@ impl Project {
         if meta.len() > MAX_FILE_BYTES {
             return Err(ProjectError::Invalid("soubor je větší než 16 MB.".into()));
         }
-        Self::from_json(&fs::read_to_string(path).map_err(io)?)
+        let project = Self::from_json(&fs::read_to_string(path).map_err(io)?)?;
+        project.check_mesh_files(path)?;
+        Ok(project)
     }
 
     /// Zapíše nejdřív do dočasného souboru a pak ho přejmenuje, takže
@@ -603,6 +683,15 @@ impl Project {
             .and_then(|id| self.shader(id))
             .map_or_else(|| effect.label().to_owned(), |s| s.name.clone())
     }
+}
+
+/// Jen relativní cesta uvnitř složky projektu k souboru `.glb`.
+fn safe_mesh_path(path: &str) -> bool {
+    path.ends_with(".glb")
+        && !path.contains(['\\', ':'])
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 fn syntax_error(e: serde_json::Error) -> ProjectError {

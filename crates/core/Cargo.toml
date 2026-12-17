@@ -7,6 +7,10 @@ publish.workspace = true
 
 [dependencies]
 glam = "0.33.2"
+# Čtení fotek pro Scan dílnu (jen JPG a PNG).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# Rekonstrukce po řezech na všech jádrech.
+rayon = "1"
 # Stejný překladač WGSL, jaký používá wgpu v rendereru (bez GPU).
 naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"] }
 serde.workspace = true

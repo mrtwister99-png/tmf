@@ -11,6 +11,7 @@ use tms_core::shader::MAX_SOURCE_BYTES;
 use tms_core::{Draft, Mode, Place, Project, Session, Shape, Target};
 
 use crate::looks_ui::{LookPanel, effect_choices};
+use crate::scan::{ExportKind, ScanShop};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -43,6 +44,15 @@ pub enum Action {
     /// Otevře shader aktivního materiálu v dílně.
     OpenWorkshop,
     CloseWorkshop,
+    OpenScan,
+    CloseScan,
+    /// Scan dílna: vybrat a načíst fotky.
+    ScanAddPhotos,
+    ScanReplacePhoto,
+    ScanBuild,
+    ScanApply,
+    ScanSaveModel,
+    ScanExport(ExportKind),
     /// Dílna: načte kód ze souboru.
     OpenShaderFile,
     /// Dílna: přidá shader do seznamu efektů, na scénu nesáhne.
@@ -70,6 +80,8 @@ pub enum View {
     Monster,
     /// Shaderová dílna: kód, náhled a parametry jednoho materiálu.
     Workshop,
+    /// Scan dílna: 3D model z fotek.
+    Scan,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,6 +183,9 @@ pub struct Editor {
     pub materials: MaterialPanel,
     pub view: View,
     pub workshop: Option<Workshop>,
+    pub scan: Option<ScanShop>,
+    /// Použitý sken zůstane po odchodu z dílny po ruce (do souboru nejde).
+    pub scan_memory: Option<ScanShop>,
     /// Čas klíče, který se právě táhne po časové ose.
     pub key_drag: Option<f64>,
     pub looks: LookPanel,
@@ -232,6 +247,8 @@ impl Editor {
         self.view = View::Work;
         self.target = None;
         self.workshop = None;
+        self.scan = None;
+        self.scan_memory = None;
         self.rename = None;
         self.key_drag = None;
         self.looks = LookPanel::default();
@@ -440,6 +457,7 @@ impl Editor {
                 if self.session.is_dirty()
                     || self.session.has_drafts()
                     || self.workshop.as_ref().is_some_and(|w| w.draft.is_changed())
+                    || self.scan.as_ref().is_some_and(|s| s.draft.is_unsaved())
                 {
                     self.confirm = Some(action);
                 } else {
@@ -568,6 +586,18 @@ impl Editor {
                 }
             }
             Action::OpenShaderFile => self.open_shader_file(),
+            Action::OpenScan => self.open_scan(),
+            Action::CloseScan => self.close_scan(),
+            Action::ScanAddPhotos => self.pick_photos(false),
+            Action::ScanReplacePhoto => self.pick_photos(true),
+            Action::ScanBuild => {
+                if let Some(scan) = &mut self.scan {
+                    scan.build();
+                }
+            }
+            Action::ScanApply => self.apply_scan(),
+            Action::ScanSaveModel => self.save_scan_model(),
+            Action::ScanExport(kind) => self.export_scan(kind),
             Action::AddEffect => {
                 if let Some(workshop) = &mut self.workshop {
                     workshop.note = match self.session.add_effect(&mut workshop.draft) {
@@ -722,7 +752,7 @@ fn file_dialog(window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
     attached(dialog, window)
 }
 
-fn attached(mut dialog: rfd::FileDialog, window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
+pub fn attached(mut dialog: rfd::FileDialog, window: Option<&RawHandleWrapper>) -> rfd::FileDialog {
     if let Some(window) = window {
         // SAFETY: voláno jen ze systému `run`, který běží na hlavním vlákně
         // (`NonSendMarker`), jak to platforma pro práci s oknem vyžaduje.
@@ -816,7 +846,7 @@ mod tests {
 
     #[test]
     fn scene_edits_are_impossible_outside_the_scene_phase() {
-        for view in [View::Projector, View::Monster, View::Workshop] {
+        for view in [View::Projector, View::Monster, View::Workshop, View::Scan] {
             for action in [Action::DeleteObjects, Action::InsertKey, Action::Duplicate] {
                 assert!(!allowed(view, action), "{view:?} {action:?}");
             }

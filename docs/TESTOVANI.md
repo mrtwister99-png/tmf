@@ -155,6 +155,18 @@ Kolečko změnilo jen výšku; po zamíření vzhůru a držení obou tlačítek
 
 M1 kroky 1–8 (v první verzi), automatické klíčování a řízení kamery projektoru (kroky 9 a 10), skupiny (krok 11). Po přidání M2 se v okně znovu neprocházely.
 
+## Ruční převzetí Scan dílny
+
+Ukázkové fotky jsou v `examples/scan-fotky` (jméno souboru říká pohled, azimut a elevaci).
+
+1. Scan dílna → sada 5 → Přidat fotky 1–5 → Sestavit: figurka, rozměry, odhad přesnosti, okno neztuhne.
+2. Přidat fotky 6–8 (45°), jedné změnit azimut, Sestavit: model se změní.
+3. Na záložce Maska zamalovat díru, Sestavit: v modelu je vyplněná.
+4. Posunout jednu fotku (posun X), Sestavit: model se změní, scéna ne.
+5. Použít jako objekt: nový objekt, jde klíčovat, v Monster módu mu jde dát efekt i vlastní shader.
+6. Uložit, zavřít, otevřít: stejný model z `meshes/*.glb`, fotky se neobnovují.
+7. Otevřít starší projekt verze 10: otevře se, Scan dílna je prázdná.
+
 ## Zbývá ověřit člověkem
 
 - [ ] Body A–E převzetí M2 skutečnou myší a vlastním okem: plynulost pruhů a zastavení/rozběh v Monster módu.

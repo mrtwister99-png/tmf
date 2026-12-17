@@ -3,15 +3,19 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::draft::Draft;
 use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
 use crate::material::{Effect, Face, Material, PALETTE, SPEED};
 use crate::math::{Pose, Xform};
 use crate::project::{
-    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_OBJECTS, MAX_POSITION, MAX_ROTATION_DEG,
-    MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project, ProjectError, Shape,
+    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_MESHES, MAX_OBJECTS, MAX_POSITION,
+    MAX_ROTATION_DEG, MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project,
+    ProjectError, Shape,
 };
+use crate::scan::{Anchor, ScanDraft, ScanMeshAsset, ScannedMesh, export};
 use crate::shader::{ParamSpec, ShaderAsset, with_controls};
 use crate::timeline::{self, quantize, same_time};
 
@@ -128,6 +132,8 @@ pub struct Session {
     redo: Vec<Step>,
     /// Stav po posledním zapsaném kroku historie.
     committed: Step,
+    /// Geometrie modelů podle ID. Zůstává i po smazání, aby fungovalo Zpět.
+    mesh_data: BTreeMap<String, Arc<ScannedMesh>>,
 }
 
 impl Default for Session {
@@ -155,6 +161,7 @@ impl Session {
             active: None,
             phases: BTreeMap::new(),
             clock: 0.0,
+            mesh_data: BTreeMap::new(),
         }
     }
 
@@ -168,7 +175,17 @@ impl Session {
     pub fn open(&mut self, path: &Path) -> Result<(), ProjectError> {
         let mut project = Project::load(path)?;
         project.add_controls();
+        let mut mesh_data = BTreeMap::new();
+        let folder = path.parent().unwrap_or(Path::new(""));
+        for asset in &project.meshes {
+            let data = std::fs::read(folder.join(&asset.glb_path))
+                .map_err(|e| ProjectError::Io(e.to_string()))?;
+            let mesh = export::read_glb(&data)
+                .map_err(|e| ProjectError::Invalid(format!("model „{}“: {e}", asset.name)))?;
+            mesh_data.insert(asset.id.clone(), Arc::new(mesh));
+        }
         *self = Self::with_project(project, Some(path.to_path_buf()));
+        self.mesh_data = mesh_data;
         self.active = if self.project.materials.iter().any(|m| m.preset.is_some()) {
             None
         } else {
@@ -180,6 +197,9 @@ impl Session {
 
     pub fn save_as(&mut self, path: &Path) -> Result<(), ProjectError> {
         self.commit_history();
+        self.project.validate()?;
+        // Nejdřív modely: projekt nesmí ukazovat na soubor, který není.
+        self.write_meshes(path)?;
         self.project.save(path)?;
         self.saved = self.project.clone();
         self.path = Some(path.to_path_buf());
@@ -403,6 +423,7 @@ impl Session {
         let base_name = match shape {
             Shape::Cube => "Krychle",
             Shape::Sphere => "Koule",
+            Shape::Mesh => return Err("Model se přidává ze Scan dílny.".into()),
         };
         let object = Object {
             id: self.free_object_id(),
@@ -412,6 +433,7 @@ impl Session {
             keys: Vec::new(),
             material: None,
             face_materials: BTreeMap::new(),
+            mesh: None,
         };
         let id = object.id.clone();
         self.project.objects.push(object);
@@ -1768,5 +1790,172 @@ impl Session {
             }
         }
         Ok(moved)
+    }
+}
+
+// --- naskenované modely ---------------------------------------------------
+
+impl Session {
+    pub fn mesh_data(&self, id: &str) -> Option<&Arc<ScannedMesh>> {
+        self.mesh_data.get(id)
+    }
+
+    fn write_meshes(&self, project: &Path) -> Result<(), ProjectError> {
+        let folder = project.parent().unwrap_or(Path::new(""));
+        for asset in &self.project.meshes {
+            self.write_mesh(folder, asset).map_err(ProjectError::Io)?;
+        }
+        Ok(())
+    }
+
+    /// Obsah modelu se pod jedním ID nemění, takže existující soubor zůstává.
+    fn write_mesh(&self, folder: &Path, asset: &ScanMeshAsset) -> Result<(), String> {
+        let path = folder.join(&asset.glb_path);
+        if path.is_file() {
+            return Ok(());
+        }
+        let mesh = self
+            .mesh_data
+            .get(&asset.id)
+            .ok_or_else(|| format!("Chybí data modelu „{}“.", asset.name))?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        export::write_atomic(&path, &export::glb(mesh, &asset.name))
+    }
+
+    fn free_mesh_name(&self, wanted: &str) -> String {
+        let wanted = match wanted.trim() {
+            "" => "Sken",
+            name => name,
+        };
+        let taken = |name: &str| self.project.meshes.iter().any(|m| m.name == name);
+        if !taken(wanted) {
+            return wanted.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{wanted} {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    /// ID je jedinečné i mezi projekty v téže složce.
+    fn free_mesh_id(&self) -> String {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        (0..)
+            .map(|n| format!("mesh-{:x}", stamp + n))
+            .find(|id| self.project.mesh(id).is_none() && !self.mesh_data.contains_key(id))
+            .unwrap_or_default()
+    }
+
+    /// Zapíše ověřený náhled z dílny mezi modely projektu. Scénu nemění.
+    pub fn save_model(&mut self, draft: &ScanDraft) -> Result<String, String> {
+        let mesh = draft
+            .last_mesh
+            .as_ref()
+            .filter(|_| draft.preview_is_current())
+            .ok_or("Náhled je zastaralý. Nejdřív dej Sestavit.")?
+            .clone();
+        if self.project.meshes.len() >= MAX_MESHES {
+            return Err(format!("Modelů může být nejvýše {MAX_MESHES}."));
+        }
+        if export::glb(&mesh, &draft.name).len() as u64 > export::MAX_GLB_BYTES {
+            return Err("Model je větší než 64 MB. Sniž rozlišení.".into());
+        }
+        let id = self.free_mesh_id();
+        let asset = ScanMeshAsset {
+            id: id.clone(),
+            name: self.free_mesh_name(&draft.name),
+            glb_path: format!("meshes/{id}.glb"),
+            width_m: mesh.width_m,
+            height_m: mesh.height_m,
+            depth_m: mesh.depth_m,
+        };
+        self.mesh_data.insert(id.clone(), mesh);
+        self.project.meshes.push(asset.clone());
+        if let Some(folder) = self.path.as_deref().and_then(Path::parent) {
+            self.write_mesh(folder, &asset)?;
+        }
+        Ok(id)
+    }
+
+    /// Nový objekt s naskenovaným modelem vpravo od ostatních.
+    pub fn apply_scan(&mut self, draft: &mut ScanDraft) -> Result<String, String> {
+        self.room_for(1)?;
+        let mesh_id = self.save_model(draft)?;
+        let rightmost = self
+            .project
+            .objects
+            .iter()
+            .map(|o| o.base.position[0])
+            .reduce(f32::max);
+        let x = rightmost.map_or(0.0, |x| (x + 1.2).min(MAX_POSITION));
+        // Spodek modelu na podlaze bez ohledu na zvolený střed.
+        let y = match draft.settings.anchor {
+            Anchor::Bottom => 0.0,
+            Anchor::Center => self
+                .project
+                .mesh(&mesh_id)
+                .map_or(0.0, |m| m.height_m * 0.5),
+        };
+        let name = self
+            .project
+            .mesh(&mesh_id)
+            .map_or_else(|| "Sken".to_owned(), |m| m.name.clone());
+        let object = Object {
+            id: self.free_object_id(),
+            name: if self.project.objects.iter().any(|o| o.name == name) {
+                self.free_object_name(&name)
+            } else {
+                name
+            },
+            shape: Shape::Mesh,
+            base: Xform::at(x, y, 0.0),
+            keys: Vec::new(),
+            material: None,
+            face_materials: BTreeMap::new(),
+            mesh: Some(mesh_id),
+        };
+        let id = object.id.clone();
+        self.project.objects.push(object);
+        self.select_only(&id);
+        draft.mark_kept();
+        Ok(id)
+    }
+
+    /// Kolik objektů sdílí model tohoto objektu.
+    pub fn mesh_users(&self, object: &str) -> usize {
+        let Some(mesh) = self.project.object(object).and_then(|o| o.mesh.as_deref()) else {
+            return 0;
+        };
+        self.project
+            .objects
+            .iter()
+            .filter(|o| o.mesh.as_deref() == Some(mesh))
+            .count()
+    }
+
+    /// Nový sken místo modelu objektu: všude, kde se model používá, nebo jen tady.
+    pub fn replace_mesh(
+        &mut self,
+        draft: &mut ScanDraft,
+        object: &str,
+        everywhere: bool,
+    ) -> Result<(), String> {
+        let old = self
+            .project
+            .object(object)
+            .and_then(|o| o.mesh.clone())
+            .ok_or("Objekt s modelem už ve scéně není.")?;
+        let new = self.save_model(draft)?;
+        for o in &mut self.project.objects {
+            if o.id == object || everywhere && o.mesh.as_deref() == Some(old.as_str()) {
+                o.mesh = Some(new.clone());
+            }
+        }
+        draft.mark_kept();
+        Ok(())
     }
 }

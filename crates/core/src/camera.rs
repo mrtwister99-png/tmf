@@ -165,7 +165,8 @@ pub fn ray_cube(ray: Ray, pose: &Pose) -> Option<f32> {
 /// měřítku chová jako elipsoid).
 pub fn ray_object(ray: Ray, shape: Shape, pose: &Pose) -> Option<f32> {
     match shape {
-        Shape::Cube => ray_cube(ray, pose),
+        // Model se vybírá podle trojúhelníků v `ray_mesh`.
+        Shape::Cube | Shape::Mesh => ray_cube(ray, pose),
         Shape::Sphere => {
             let inverse = pose.rotation.inverse();
             let origin = inverse * (ray.origin - pose.position) / pose.scale;
@@ -182,4 +183,30 @@ pub fn ray_object(ray: Ray, shape: Shape, pose: &Pose) -> Option<f32> {
             (far >= 0.0).then_some(((-b - root) / a).max(0.0))
         }
     }
+}
+
+/// Vzdálenost k průsečíku s naskenovaným modelem.
+pub fn ray_mesh(ray: Ray, mesh: &crate::scan::ScannedMesh, pose: &Pose) -> Option<f32> {
+    let inverse = pose.rotation.inverse();
+    let origin = inverse * (ray.origin - pose.position) / pose.scale;
+    let direction = inverse * ray.direction / pose.scale;
+    let mut best: Option<f32> = None;
+    for t in mesh.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+        let (ab, ac) = (b - a, c - a);
+        let p = direction.cross(ac);
+        let det = ab.dot(p);
+        if det.abs() < 1e-12 {
+            continue;
+        }
+        let s = origin - a;
+        let u = s.dot(p) / det;
+        let q = s.cross(ab);
+        let v = direction.dot(q) / det;
+        let distance = ac.dot(q) / det;
+        if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && distance >= 0.0 {
+            best = Some(best.map_or(distance, |d| d.min(distance)));
+        }
+    }
+    best
 }

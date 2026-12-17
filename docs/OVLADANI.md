@@ -118,6 +118,18 @@ Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`)
 
 Tlačítko **Shaderová dílna** vedle fází, nebo **Otevřít v Shaderové dílně** u ovládaného materiálu. Otevřena z Monsteru ze skupiny či objektu nabízí **Použít na „…“** – shader dostane jen ten cíl. Po zavření se vrátíte do stejné fáze se stejným cílem. Podrobně v [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
 
+## Scan dílna
+
+Tlačítko **Scan dílna** vedle Shaderové dílny udělá z fotek předmětu 3D objekt.
+
+1. Foť proti jednobarevnému pozadí, ze stejné výšky a vzdálenosti. Pohled shora: předek předmětu dole ve fotce.
+2. **Sada pozic** (4, 5, 8, 12) a **Přidat fotky** (naplní prázdné pozice po řadě), nebo jen Přidat fotky. U každé fotky jde změnit pohled.
+3. Na záložce **Maska** oprav výřez štětcem a gumou (pravé tlačítko maže). **Vzorek pozadí** pomůže, když automatika netrefí.
+4. Zadej **skutečnou výšku** a dej **Sestavit** (Ctrl+Enter).
+5. **Použít jako objekt** přidá bílý objekt do scény, **Uložit jako model** jen uloží model do projektu, export do GLB (m), OBJ (cm) a STL (mm).
+
+Když náhled neodpovídá fotkám nebo nastavení, použití je zakázané. S jedním označeným skenem se po sestavení ptá, jestli model nahradit. Odchod (Esc) s nepoužitým návrhem se potvrzuje.
+
 ## Rozmístění a animace
 
 - **Rozmístění** mění *základní polohu* – místo, kde stojí skutečná krabice. Animace se v tomto režimu nezobrazuje.
