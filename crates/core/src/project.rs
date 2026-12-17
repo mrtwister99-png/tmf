@@ -18,9 +18,9 @@ use crate::timeline::{self, quantize};
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
 /// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery, verze 8 místní kopie materiálů pro cíl, verze 9 otáčení mezi klíči přesně
-/// podle čísel, verze 10 nové efekty, verze 11 naskenované meshe. Starší soubory se
+/// podle čísel, verze 10 nové efekty, verze 11 naskenované meshe, verze 12 válec, kužel a jehlany. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -101,6 +101,24 @@ pub enum Shape {
     Sphere,
     /// Naskenovaný model v metrech. Nemá samostatné stěny.
     Mesh,
+    /// Válec o průměru a výšce 1 m se středem v počátku.
+    Cylinder,
+    /// Kužel s podstavou o průměru 1 m a výškou 1 m.
+    Cone,
+    /// Čtyřboký jehlan s podstavou 1 × 1 m a výškou 1 m.
+    Pyramid,
+    /// Trojboký jehlan vepsaný do stejného kvádru.
+    Pyramid3,
+}
+
+impl Shape {
+    /// Tvar, který přibyl ve verzi 12.
+    fn since_12(self) -> bool {
+        matches!(
+            self,
+            Self::Cylinder | Self::Cone | Self::Pyramid | Self::Pyramid3
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -490,6 +508,10 @@ impl Project {
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
             let shared = |m: &Material| m.local.is_none();
+            check(
+                project.version >= 12 || !project.objects.iter().any(|o| o.shape.since_12()),
+                || "verze starší než 12 válce, kužely ani jehlany neobsahují.".into(),
+            )?;
             check(
                 project.version >= 11
                     || (project.meshes.is_empty()

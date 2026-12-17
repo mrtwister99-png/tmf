@@ -110,7 +110,7 @@ fn older_files_keep_turning_the_way_they_did() {
         .project
         .to_json()
         .unwrap()
-        .replace("\"version\": 11", "\"version\": 8");
+        .replace("\"version\": 12", "\"version\": 8");
     let yaws: Vec<f32> = Project::from_json(&old)
         .unwrap()
         .object(TOP_RIGHT)
@@ -259,7 +259,7 @@ fn failed_open_keeps_current_project() {
         ("cizi-format", r#"{"format":"jine","version":1}"#.into()),
         (
             "nova-verze",
-            good.replace("\"version\": 11", "\"version\": 119"),
+            good.replace("\"version\": 12", "\"version\": 129"),
         ),
         (
             "zaporna-delka",
@@ -737,7 +737,7 @@ fn version_2_opens_white_and_survives_saving_as_3() {
     let mut reopened = Session::default();
     reopened.open(&new).unwrap();
     assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.project.version, 11);
+    assert_eq!(reopened.project.version, 12);
     assert_eq!(
         reopened
             .project
@@ -1006,7 +1006,7 @@ fn spheres_need_version_4_and_have_no_faces() {
     let mut s = Session::default();
     s.add_object(Shape::Sphere).unwrap();
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 11", "\"version\": 3");
+    let old = text.replace("\"version\": 12", "\"version\": 3");
     assert!(Project::from_json(&old).is_err());
     let mut bad = s.project.clone();
     let id = s.add_material().unwrap();
@@ -1429,11 +1429,69 @@ fn bad_presets_and_old_versions_are_rejected() {
             .insert(DENSITY.into(), 100.0);
     });
     let text = s.project.to_json().unwrap();
-    let old = text.replace("\"version\": 11", "\"version\": 5");
+    let old = text.replace("\"version\": 12", "\"version\": 5");
     assert!(Project::from_json(&old).is_err());
     for effect in Effect::ALL {
         for def in effect.params() {
             assert!((def.min..=def.max).contains(&def.default), "{effect:?}");
         }
     }
+}
+
+#[test]
+fn solids_fit_a_unit_box_and_point_outwards() {
+    use tms_core::primitive;
+    for shape in [
+        Shape::Cylinder,
+        Shape::Cone,
+        Shape::Pyramid,
+        Shape::Pyramid3,
+    ] {
+        let mesh = primitive::mesh(shape).unwrap();
+        let (min, max) = mesh.bounds();
+        for axis in 0..3 {
+            assert!((min[axis] + 0.5).abs() < 1e-3, "{shape:?} {min:?}");
+            assert!((max[axis] - 0.5).abs() < 1e-3, "{shape:?} {max:?}");
+        }
+        // Objem z orientovaných trojúhelníků je kladný jen s normálami ven.
+        let volume: f32 = mesh
+            .indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] =
+                    [t[0], t[1], t[2]].map(|i| glam::Vec3::from(mesh.positions[i as usize]));
+                a.dot(b.cross(c)) / 6.0
+            })
+            .sum();
+        let wanted = match shape {
+            Shape::Cylinder => std::f32::consts::PI / 4.0,
+            Shape::Cone => std::f32::consts::PI / 12.0,
+            Shape::Pyramid => 1.0 / 3.0,
+            _ => 1.0 / 6.0,
+        };
+        assert!((volume - wanted).abs() < 0.005, "{shape:?} {volume}");
+        assert!(!primitive::outline(shape).is_empty());
+    }
+    assert!(primitive::mesh(Shape::Cube).is_none());
+}
+
+#[test]
+fn solids_save_as_format_12_and_have_no_faces() {
+    let mut s = Session::default();
+    for shape in [
+        Shape::Cylinder,
+        Shape::Cone,
+        Shape::Pyramid,
+        Shape::Pyramid3,
+    ] {
+        s.add_object(shape).unwrap();
+    }
+    let text = s.project.to_json().unwrap();
+    assert_eq!(Project::from_json(&text).unwrap(), s.project);
+    let old = text.replace("\"version\": 12", "\"version\": 11");
+    assert!(Project::from_json(&old).is_err());
+    let last = s.project.objects.last_mut().unwrap();
+    last.face_materials
+        .insert(tms_core::Face::ALL[0], "x".into());
+    assert!(s.project.validate().is_err());
 }

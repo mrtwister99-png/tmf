@@ -20,6 +20,8 @@ Ve fázích 2 a 3 `Delete`, `K`, `Ctrl+D` ani `Ctrl+G` nic neudělají. Výběr 
 - **Přejmenování:** dvojklik na název objektu nebo skupiny (u skupiny i tlačítko **přejmenovat**). `Enter` nebo klik jinam potvrdí, `Esc` zruší.
 - Koule nemá samostatné stěny; materiál platí pro celý povrch.
 
+**Tvary:** krychle, koule, válec, kužel a jehlan se čtyřmi nebo třemi boky. V měřítku 1 mají šířku, výšku i hloubku 1 m, takže v poli **Rozměry [m]** píšeš rovnou metry (0,2 = 20 cm). Vlastní materiál na stěnu jde dát jen krychli.
+
 ## Zpět a Znovu
 
 `Ctrl+Z` vrací, `Ctrl+Y` (nebo `Ctrl+Shift+Z`) opakuje; totéž tlačítky **Zpět** a **Znovu**. Ve fázi 1 se vrací vše, co se ukládá do projektu (i změny udělané v Monster módu). Ve fázi **Projektor** vrátí jen kroky, které měnily pouze projektor. V **Monster módu** vrací jen změny vzhledu (efekt, barvy, posuvníky, pozice materiálu a vzhledy), nikdy stavbu scény, klíče ani projektor; přehrávání běží dál. Samotné vyvolání uložené pozice klávesou se jako krok nepočítá, když nic neuloženého nepřepsalo. Jedno tažení posuvníku nebo jeden souvislý let kamerou je jeden krok; pamatuje se 200 kroků.

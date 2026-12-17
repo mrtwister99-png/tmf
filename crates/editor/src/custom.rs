@@ -223,7 +223,7 @@ fn object_layers(
             time: session.effect_time(),
             phase: session.phase(&material.id),
             // Na kouli a skenu vzor vždy drží na povrchu (viz `effect.rs`).
-            mapping: if object.shape != Shape::Cube {
+            mapping: if matches!(object.shape, Shape::Sphere | Shape::Mesh) {
                 Mapping::Object
             } else {
                 material.mapping

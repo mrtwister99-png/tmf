@@ -449,6 +449,10 @@ fn object_row(
             Shape::Cube => "krychle",
             Shape::Sphere => "koule",
             Shape::Mesh => "sken",
+            Shape::Cylinder => "válec",
+            Shape::Cone => "kužel",
+            Shape::Pyramid => "jehlan",
+            Shape::Pyramid3 => "trojboký jehlan",
         };
         let response = ui
             .selectable_label(selected, label)
@@ -468,13 +472,21 @@ fn object_row(
 
 fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
     ui.heading("Objekty");
+    ui.horizontal_wrapped(|ui| {
+        for (label, shape) in [
+            ("+ Krychle", Shape::Cube),
+            ("+ Koule", Shape::Sphere),
+            ("+ Válec", Shape::Cylinder),
+            ("+ Kužel", Shape::Cone),
+            ("+ Jehlan", Shape::Pyramid),
+            ("+ Jehlan 3b", Shape::Pyramid3),
+        ] {
+            if ui.button(label).clicked() {
+                editor.queue.push(Action::AddObject(shape));
+            }
+        }
+    });
     ui.horizontal(|ui| {
-        if ui.button("+ Krychle").clicked() {
-            editor.queue.push(Action::AddObject(Shape::Cube));
-        }
-        if ui.button("+ Koule").clicked() {
-            editor.queue.push(Action::AddObject(Shape::Sphere));
-        }
         let any = !editor.session.selection().is_empty();
         if ui
             .add_enabled(any, egui::Button::new("Duplikovat"))
@@ -897,6 +909,11 @@ fn inspector_fields(ui: &mut Ui, editor: &mut Editor) {
 
     let anchor = session.rotation_anchor(&id);
     let animating = session.mode() == Mode::Animation;
+    let metres = !animating
+        && session
+            .project
+            .object(&id)
+            .is_some_and(|o| o.shape != Shape::Mesh);
     let before = values;
     ui.add_enabled_ui(session.can_edit(), |ui| {
         // Samostatné ID pro každý objekt a režim, aby se nepřenášel rozepsaný text.
@@ -915,7 +932,12 @@ fn inspector_fields(ui: &mut Ui, editor: &mut Editor) {
             } else {
                 axis_sliders(ui, &mut values.rotation_deg, rotation_spec());
             }
-            ui.label("Měřítko [×]");
+            // Tvary mají v měřítku 1 hranu 1 m, takže čísla jsou metry.
+            ui.label(if metres {
+                "Rozměry [m] – šířka, výška, hloubka"
+            } else {
+                "Měřítko [×]"
+            });
             let mut all = values.scale[0];
             slider_row(ui, "Vše", &mut all, &scale_spec());
             // Práh brání tomu, aby pouhé zaokrouhlení pole sjednotilo osy.

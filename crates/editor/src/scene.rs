@@ -13,6 +13,7 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
 use tms_core::camera::WORK_FOV_Y_DEG;
 use tms_core::math::quat_from_deg;
+use tms_core::primitive;
 use tms_core::{Object, Pose, ScannedMesh, Session, Shape};
 
 use crate::actions::{Editor, View};
@@ -54,6 +55,8 @@ pub struct Views {
 pub struct CubeAssets {
     cube: Handle<Mesh>,
     sphere: Handle<Mesh>,
+    /// Válec, kužel a jehlany.
+    solids: Vec<(Shape, Handle<Mesh>)>,
 }
 
 impl CubeAssets {
@@ -65,6 +68,11 @@ impl CubeAssets {
             Shape::Mesh => model
                 .and_then(|id| library.0.get(id).cloned())
                 .unwrap_or_else(|| self.cube.clone()),
+            Shape::Cylinder | Shape::Cone | Shape::Pyramid | Shape::Pyramid3 => self
+                .solids
+                .iter()
+                .find(|(s, _)| *s == shape)
+                .map_or_else(|| self.cube.clone(), |(_, mesh)| mesh.clone()),
         }
     }
 }
@@ -126,6 +134,15 @@ pub fn setup(
     commands.insert_resource(CubeAssets {
         cube: meshes.add(beveled_cube(0.012)),
         sphere: meshes.add(sphere_mesh()),
+        solids: [
+            Shape::Cylinder,
+            Shape::Cone,
+            Shape::Pyramid,
+            Shape::Pyramid3,
+        ]
+        .into_iter()
+        .filter_map(|s| Some((s, meshes.add(scanned_mesh(&primitive::mesh(s)?)))))
+        .collect(),
     });
 
     let views = Views {
@@ -388,6 +405,14 @@ fn outline(gizmos: &mut Gizmos, session: &Session, object: &Object, grow: f32, c
                         scale: transform.scale * (max - min),
                         ..transform
                     },
+                    color,
+                );
+            }
+        }
+        Shape::Cylinder | Shape::Cone | Shape::Pyramid | Shape::Pyramid3 => {
+            for line in primitive::outline(shape) {
+                gizmos.linestrip(
+                    line.into_iter().map(|p| transform.transform_point(p)),
                     color,
                 );
             }

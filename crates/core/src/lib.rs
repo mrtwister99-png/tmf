@@ -6,6 +6,7 @@ pub mod draft;
 pub mod look;
 pub mod material;
 pub mod math;
+pub mod primitive;
 pub mod project;
 pub mod scan;
 pub mod session;

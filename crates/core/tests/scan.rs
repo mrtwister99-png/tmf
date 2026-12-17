@@ -405,7 +405,7 @@ fn format_11_rules_for_meshes() {
     session.save_model(&scan).unwrap();
     assert_eq!(session.project.objects.len(), 4, "model scénu nemění");
     session.apply_scan(&mut scan).unwrap();
-    assert_eq!(FORMAT_VERSION, 11);
+    assert_eq!(FORMAT_VERSION, 12);
     let good = session.project.to_json().unwrap();
     assert!(Project::from_json(&good).is_ok());
 
@@ -426,7 +426,7 @@ fn format_11_rules_for_meshes() {
         rejects(&|p| p.meshes[0].glb_path = bad.into());
     }
     // Starší verze modely neobsahují.
-    let old = good.replace("\"version\": 11", "\"version\": 10");
+    let old = good.replace("\"version\": 12", "\"version\": 10");
     assert!(Project::from_json(&old).is_err());
 }
 
@@ -435,8 +435,8 @@ fn version_10_still_opens_without_meshes() {
     let text = Project::default()
         .to_json()
         .unwrap()
-        .replace("\"version\": 11", "\"version\": 10");
+        .replace("\"version\": 12", "\"version\": 10");
     let project = Project::from_json(&text).unwrap();
-    assert_eq!(project.version, 11);
+    assert_eq!(project.version, 12);
     assert!(project.meshes.is_empty());
 }

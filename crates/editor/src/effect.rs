@@ -84,7 +84,7 @@ pub fn uniform_for(session: &Session, object: &Object) -> StripesUniform {
             _ if material.effect == Effect::Custom || material.effect.source().is_some() => 3.0,
             // Na kouli a skenu vzor vždy drží na povrchu: kdyby stál v prostoru,
             // otáčení by na kulatém tvaru nebylo vidět.
-            _ if object.shape != Shape::Cube => 1.0,
+            _ if matches!(object.shape, Shape::Sphere | Shape::Mesh) => 1.0,
             Mapping::Object => 1.0,
             Mapping::Assembly => 2.0,
         };

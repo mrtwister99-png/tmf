@@ -167,6 +167,9 @@ pub fn ray_object(ray: Ray, shape: Shape, pose: &Pose) -> Option<f32> {
     match shape {
         // Model se vybírá podle trojúhelníků v `ray_mesh`.
         Shape::Cube | Shape::Mesh => ray_cube(ray, pose),
+        Shape::Cylinder | Shape::Cone | Shape::Pyramid | Shape::Pyramid3 => {
+            crate::primitive::mesh(shape).and_then(|mesh| ray_mesh(ray, &mesh, pose))
+        }
         Shape::Sphere => {
             let inverse = pose.rotation.inverse();
             let origin = inverse * (ray.origin - pose.position) / pose.scale;

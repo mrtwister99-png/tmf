@@ -424,6 +424,10 @@ impl Session {
             Shape::Cube => "Krychle",
             Shape::Sphere => "Koule",
             Shape::Mesh => return Err("Model se přidává ze Scan dílny.".into()),
+            Shape::Cylinder => "Válec",
+            Shape::Cone => "Kužel",
+            Shape::Pyramid => "Jehlan",
+            Shape::Pyramid3 => "Trojboký jehlan",
         };
         let object = Object {
             id: self.free_object_id(),
