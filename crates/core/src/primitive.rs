@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 
 use glam::Vec3;
 
+use crate::material::Face;
 use crate::project::Shape;
 use crate::scan::ScannedMesh;
 
@@ -28,14 +29,26 @@ fn circle(i: usize, y: f32) -> Vec3 {
 }
 
 #[derive(Default)]
-struct Builder(ScannedMesh);
+struct Builder {
+    mesh: ScannedMesh,
+    /// Stěna každého vrcholu (index pro shader).
+    faces: Vec<u8>,
+    face: usize,
+}
 
 impl Builder {
+    /// Další trojúhelníky patří této stěně.
+    fn on(&mut self, face: Face) -> &mut Self {
+        self.face = face.shader_index();
+        self
+    }
+
     fn triangle(&mut self, points: [Vec3; 3], normals: [Vec3; 3]) {
-        let first = self.0.positions.len() as u32;
-        self.0.positions.extend(points.map(|p| p.to_array()));
-        self.0.normals.extend(normals.map(|n| n.to_array()));
-        self.0.indices.extend([first, first + 1, first + 2]);
+        self.faces.extend([self.face as u8; 3]);
+        let first = self.mesh.positions.len() as u32;
+        self.mesh.positions.extend(points.map(|p| p.to_array()));
+        self.mesh.normals.extend(normals.map(|n| n.to_array()));
+        self.mesh.indices.extend([first, first + 1, first + 2]);
     }
 
     fn flat(&mut self, [a, b, c]: [Vec3; 3]) {
@@ -46,6 +59,12 @@ impl Builder {
 
 /// Geometrie tvaru, nebo `None` pro krychli, kouli a sken.
 pub fn mesh(shape: Shape) -> Option<ScannedMesh> {
+    solid(shape).map(|(mesh, _)| mesh)
+}
+
+/// Geometrie tvaru a ke každému vrcholu stěna (index pro shader, viz
+/// `Face::shader_index`), aby materiál sedl i na šikmých a oblých plochách.
+pub fn solid(shape: Shape) -> Option<(ScannedMesh, Vec<u8>)> {
     let mut out = Builder::default();
     let (bottom, top) = (Vec3::new(0.0, -H, 0.0), Vec3::new(0.0, H, 0.0));
     match shape {
@@ -55,10 +74,11 @@ pub fn mesh(shape: Shape) -> Option<ScannedMesh> {
                 let [a, b] = [circle(i, -H), circle(j, -H)];
                 let [c, d] = [circle(i, H), circle(j, H)];
                 let out_of = |p: Vec3| Vec3::new(p.x, 0.0, p.z).normalize();
+                out.on(Face::Front);
                 out.triangle([a, b, d], [out_of(a), out_of(b), out_of(d)]);
                 out.triangle([a, d, c], [out_of(a), out_of(d), out_of(c)]);
-                out.flat([top, c, d]);
-                out.flat([bottom, b, a]);
+                out.on(Face::Top).flat([top, c, d]);
+                out.on(Face::Bottom).flat([bottom, b, a]);
             }
         }
         Shape::Cone => {
@@ -68,8 +88,9 @@ pub fn mesh(shape: Shape) -> Option<ScannedMesh> {
                 // Sklon pláště: poloměr 0,5 na výšku 1.
                 let slant = |p: Vec3| Vec3::new(p.x, H * H, p.z).normalize();
                 let tip = slant((a + b).normalize() * H);
-                out.triangle([a, b, top], [slant(a), slant(b), tip]);
-                out.flat([bottom, b, a]);
+                out.on(Face::Front)
+                    .triangle([a, b, top], [slant(a), slant(b), tip]);
+                out.on(Face::Bottom).flat([bottom, b, a]);
             }
         }
         Shape::Pyramid | Shape::Pyramid3 => {
@@ -77,18 +98,26 @@ pub fn mesh(shape: Shape) -> Option<ScannedMesh> {
                 .iter()
                 .map(|[x, z]| Vec3::new(*x, -H, *z))
                 .collect();
+            // Strany po řadě: +Z, +X, (−Z), −X; trojboký jehlan má tři.
+            let sides = if shape == Shape::Pyramid {
+                [Face::Front, Face::Right, Face::Back, Face::Left]
+            } else {
+                [Face::Front, Face::Right, Face::Left, Face::Left]
+            };
             for i in 0..corners.len() {
-                out.flat([corners[i], corners[(i + 1) % corners.len()], top]);
+                out.on(sides[i])
+                    .flat([corners[i], corners[(i + 1) % corners.len()], top]);
             }
+            out.on(Face::Bottom);
             for i in 1..corners.len() - 1 {
                 out.flat([corners[0], corners[i + 1], corners[i]]);
             }
         }
         Shape::Cube | Shape::Sphere | Shape::Mesh => return None,
     }
-    let mut mesh = out.0;
+    let mut mesh = out.mesh;
     [mesh.width_m, mesh.height_m, mesh.depth_m] = [1.0; 3];
-    Some(mesh)
+    Some((mesh, out.faces))
 }
 
 /// Hrany tvaru pro obrys v pracovním pohledu.

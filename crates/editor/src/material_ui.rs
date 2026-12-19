@@ -1,7 +1,7 @@
 //! Panel materiálů a Monster mód. Nic zde nemění klíče ani transformace.
 
 use bevy_egui::egui::{self, Color32, RichText, Ui, vec2};
-use tms_core::{Face, Mapping, Object, ParamSpec, Session, Shape};
+use tms_core::{Face, Mapping, Object, ParamSpec, Session};
 
 use crate::actions::{Action, Editor, View};
 use crate::looks_ui::{effect_picker, looks_bar, preset_bar};
@@ -231,17 +231,24 @@ fn assignment(ui: &mut Ui, editor: &mut Editor) {
         }
     });
 
-    let cubes: Vec<&&Object> = selected.iter().filter(|o| o.shape == Shape::Cube).collect();
-    if cubes.is_empty() {
-        ui.weak("Koule nemá samostatné stěny; materiál platí pro celý povrch.");
-    } else {
+    // Stěny se řídí tvarem prvního označeného objektu, který nějaké má; ostatní
+    // tvary se tu přeskočí.
+    let shape = selected
+        .iter()
+        .map(|o| o.shape)
+        .find(|s| !s.faces().is_empty());
+    let with_faces: Vec<&&Object> = selected.iter().filter(|o| Some(o.shape) == shape).collect();
+    if let Some(shape) = shape {
         ui.add_space(2.0);
         ui.label("Stěny – každá může mít jiný materiál:");
-        for face in Face::ALL {
+        if with_faces.len() < selected.len() {
+            ui.weak("Týká se jen objektů stejného tvaru.");
+        }
+        for &face in shape.faces() {
             ui.horizontal(|ui| {
-                ui.add_sized(vec2(110.0, 20.0), egui::Label::new(face.label()));
+                ui.add_sized(vec2(110.0, 20.0), egui::Label::new(shape.face_label(face)));
                 let current = current_of(
-                    cubes
+                    with_faces
                         .iter()
                         .map(|o| o.face_materials.get(&face).map(String::as_str)),
                 );
@@ -251,6 +258,8 @@ fn assignment(ui: &mut Ui, editor: &mut Editor) {
                 }
             });
         }
+    } else {
+        ui.weak("Koule a sken nemají samostatné stěny; materiál platí pro celý povrch.");
     }
 
     let mut new_material = None;

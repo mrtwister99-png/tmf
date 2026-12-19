@@ -322,6 +322,14 @@ fn tms_face_index(p: vec3<f32>) -> i32 {
     return select(5, 4, p.z >= 0.0);
 }
 
+// Tvary s vlastními stěnami nesou číslo stěny v uv_b.y, jinak 0.
+fn tms_face_of(p: vec3<f32>, tag: f32) -> i32 {
+    if tag > 0.5 {
+        return i32(tag + 0.5) - 1;
+    }
+    return tms_face_index(p);
+}
+
 fn tms_on_face(p: vec3<f32>, face: i32) -> vec2<f32> {
     if face == 0 {
         return vec2<f32>(-p.z, p.y);
@@ -371,7 +379,7 @@ fn wrap(source: &str, numbers: &[ParamSpec], colors: &[ColorSpec]) -> (String, u
 @fragment
 fn fragment(in: TmsVertex) -> @location(0) vec4<f32> {{
     let local = vec3<f32>(in.uv, in.uv_b.x);
-    let index = tms_face_index(local);
+    let index = tms_face_of(local, in.uv_b.y);
     let face = tms_data.faces[index];
     if face.settings.w < 0.5 {{
         discard;

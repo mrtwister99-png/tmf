@@ -1476,7 +1476,7 @@ fn solids_fit_a_unit_box_and_point_outwards() {
 }
 
 #[test]
-fn solids_save_as_format_12_and_have_no_faces() {
+fn solids_save_as_format_12() {
     let mut s = Session::default();
     for shape in [
         Shape::Cylinder,
@@ -1490,8 +1490,53 @@ fn solids_save_as_format_12_and_have_no_faces() {
     assert_eq!(Project::from_json(&text).unwrap(), s.project);
     let old = text.replace("\"version\": 12", "\"version\": 11");
     assert!(Project::from_json(&old).is_err());
+}
+
+#[test]
+fn solids_take_materials_on_their_own_faces() {
+    use tms_core::{Face, primitive};
+    let mut s = Session::default();
+    let red = s.add_material().unwrap();
+    for (shape, count) in [
+        (Shape::Cylinder, 3),
+        (Shape::Cone, 2),
+        (Shape::Pyramid, 5),
+        (Shape::Pyramid3, 4),
+    ] {
+        s.add_object(shape).unwrap();
+        let id = s.project.objects.last().unwrap().id.clone();
+        assert_eq!(shape.faces().len(), count);
+        for face in Face::ALL {
+            s.set_face_material(&id, face, Some(&red));
+        }
+        // Přijmou se jen stěny, které tvar má.
+        let object = s.project.object(&id).unwrap();
+        assert_eq!(object.face_materials.len(), count, "{shape:?}");
+        assert!(s.project.validate().is_ok());
+        // Každý vrchol nese číslo existující stěny a každá stěna tvaru je vidět.
+        let (mesh, faces) = primitive::solid(shape).unwrap();
+        assert_eq!(faces.len(), mesh.positions.len());
+        for face in shape.faces() {
+            assert!(
+                faces.contains(&(face.shader_index() as u8)),
+                "{shape:?} {face:?}"
+            );
+        }
+        assert!(faces.iter().all(|f| {
+            shape
+                .faces()
+                .iter()
+                .any(|x| x.shader_index() == *f as usize)
+        }));
+    }
+    // Koule a sken stěny nemají.
+    s.add_object(Shape::Sphere).unwrap();
+    let ball = s.project.objects.last().unwrap().id.clone();
+    s.set_face_material(&ball, Face::Front, Some(&red));
+    assert!(s.project.object(&ball).unwrap().face_materials.is_empty());
+    // Stěna cizího tvaru neprojde kontrolou projektu.
     let last = s.project.objects.last_mut().unwrap();
-    last.face_materials
-        .insert(tms_core::Face::ALL[0], "x".into());
+    last.shape = Shape::Pyramid3;
+    last.face_materials.insert(Face::Top, red);
     assert!(s.project.validate().is_err());
 }

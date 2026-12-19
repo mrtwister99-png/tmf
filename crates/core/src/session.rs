@@ -929,7 +929,7 @@ impl Session {
         let Some(object) = self.project.object_mut(object_id) else {
             return;
         };
-        if object.shape != Shape::Cube {
+        if !object.shape.faces().contains(&face) {
             return;
         }
         match id {

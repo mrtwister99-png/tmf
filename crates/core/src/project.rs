@@ -113,6 +113,37 @@ pub enum Shape {
 
 impl Shape {
     /// Tvar, který přibyl ve verzi 12.
+    /// Stěny, kterým jde dát vlastní materiál. Koule a sken žádné nemají.
+    pub fn faces(self) -> &'static [Face] {
+        use Face::*;
+        match self {
+            Self::Cube => &Face::ALL,
+            Self::Cylinder => &[Front, Top, Bottom],
+            Self::Cone => &[Front, Bottom],
+            Self::Pyramid => &[Front, Right, Back, Left, Bottom],
+            Self::Pyramid3 => &[Front, Right, Left, Bottom],
+            Self::Sphere | Self::Mesh => &[],
+        }
+    }
+
+    /// Název stěny tak, jak ho tvar nazývá.
+    pub fn face_label(self, face: Face) -> &'static str {
+        match (self, face) {
+            (Self::Cylinder | Self::Cone, Face::Front) => "Plášť",
+            (Self::Cylinder | Self::Cone, Face::Bottom) => "Spodní podstava",
+            (Self::Cylinder, Face::Top) => "Horní podstava",
+            (Self::Pyramid, Face::Front) => "Strana +Z",
+            (Self::Pyramid, Face::Back) => "Strana −Z",
+            (Self::Pyramid, Face::Right) => "Strana +X",
+            (Self::Pyramid, Face::Left) => "Strana −X",
+            (Self::Pyramid3, Face::Front) => "Strana +Z",
+            (Self::Pyramid3, Face::Right) => "Strana +X",
+            (Self::Pyramid3, Face::Left) => "Strana −X",
+            (Self::Pyramid | Self::Pyramid3, Face::Bottom) => "Podstava",
+            _ => face.label(),
+        }
+    }
+
     fn since_12(self) -> bool {
         matches!(
             self,
@@ -348,7 +379,10 @@ impl Project {
         }
         for object in &self.objects {
             check(
-                object.shape == Shape::Cube || object.face_materials.is_empty(),
+                object
+                    .face_materials
+                    .keys()
+                    .all(|f| object.shape.faces().contains(f)),
                 || format!("objekt „{}“ nemá stěny k přepsání.", object.name),
             )?;
             check(
@@ -477,8 +511,11 @@ impl Project {
                     },
                 )?;
                 check(
-                    object.is_some_and(|o| o.shape == Shape::Cube) || surface.faces.is_empty(),
-                    || format!("vzhled {}: jen krychle má stěny.", look.slot),
+                    surface
+                        .faces
+                        .keys()
+                        .all(|f| object.is_some_and(|o| o.shape.faces().contains(f))),
+                    || format!("vzhled {}: objekt nemá takové stěny.", look.slot),
                 )?;
                 for id in surface.material.iter().chain(surface.faces.values()) {
                     check(ids.contains(id.as_str()), || {

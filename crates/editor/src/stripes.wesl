@@ -47,6 +47,14 @@ fn face_index(p: vec3<f32>) -> i32 {
     return select(5, 4, p.z > 0.0);
 }
 
+// Tvary s vlastními stěnami (válec, jehlany) nesou číslo stěny v UV1.y, jinak 0.
+fn face_of(local: vec3<f32>, tag: f32) -> i32 {
+    if tag > 0.5 {
+        return i32(tag + 0.5) - 1;
+    }
+    return face_index(local);
+}
+
 fn face_normal(face: i32) -> vec3<f32> {
     let axis = face / 2;
     let sign = 1.0 - 2.0 * f32(face % 2);
@@ -172,7 +180,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var white = apply_pbr_lighting(pbr_input);
     white = main_pass_post_lighting_processing(pbr_input, white);
 
-    let face = stripes.faces[face_index(local)];
+    let index = face_of(local, in.uv_b.y);
+    let face = stripes.faces[index];
     let mapping = face.settings.w;
     let on_object = mapping < 1.5;
     let density = face.settings.x;
@@ -188,14 +197,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let point = select(rest, local, on_object);
         let pixel = select(pixel_world, pixel_object, on_object);
         // Stěna, na kterou je v rozložení vidět (i když má objekt základ otočený).
-        let normal = (stripes.rest * vec4<f32>(face_normal(face_index(local)), 0.0)).xyz;
-        let side = select(face_index(normal), face_index(local), on_object);
+        let normal = (stripes.rest * vec4<f32>(face_normal(index), 0.0)).xyz;
+        let side = select(face_index(normal), index, on_object);
         let plane = unfold(point, side);
         coverage = bubble_coverage(plane * density, width, phase, pixel * density);
     } else if effect > 2.5 {
         coverage = sphere_bubble_coverage(local, density, width, phase, pixel_object * density);
     } else {
-        let radius_object = length(on_face(local, face_index(local)));
+        let radius_object = length(on_face(local, index));
         let radius = select(radius_world, radius_object, on_object);
         let ring = select(ring_world, pixel_object, on_object);
         coverage = stripe_coverage(radius * density - phase, width, ring * density);

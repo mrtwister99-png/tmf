@@ -18,7 +18,7 @@ Ve fázích 2 a 3 `Delete`, `K`, `Ctrl+D` ani `Ctrl+G` nic neudělají. Výběr 
 - **Duplikovat** (`Ctrl+D`) zkopíruje označené včetně klíčů a materiálů, posune kopie vedle originálů a označí je. Kopie celé skupiny tvoří novou skupinu.
 - **Smazat** (`Delete`) odstraní označené; aspoň jeden objekt musí zůstat.
 - **Přejmenování:** dvojklik na název objektu nebo skupiny (u skupiny i tlačítko **přejmenovat**). `Enter` nebo klik jinam potvrdí, `Esc` zruší.
-- Koule nemá samostatné stěny; materiál platí pro celý povrch.
+- Válec, kužel i jehlany mají vlastní stěny (plášť, podstavy, strany); koule a sken ne, tam materiál platí pro celý povrch.
 
 **Tvary:** krychle, koule, válec, kužel a jehlan se čtyřmi nebo třemi boky. V měřítku 1 mají šířku, výšku i hloubku 1 m, takže v poli **Rozměry [m]** píšeš rovnou metry (0,2 = 20 cm). Vlastní materiál na stěnu jde dát jen krychli.
 

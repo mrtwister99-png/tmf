@@ -100,8 +100,19 @@ pub fn sync_library(
 
 /// Bevy mesh skenu s lokální pozicí v UV kanálech jako u krychle.
 pub fn scanned_mesh(data: &ScannedMesh) -> Mesh {
+    solid_mesh(data, &[])
+}
+
+/// Totéž; `faces` jsou stěny vrcholů pro shader (prázdné = podle polohy).
+/// Číslo stěny + 1 jde v UV1.y, 0 znamená „určit podle lokální pozice“.
+pub fn solid_mesh(data: &ScannedMesh, faces: &[u8]) -> Mesh {
     let uv_xy: Vec<[f32; 2]> = data.positions.iter().map(|p| [p[0], p[1]]).collect();
-    let uv_z: Vec<[f32; 2]> = data.positions.iter().map(|p| [p[2], 0.0]).collect();
+    let uv_z: Vec<[f32; 2]> = data
+        .positions
+        .iter()
+        .enumerate()
+        .map(|(i, p)| [p[2], faces.get(i).map_or(0.0, |f| f32::from(*f) + 1.0)])
+        .collect();
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -141,7 +152,10 @@ pub fn setup(
             Shape::Pyramid3,
         ]
         .into_iter()
-        .filter_map(|s| Some((s, meshes.add(scanned_mesh(&primitive::mesh(s)?)))))
+        .filter_map(|s| {
+            let (data, faces) = primitive::solid(s)?;
+            Some((s, meshes.add(solid_mesh(&data, &faces))))
+        })
         .collect(),
     });
 
