@@ -17,17 +17,18 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - Vestavěné procedurální efekty **Pruhy**, **Bubliny** a **Kolečka**: pojmenované materiály (barvy, rychlost, hustota, šířka/velikost), mapování **Na objektu** nebo **Přes sestavu**, přiřazení kostkám, skupinám i jednotlivým stěnám.
 - **9 pozic na každý materiál** a **9 vzhledů celé sestavy**: klávesy nad písmeny (česky `+ ě š č ř ž ý á í`) vyvolávají, se `Shift` vzhledy. Přepíše je jen výslovné **Uložit** / **Aktualizovat**.
 - **Projektor**: poloha, směr pohledu a velikost záběru virtuálního projektoru; Monster mód ukazuje přesně tentýž obraz.
+- **Skutečný projektor**: program ho najde, pustí na něj obraz přes celou plochu a srovná ho na krabice dotažením rohů; testovací obrazec, tma klávesou `B` ([návod](docs/PROJEKTOR.md)).
 - **Monster mód**: vlevo **cíl** (skupina, objekt, nebo sdílený materiál), vpravo **materiál / efekt**. Skupina si vytvoří vlastní kopii materiálu až při první změně; ostatní objekty a stěny s vlastním materiálem zůstanou.
 - **Shaderová dílna**: vlastní WGSL shader pro materiál s náhledem na kostce a vlastními parametry ([návod](docs/SHADEROVA_DILNA.md)).
 
-Import modelů a souborů se shadery, cue, sekvence, gamepad, výstup na druhý displej a kalibrace projektoru **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
+Import modelů a souborů se shadery, cue, sekvence, gamepad a prolínání více projektorů **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ## Požadavky
 
 - Rust **1.97.1** – vybere ho `rustup` automaticky podle [rust-toolchain.toml](rust-toolchain.toml).
 - Windows: MSVC build tools (Visual Studio 2022 nebo Build Tools, sada „Desktop development with C++“).
 - Grafická karta s podporou Vulkan nebo DirectX 12.
-- Internet jen pro první stažení Rust balíčků. Aplikace sama žádnou síť, projektor, gamepad ani externí 3D modely nepotřebuje.
+- Internet jen pro první stažení Rust balíčků. Aplikace sama síť, projektor ani externí 3D modely nepotřebuje.
 
 Ověřeno pouze na Windows 11 (NVIDIA RTX 4080 Laptop, Vulkan). Linux a macOS nikdo nezkoušel.
 
@@ -119,4 +120,4 @@ cargo clippy --all-targets
 | `crates/core` | data projektu, materiály, časová osa, stav editace, soubor, výběr paprskem – bez GPU |
 | `crates/editor` | desktopová aplikace (Bevy + egui) a shader `stripes.wesl` |
 | `examples` | ukázkové projekty |
-| `docs` | [ovládání](docs/OVLADANI.md), [architektura](docs/ARCHITEKTURA.md), [formát projektu](docs/FORMAT_PROJEKTU.md), [testování](docs/TESTOVANI.md), [roadmapa](docs/ROADMAP.md) |
+| `docs` | [ovládání](docs/OVLADANI.md), [architektura](docs/ARCHITEKTURA.md), [formát projektu](docs/FORMAT_PROJEKTU.md), [testování](docs/TESTOVANI.md), [projektor](docs/PROJEKTOR.md), [roadmapa](docs/ROADMAP.md) |

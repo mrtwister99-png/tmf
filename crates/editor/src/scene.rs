@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::{RenderTarget, visibility::RenderLayers};
+use bevy::camera::{CameraProjection, RenderTarget, SubCameraView, visibility::RenderLayers};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::light::GlobalAmbientLight;
+use bevy::math::Vec3A;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureFormat};
@@ -26,12 +27,59 @@ pub const SCENE_LAYER: usize = 0;
 const HELPER_LAYER: usize = 1;
 /// Kostka náhledu v shaderové dílně (vidí jen kamera náhledu).
 pub const PREVIEW_LAYER: usize = 2;
+/// Hrany předmětů při srovnávání (vidí jen projektor).
+const EDGES_LAYER: usize = 3;
 /// Rozlišení náhledu dílny.
 const PREVIEW_SIZE: UVec2 = UVec2::new(960, 720);
 
 /// Vazba entity na uložitelný identifikátor, tvar a model objektu.
 #[derive(Component)]
 pub struct SceneObject(pub String, pub Shape, pub Option<String>);
+
+/// Obrysy kreslené přímo do obrazu projektoru, když se srovnává.
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub struct ProjectorEdges;
+
+/// Perspektiva s posunutým objektivem.
+#[derive(Clone, Debug)]
+struct ShiftedPerspective {
+    base: PerspectiveProjection,
+    shift: Vec2,
+}
+
+impl CameraProjection for ShiftedPerspective {
+    fn get_clip_from_view(&self) -> Mat4 {
+        // Po dělení −z se od obrazu odečte `shift`.
+        let mut matrix = self.base.get_clip_from_view();
+        matrix.z_axis.x += self.shift.x;
+        matrix.z_axis.y += self.shift.y;
+        matrix
+    }
+
+    fn get_clip_from_view_for_sub(&self, sub_view: &SubCameraView) -> Mat4 {
+        // Projektor výřezy nepoužívá.
+        self.base.get_clip_from_view_for_sub(sub_view)
+    }
+
+    fn update(&mut self, width: f32, height: f32) {
+        self.base.update(width, height);
+    }
+
+    fn far(&self) -> f32 {
+        self.base.far()
+    }
+
+    fn get_frustum_corners(&self, z_near: f32, z_far: f32) -> [Vec3A; 8] {
+        let half = (self.base.fov * 0.5).tan();
+        let mut corners = self.base.get_frustum_corners(z_near, z_far);
+        for corner in &mut corners {
+            let reach = corner.z.abs() * half;
+            corner.x += reach * self.base.aspect_ratio * self.shift.x;
+            corner.y += reach * self.shift.y;
+        }
+        corners
+    }
+}
 
 #[derive(Component)]
 pub struct WorkCamera;
@@ -141,6 +189,11 @@ pub fn setup(
     let (config, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
     config.render_layers = RenderLayers::layer(HELPER_LAYER);
     config.line.width = 2.0;
+    let (edges, _) = gizmos.config_mut::<ProjectorEdges>();
+    edges.render_layers = RenderLayers::layer(EDGES_LAYER);
+    edges.line.width = 4.0;
+    // Čára leží přesně na hraně; posun jen brání probleskávání plochy.
+    edges.depth_bias = -0.002;
 
     commands.insert_resource(CubeAssets {
         cube: meshes.add(beveled_cube(0.012)),
@@ -196,7 +249,7 @@ pub fn setup(
         RenderTarget::Image(views.projector.clone().into()),
         Tonemapping::None,
         DebandDither::Disabled,
-        RenderLayers::layer(SCENE_LAYER),
+        RenderLayers::from_layers(&[SCENE_LAYER, EDGES_LAYER]),
     ));
     commands.spawn((
         PreviewCamera,
@@ -344,12 +397,17 @@ pub fn sync_cameras(
         scale: Vec3::ONE,
     });
     let fov = settings.fov_y_deg.to_radians();
-    if !matches!(&*projection, Projection::Perspective(p) if p.fov == fov) {
-        *projection = Projection::Perspective(PerspectiveProjection {
+    let shift = Vec2::from_array(settings.lens_shift);
+    let same = matches!(&*projection, Projection::Custom(p)
+        if p.get::<ShiftedPerspective>().is_some_and(|p| p.base.fov == fov && p.shift == shift));
+    if !same {
+        let base = PerspectiveProjection {
             fov,
             near: 0.05,
+            aspect_ratio: settings.aspect(),
             ..default()
-        });
+        };
+        *projection = Projection::custom(ShiftedPerspective { base, shift });
     }
 
     let [w, h] = settings.resolution;
@@ -398,7 +456,13 @@ pub fn sync_preview_camera(
 }
 
 /// Obrys krychle (hrany) nebo koule (tři kružnice).
-fn outline(gizmos: &mut Gizmos, session: &Session, object: &Object, grow: f32, color: Color) {
+fn outline<G: GizmoConfigGroup>(
+    gizmos: &mut Gizmos<G>,
+    session: &Session,
+    object: &Object,
+    grow: f32,
+    color: Color,
+) {
     let shape = object.shape;
     let pose: Pose = session.displayed_pose(object);
     let transform = Transform {
@@ -460,6 +524,17 @@ fn sphere_mesh() -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_z)
 }
 
+/// Hrany předmětů v obraze projektoru, dokud se srovnává.
+pub fn draw_projector_edges(editor: Res<Editor>, mut gizmos: Gizmos<ProjectorEdges>) {
+    if editor.align.is_none() {
+        return;
+    }
+    let color = Color::srgb(0.1, 0.9, 0.35);
+    for object in &editor.session.project.objects {
+        outline(&mut gizmos, &editor.session, object, 1.0, color);
+    }
+}
+
 /// Mřížka, obrys výběru a znázornění projektoru – pouze pracovní pohled.
 pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     let grid = Color::srgb(0.28, 0.3, 0.35);
@@ -510,10 +585,12 @@ pub fn draw_helpers(editor: Res<Editor>, mut gizmos: Gizmos) {
     let origin = Vec3::from_array(p.position);
     let rotation = quat_from_deg(p.rotation_deg);
     let half_h = (p.fov_y_deg.to_radians() * 0.5).tan();
-    let half_w = half_h * p.resolution[0] as f32 / p.resolution[1] as f32;
+    let half_w = half_h * p.aspect();
+    let [sx, sy] = p.lens_shift;
     let depth = 1.2;
-    let corners = [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
-        .map(|(x, y)| origin + rotation * (Vec3::new(x * half_w, y * half_h, -1.0) * depth));
+    let corners = [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)].map(|(x, y)| {
+        origin + rotation * (Vec3::new((x + sx) * half_w, (y + sy) * half_h, -1.0) * depth)
+    });
     let color = Color::srgb(0.2, 0.75, 0.8);
     for (i, corner) in corners.iter().enumerate() {
         gizmos.line(origin, *corner, color);

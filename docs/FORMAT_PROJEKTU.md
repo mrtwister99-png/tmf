@@ -14,7 +14,7 @@ Projekt je čitelný JSON v UTF-8. Doporučená přípona je `.tms.json`. Skute�
 ```json
 {
   "format": "tms-project",
-  "version": 12,
+  "version": 13,
   "clip": { "duration_s": 4.0, "loop": true },
   "projector": {
     "position": [3.2, 1.9, 5.0],
@@ -61,6 +61,7 @@ Objekt může mít navíc `"material": "material-1"` a `"face_materials": { "fro
 | `projector.position` | poloha virtuálního projektoru | −1000 až 1000 |
 | `projector.rotation_deg` | natočení | −36000 až 36000 |
 | `projector.fov_y_deg` | svislý zorný úhel | 5 až 150 |
+| `projector.lens_shift` | nepovinný posun obrazu objektivem doprava a nahoru v polovinách rozměru obrazu | −3 až 3, výchozí `[0, 0]` |
 | `projector.resolution` | rozlišení výstupu (určuje poměr stran) | 16 až 4096 v obou osách |
 | `objects` | seznam objektů | 1 až 256 |
 | `objects[].id` | stabilní identifikátor | neprázdný, jedinečný |
@@ -172,7 +173,7 @@ Při otevření se soubor celý načte a zkontroluje; aktivní projekt se nahrad
 - neplatný JSON (zpráva obsahuje řádek a sloupec),
 - chybějící nebo jiné `format`,
 - chybějící, poškozený nebo příliš velký soubor modelu, neplatná cesta k němu,
-- jiná `version` než 1 až 12, tvary `cylinder` až `pyramid3` ve verzi starší než 12, modely ve verzi starší než 11, efekty `water` až `neon` ve verzi starší než 10, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
+- jiná `version` než 1 až 13, nenulový `lens_shift` ve verzi starší než 13, tvary `cylinder` až `pyramid3` ve verzi starší než 12, modely ve verzi starší než 11, efekty `water` až `neon` ve verzi starší než 10, `materials[].local` ve verzi starší než 8, vlastní shadery ve verzi starší než 7, shader, který neprojde překladem, bubliny, kolečka a pozice materiálu ve verzi starší než 6, vzhledy ve verzi starší než 5, koule ve verzi starší než 4,
 - odkaz na neexistující materiál, neplatný parametr materiálu,
 - chybějící **nebo neznámé** pole, špatný typ,
 - hodnota mimo rozsah, duplicitní ID, klíč mimo klip, neseřazené nebo duplicitní klíče.
@@ -195,5 +196,6 @@ Ukládání probíhá přes dočasný soubor `<název>.tmp`, který se nakonec p
 - **10** – přidává efekty `water`, `frost`, `snow`, `lava`, `fire`, `pixels` a `neon`.
 - **11** – přidává `meshes`, tvar `mesh` a `objects[].mesh`.
 - **12** – přidává tvary `cylinder`, `cone`, `pyramid` a `pyramid3`. Všechny se v měřítku 1 vejdou do krychle 1 m se středem v počátku. `face_materials` smí mít jen stěny tvaru: válec `front` (plášť), `top`, `bottom`; kužel `front` (plášť), `bottom`; jehlan `front`, `right`, `back`, `left`, `bottom`; trojboký jehlan `front` (+Z), `right` (+X), `left` (−X), `bottom`.
+- **13** – přidává `projector.lens_shift`.
 
 Starší soubor se otevře s bílými kostkami a beze změny transformací, klíčů, skupin a projektoru. **Samotné otevření soubor na disku nemění**; verze 9 vznikne až uložením. Starší sestavení soubor verze 9 neotevře, proto si starý soubor nechte a uložte jako nový, pokud ho ještě chcete otevírat starší verzí. Novější formát musí opět zvýšit `version`.

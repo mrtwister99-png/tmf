@@ -188,7 +188,9 @@ Pracovní pohled:
 
 ## Fáze Projektor
 
-Připravuje se bez připojeného projektoru: **Pozice**, **Směr pohledu** (X sklon, Y otočení, Z náklon) a **Velikost záběru** (svislý zorný úhel; menší = přiblížení). Objekty se nemění. Nastavení se ukládá s projektem a Monster mód ukazuje přesně tentýž obraz. Dole je jen přehrávání. Pracovní kamera se projektorem nemění a neukládá se.
+Připojení skutečného projektoru a srovnání obrazu na krabice popisuje [PROJEKTOR.md](PROJEKTOR.md).
+
+Připravit se dá i bez připojeného projektoru: **Pozice**, **Směr pohledu** (X sklon, Y otočení, Z náklon) a **Velikost záběru** (svislý zorný úhel; menší = přiblížení) a **Posun objektivu** (kladné Y = obraz jde nahoru, jako u projektoru na stole). Objekty se nemění. Nastavení se ukládá s projektem a Monster mód ukazuje přesně tentýž obraz. Dole je jen přehrávání. Pracovní kamera se projektorem nemění a neukládá se.
 
 ### Vstup do kamery projektoru
 
@@ -227,7 +229,8 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 | `Ctrl+D` | duplikovat |
 | `Delete` | smazat objekty |
 | `F` | výchozí pracovní pohled |
-| `Esc` | opustit kameru projektoru nebo Monster mód |
+| `Esc` | opustit kameru projektoru, srovnávání nebo Monster mód |
+| `B` | tma na projektoru (když svítí) |
 | `1`–`9` (horní řada) | v Monster módu vyvolat pozici materiálu cíle |
 | `Shift+1`–`9` | v Monster módu vyvolat vzhled celé sestavy |
 | šipky ↑ ↓ / ← → | v Monster módu předchozí a další cíl / efekt |

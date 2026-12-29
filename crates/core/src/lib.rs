@@ -1,6 +1,7 @@
 //! Jádro TMS bez závislosti na GPU: projektová data, materiály, časová osa, stav editace,
 //! čtení a zápis souboru, kamery a výběr paprskem.
 
+pub mod align;
 pub mod camera;
 pub mod draft;
 pub mod look;
@@ -14,6 +15,7 @@ pub mod shader;
 pub mod target;
 pub mod timeline;
 
+pub use align::Alignment;
 pub use draft::Draft;
 pub use look::{Appearance, Look, Surface};
 pub use material::{Effect, Face, Mapping, Material, ParamDef, Preset};

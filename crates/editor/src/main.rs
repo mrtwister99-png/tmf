@@ -1,11 +1,13 @@
 //! Desktopový editor TMS (tomo mefekr studio).
 
 mod actions;
+mod align_ui;
 mod custom;
 mod effect;
 mod looks_ui;
 mod material_ui;
 mod monster_ui;
+mod output;
 mod scan;
 mod scan_mask_editor;
 mod scan_scene;
@@ -45,19 +47,23 @@ fn main() {
         .add_plugins(custom::CustomPlugin)
         .insert_resource(editor)
         .init_resource::<scene::MeshLibrary>()
+        .init_gizmo_group::<scene::ProjectorEdges>()
         .add_systems(Startup, (scene::setup, maximize_window))
         .add_systems(
             Update,
             (
                 actions::close_requests,
                 looks_ui::look_keys,
+                output::window_events,
                 actions::run,
+                output::sync,
                 actions::playback,
                 scan::poll,
             )
                 .chain(),
         )
         .add_systems(EguiPrimaryContextPass, ui::draw)
+        .add_systems(output::OutputPass, output::draw)
         .add_systems(
             PostUpdate,
             (
@@ -66,6 +72,7 @@ fn main() {
                 scene::sync_cameras,
                 scene::sync_preview_camera,
                 scene::draw_helpers,
+                scene::draw_projector_edges,
                 custom::sync_layers,
                 scan_scene::sync,
             )

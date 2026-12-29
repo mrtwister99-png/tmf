@@ -147,3 +147,26 @@ pub fn outline(shape: Shape) -> Vec<Vec<Vec3>> {
         Shape::Cube | Shape::Sphere | Shape::Mesh => Vec::new(),
     }
 }
+
+/// Výrazné body tvaru, podle kterých jde srovnat projektor: rohy a špičky, u
+/// kulatých podstav čtyři body na obvodu.
+pub fn corners(shape: Shape) -> Vec<Vec3> {
+    let ring = |y| (0..4).map(move |q| circle(q * SEGMENTS / 4, y));
+    let top = Vec3::new(0.0, H, 0.0);
+    match shape {
+        Shape::Cube => (0..8)
+            .map(|i| {
+                let side = |bit: i32| if i & bit == 0 { -H } else { H };
+                Vec3::new(side(1), side(2), side(4))
+            })
+            .collect(),
+        Shape::Cylinder => ring(-H).chain(ring(H)).collect(),
+        Shape::Cone => ring(-H).chain([top]).collect(),
+        Shape::Pyramid | Shape::Pyramid3 => base_corners(shape)
+            .iter()
+            .map(|[x, z]| Vec3::new(*x, -H, *z))
+            .chain([top])
+            .collect(),
+        Shape::Sphere | Shape::Mesh => Vec::new(),
+    }
+}

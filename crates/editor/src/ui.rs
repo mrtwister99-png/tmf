@@ -8,16 +8,18 @@ use bevy_egui::egui::{
     RichText, Sense, Slider, SliderClamping, Stroke, TextureId, Ui, vec2,
 };
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use tms_core::camera::{Fly, WORK_FOV_Y_DEG, fly, lift, look, ray_mesh, ray_object, view_ray};
+use tms_core::camera::{Fly, Ray, WORK_FOV_Y_DEG, fly, lift, look, ray_mesh, ray_object, view_ray};
 use tms_core::project::{
-    MAX_DURATION_S, MAX_FOV_DEG, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MIN_DURATION_S,
-    MIN_FOV_DEG, MIN_SCALE,
+    MAX_DURATION_S, MAX_FOV_DEG, MAX_LENS_SHIFT, MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE,
+    MIN_DURATION_S, MIN_FOV_DEG, MIN_SCALE,
 };
 use tms_core::{Mode, Object, Session, Shape};
 
 use crate::actions::{Action, Editor, Rename, RenameTarget, View, allowed};
+use crate::align_ui;
 use crate::material_ui::material_tab;
 use crate::monster_ui;
+use crate::output::{self, Display};
 use crate::scan_mask_editor::Textures;
 use crate::scan_ui;
 use crate::scene::Views;
@@ -166,10 +168,24 @@ fn record_history(ctx: &egui::Context, editor: &mut Editor) {
 }
 
 fn projector_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
+    if editor.align.is_some() {
+        ui.colored_label(
+            ACCENT,
+            "SROVNÁVÁNÍ – táhni rohy na skutečné krabice, Esc = hotovo",
+        );
+        ui.weak("Dívej se na krabice, ne na monitor. Fialový kříž svítí i na projektoru.");
+        let sense = Sense::click_and_drag();
+        let response = projector_image(ui, texture, resolution, sense, true);
+        align_ui::interact(ui, editor, &response);
+        return;
+    }
     ui.strong("Projekční náhled");
-    ui.weak("Co tady zarámuješ, přesně tak uvidíš v Monster módu.");
-    projector_image(ui, texture, resolution, Sense::hover(), true);
-    let _ = editor;
+    ui.weak("Co tady zarámuješ, přesně tak uvidíš v Monster módu i na projektoru.");
+    let response = projector_image(ui, texture, resolution, Sense::hover(), true);
+    if editor.output.pattern {
+        let resolution = editor.session.project.projector.resolution;
+        output::test_pattern(ui.painter(), response.rect, resolution);
+    }
 }
 
 /// Spodní lišta fáze Projektor: jen přehrávání, žádné klíče.
@@ -197,6 +213,12 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     }
     if editor.flying && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         editor.queue.push(Action::ToggleProjectorControl);
+    }
+    if editor.align.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        editor.queue.push(Action::ToggleAlign);
+    }
+    if editor.output.is_live() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::B)) {
+        editor.queue.push(Action::ToggleBlackout);
     }
     // Při hraní jen zkratky, které nemohou omylem upravit scénu.
     let playing = editor.view == View::Monster;
@@ -302,6 +324,8 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
         {
             editor.queue.push(Action::OpenScan);
         }
+        ui.separator();
+        output_bar(ui, editor);
     });
     ui.add_space(8.0);
     if editor.view == View::Monster {
@@ -328,6 +352,102 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
         editor.status = None;
     }
     ui.add_space(2.0);
+}
+
+/// Stav skutečného projektoru; je vidět ve všech fázích.
+fn output_bar(ui: &mut Ui, editor: &mut Editor) {
+    let output = &editor.output;
+    if output.is_live() {
+        let (text, color) = if output.blackout {
+            ("TMA", ACCENT)
+        } else if output.pattern {
+            ("Testovací obrazec", ACCENT)
+        } else if output.wanted == Some(output::Place::Window) {
+            ("Běží zkušební okno", Color32::from_rgb(110, 220, 130))
+        } else {
+            ("Projektor svítí", Color32::from_rgb(110, 220, 130))
+        };
+        ui.colored_label(color, RichText::new(text).strong());
+        if ui
+            .selectable_label(output.blackout, "Tma (B)")
+            .on_hover_text("Projektor zhasne, vše ostatní běží dál")
+            .clicked()
+        {
+            editor.queue.push(Action::ToggleBlackout);
+        }
+        if ui.button("Vypnout obraz").clicked() {
+            editor.queue.push(Action::StopOutput);
+        }
+    } else if output.wanted.is_some() {
+        let red = Color32::from_rgb(255, 110, 100);
+        ui.colored_label(red, RichText::new("Projektor odpojen, čekám").strong());
+        if ui.button("Nečekat").clicked() {
+            editor.queue.push(Action::StopOutput);
+        }
+    } else if let Some(label) = output.target().map(Display::label) {
+        if ui
+            .button(RichText::new("▶ Pustit na projektor").strong())
+            .on_hover_text(label)
+            .clicked()
+        {
+            editor.queue.push(Action::StartOutput);
+        }
+    } else {
+        ui.weak("Projektor nepřipojen");
+    }
+}
+
+/// Výběr displeje a obsahu výstupu ve fázi Projektor.
+fn output_settings(ui: &mut Ui, editor: &mut Editor) {
+    ui.heading("Skutečný projektor");
+    let output = &mut editor.output;
+    let target = output.target().map(|d| d.name.clone());
+    if target.is_none() {
+        ui.label("Není vidět žádný další displej. Připoj projektor, zapni ho a stiskni Win+P a vyber Rozšířit.");
+        ui.weak("Program ho pak najde sám.");
+    }
+    for display in &output.displays {
+        if display.editor {
+            ui.weak(format!("{} (tento počítač)", display.label()));
+        } else {
+            let selected = target.as_ref() == Some(&display.name);
+            if ui.radio(selected, display.label()).clicked() {
+                output.chosen = Some(display.name.clone());
+                // Svítící obraz se rovnou přesune.
+                if matches!(output.wanted, Some(output::Place::Display(_))) {
+                    editor.queue.push(Action::StartOutput);
+                }
+            }
+        }
+    }
+    ui.horizontal(|ui| {
+        if output.wanted.is_some() {
+            if ui.button("Vypnout obraz").clicked() {
+                editor.queue.push(Action::StopOutput);
+            }
+            return;
+        }
+        let ready = target.is_some();
+        let start = egui::Button::new(RichText::new("▶ Pustit na projektor").strong());
+        if ui.add_enabled(ready, start).clicked() {
+            editor.queue.push(Action::StartOutput);
+        }
+        if ui
+            .button("Zkusit v okně")
+            .on_hover_text("Ukáže v okně totéž, co by svítil projektor")
+            .clicked()
+        {
+            editor.queue.push(Action::TryOutput);
+        }
+    });
+    ui.add_enabled(
+        editor.align.is_none(),
+        egui::Checkbox::new(&mut editor.output.pattern, "Testovací obrazec"),
+    )
+    .on_hover_text("Zaostři a vyrovnej projektor: čtverce mají být čtverce");
+    ui.add_space(4.0);
+    align_ui::panel(ui, editor);
+    ui.separator();
 }
 
 fn file_bar(ui: &mut Ui, editor: &mut Editor) {
@@ -578,7 +698,8 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
 }
 
 fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
-    ui.heading("Projektor — virtuální příprava");
+    output_settings(ui, editor);
+    ui.heading("Poloha a záběr");
     let label = if editor.flying {
         "Opustit kameru (Esc)"
     } else {
@@ -626,6 +747,18 @@ fn projector_settings(ui: &mut Ui, editor: &mut Editor) {
             110.0,
         ),
     );
+    ui.label("Posun objektivu (X doprava, Y nahoru)");
+    ui.weak("Projektor na stole svítí nahoru: Y bývá kolem 1. Srovnání podle rohů Y najde samo.");
+    let shift = SliderSpec::new(
+        -1.5..=1.5,
+        -MAX_LENS_SHIFT..=MAX_LENS_SHIFT,
+        0.01,
+        0.05,
+        110.0,
+    );
+    for (value, axis) in projector.lens_shift.iter_mut().zip(["X", "Y"]) {
+        slider_row(ui, axis, value, &shift);
+    }
     let [w, h] = projector.resolution;
     ui.weak(format!("Rozlišení výstupu {w}×{h}"));
     if ui.button("Výchozí poloha projektoru").clicked() {
@@ -1290,20 +1423,7 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             ndc,
         );
         let session = &mut editor.session;
-        let hit = session
-            .project
-            .objects
-            .iter()
-            .filter_map(|o| {
-                let pose = session.displayed_pose(o);
-                let hit = match o.mesh.as_deref().and_then(|id| session.mesh_data(id)) {
-                    Some(mesh) => ray_mesh(ray, mesh, &pose),
-                    None => ray_object(ray, o.shape, &pose),
-                };
-                hit.map(|t| (t, &o.id))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, id)| id.clone());
+        let hit = hit_object(session, ray).map(|(_, id)| id);
         let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
         match hit {
             Some(id) if add => session.toggle_selected(&id),
@@ -1312,6 +1432,24 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
             None => {}
         }
     }
+}
+
+/// Nejbližší objekt zasažený paprskem a vzdálenost k němu.
+pub(crate) fn hit_object(session: &Session, ray: Ray) -> Option<(f32, String)> {
+    session
+        .project
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let pose = session.displayed_pose(o);
+            let hit = match o.mesh.as_deref().and_then(|id| session.mesh_data(id)) {
+                Some(mesh) => ray_mesh(ray, mesh, &pose),
+                None => ray_object(ray, o.shape, &pose),
+            };
+            hit.map(|t| (t, &o.id))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(t, id)| (t, id.clone()))
 }
 
 /// Čistý obraz projektoru se zachovaným poměrem stran.

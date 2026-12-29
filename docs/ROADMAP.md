@@ -22,7 +22,7 @@ Cestu „klíče na dvou objektech → uložit → zavřít → otevřít → p�
 - Interpolace je jen lineární, bez rozjezdu/dojezdu a přehrávání tam a zpět.
 - Klíč obsahuje celou transformaci; osy nemají samostatné křivky. Na ose nelze vybrat a posunout víc klíčů v různých časech najednou.
 - Rotace mezi dvěma klíči nikdy neudělá víc než 180°.
-- Rozlišení projektoru lze změnit jen úpravou souboru.
+- Rozlišení projektoru se převezme z připojeného displeje; jinak ho lze změnit jen úpravou souboru.
 - Projekční náhled nesimuluje světlo projektoru ani stíny; ukazuje scénu z jeho pohledu s náhledovým osvětlením.
 - Nativní souborový dialog je modální k hlavnímu oknu (leží nad ním), ale po dobu jeho zobrazení se okno nepřekresluje a nereaguje, tedy ani na křížek. Dialog běží na hlavním vlákně; neblokující varianta chybí.
 - Pole rozhraní mají pevnou šířku panelů; malá okna nebyla zkoušena.
@@ -38,7 +38,7 @@ Pruhy, materiály s parametry, mapování na objektu a přes sestavu, přiřazen
 - Stěnu lze vybrat jen v seznamu, ne kliknutím na plochu.
 - Monster mód ovládá jeden materiál naráz; pro jiný se vraťte do editoru.
 - Živé změny nelze odeslat zpět jako novou kopii; jen potvrdit nebo zahodit. Zaniknou bez dotazu při zavření.
-- Chybí Blackout a živá změna barev.
+- Tma (`B`) platí jen pro výstup na projektor.
 - Efekt nezohledňuje, co projektor skutečně vidí, nad rámec běžného zakrytí v jeho pohledu; jas a gama projektoru se neřeší.
 - Mezi sousedními kostkami je 4cm mezera s viditelnou boční stěnou.
 
@@ -56,8 +56,10 @@ Hotová je Shaderová dílna (vlastní WGSL uložený v projektu, poslední funk
 
 ## M4 – Fyzická projekce
 
-Chybí: výstup na druhý displej, testovací obrazec, zarovnání podle známých bodů, uložení a ochrana kalibrace.
+Hotovo: výstup na druhý displej, testovací obrazec, tma, srovnání podle rohů a uložení kalibrace v projektu ([návod](PROJEKTOR.md)). **Na skutečném projektoru zatím nevyzkoušeno.**
+
+Chybí: zámek kalibrace, přenos kalibrace mezi projekty, více projektorů, dopočet vodorovného posunu a zkreslení objektivu, jas a gama. Umístěné body se neukládají, jen výsledek.
 
 ## M5 – Hraní z placu
 
-Chybí: mapování gamepadu na pojmenované akce, spojité živé parametry, přepínání cue, Blackout, ověření na vystoupení.
+Chybí: mapování gamepadu na pojmenované akce, spojité živé parametry, přepínání cue, ověření na vystoupení.

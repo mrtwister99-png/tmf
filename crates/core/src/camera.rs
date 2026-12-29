@@ -3,7 +3,7 @@
 
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
-use crate::math::Pose;
+use crate::math::{Pose, quat_from_deg};
 use crate::project::{MAX_POSITION, Projector, Shape};
 
 /// Rychlost pohybu projektoru v m/s a otáčení klávesami ve °/s.
@@ -137,6 +137,17 @@ pub fn view_ray(position: Vec3, rotation: Quat, fov_y_deg: f32, aspect: f32, ndc
         origin: position,
         direction: (rotation * local).normalize(),
     }
+}
+
+/// Paprsek projektoru daným místem obrazu, včetně posunu objektivu.
+pub fn projector_ray(p: &Projector, ndc: Vec2) -> Ray {
+    view_ray(
+        Vec3::from_array(p.position),
+        quat_from_deg(p.rotation_deg),
+        p.fov_y_deg,
+        p.aspect(),
+        ndc + Vec2::from_array(p.lens_shift),
+    )
 }
 
 /// Vzdálenost k průsečíku s krychlí o hraně 1 transformovanou pózou.

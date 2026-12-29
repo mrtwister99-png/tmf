@@ -155,6 +155,10 @@ Kolečko změnilo jen výšku; po zamíření vzhůru a držení obou tlačítek
 
 M1 kroky 1–8 (v první verzi), automatické klíčování a řízení kamery projektoru (kroky 9 a 10), skupiny (krok 11). Po přidání M2 se v okně znovu neprocházely.
 
+### Výstup na projektor (29. 12. 2026, bez projektoru, viděl Claude)
+
+Testy `crates/core/tests/align.rs` hrají uživatele, který dotahuje rohy podle předem zvoleného projektoru: přesné body najdou polohu na 2 cm a sedí i nezadané rohy do 1 px, body s chybou 3 px řešení nerozhodí. V běžícím okně dočasný skript ověřil zkušební okno, celou obrazovku (na jediném displeji notebooku, 165 fps), testovací obrazec, tmu, zavření a návrat okna při zmizení displeje, chycení a tažení rohu, šipku o 1 px, `Delete`, Zpět a `Esc`. Druhý displej připojen nebyl.
+
 ## Ruční převzetí Scan dílny
 
 Ukázkové fotky jsou v `examples/scan-fotky` (jméno souboru říká pohled, azimut a elevaci).
@@ -171,6 +175,7 @@ Ukázkové fotky jsou v `examples/scan-fotky` (jméno souboru říká pohled, az
 
 - [ ] Body A–E převzetí M2 skutečnou myší a vlastním okem: plynulost pruhů a zastavení/rozběh v Monster módu.
 - [ ] Čitelnost efektu na skutečných krabicích s projektorem (zatím žádný projektor).
+- [ ] Celý postup z [PROJEKTOR.md](PROJEKTOR.md) na skutečném projektoru: nalezení po `Win+P`, obraz přes celou plochu, srovnání rohů, vytažení a vrácení kabelu.
 - [ ] Výkon na slabší grafické kartě.
 - [ ] Výběr souboru a potvrzení v nativních dialozích Otevřít a Uložit jako, včetně Zrušit a přepsání existujícího souboru.
 - [ ] Volby „Uložit a pokračovat“ a „Zahodit změny“; zavření okna křížkem s neuloženými změnami.

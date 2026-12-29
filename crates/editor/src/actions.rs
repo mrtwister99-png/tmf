@@ -8,9 +8,10 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
 use tms_core::shader::MAX_SOURCE_BYTES;
-use tms_core::{Draft, Mode, Place, Project, Session, Shape, Target};
+use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape, Target};
 
 use crate::looks_ui::{LookPanel, effect_choices};
+use crate::output::{Output, Place as OutputPlace};
 use crate::scan::{ExportKind, ScanShop};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +32,15 @@ pub enum Action {
     ToggleProjectorControl,
     CreateGroup,
     ResetProjector,
+    /// Pustí obraz na zvolený displej.
+    StartOutput,
+    /// Totéž do zkušebního okna na tomto počítači.
+    TryOutput,
+    StopOutput,
+    /// Projektor zhasne, vše ostatní běží dál.
+    ToggleBlackout,
+    /// Zapne nebo ukončí srovnávání podle rohů.
+    ToggleAlign,
     SetView(View),
     /// Vyvolá pozici právě ovládaného materiálu (cíle).
     RecallPreset(u8),
@@ -178,6 +188,10 @@ pub struct Editor {
     pub orbit: Orbit,
     /// Ruční řízení kamery projektoru („vstup do kamery“).
     pub flying: bool,
+    /// Obraz na skutečném projektoru.
+    pub output: Output,
+    /// Probíhající srovnávání podle rohů.
+    pub align: Option<Alignment>,
     /// Cíl hraní v Monster módu; nezávislý na výběru ve scéně.
     pub target: Option<Target>,
     pub materials: MaterialPanel,
@@ -245,6 +259,9 @@ impl Editor {
     /// Po výměně projektu zapomene odkazy na jeho obsah.
     fn reset_panels(&mut self) {
         self.view = View::Work;
+        self.align = None;
+        // Nový projekt převezme rozlišení projektoru, který zrovna svítí.
+        self.output.fit = true;
         self.target = None;
         self.workshop = None;
         self.scan = None;
@@ -450,6 +467,11 @@ impl Editor {
         if !allowed(self.view, action) {
             return false;
         }
+        // Srovnává se podle základní polohy; přehrávání by předměty rozjelo.
+        if self.align.is_some() && action == Action::TogglePlay {
+            self.info("Při srovnávání se nepřehrává. Nejdřív dej Hotovo.");
+            return false;
+        }
         match action {
             Action::NewProject | Action::OpenProject | Action::Quit => {
                 // Zahodila by se i póza, která ještě není v klíči, a návrh
@@ -496,7 +518,31 @@ impl Editor {
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
-            Action::ToggleProjectorControl => self.flying = !self.flying,
+            Action::ToggleProjectorControl => {
+                self.end_align();
+                self.flying = !self.flying;
+            }
+            Action::StartOutput => match self.output.start() {
+                Ok(label) => self.info(format!("Obraz svítí: {label}.")),
+                Err(message) => self.error(message),
+            },
+            Action::TryOutput => {
+                self.output.blackout = false;
+                self.output.wanted = Some(OutputPlace::Window);
+            }
+            Action::StopOutput => self.output.wanted = None,
+            Action::ToggleBlackout => self.output.blackout = !self.output.blackout,
+            Action::ToggleAlign => {
+                if self.align.is_some() {
+                    self.end_align();
+                } else {
+                    self.flying = false;
+                    self.output.pattern = false;
+                    // Skutečné krabice stojí v základní poloze.
+                    self.session.set_preview(false);
+                    self.align = Some(Alignment::new(&self.session.project.projector));
+                }
+            }
             Action::CreateGroup => match self.session.create_group() {
                 Ok(name) => self.info(format!("Vytvořena {name}.")),
                 Err(message) => self.error(message),
@@ -506,6 +552,7 @@ impl Editor {
                     self.error("Monster mód potřebuje aspoň jeden objekt.");
                     return false;
                 }
+                self.end_align();
                 // Projektor i Monster ukazují totéž: animaci v čase.
                 if matches!(view, View::Projector | View::Monster) {
                     self.session.set_mode(Mode::Animation);
@@ -688,10 +735,20 @@ impl Editor {
                 Err(message) => self.error(message),
             },
             Action::ResetProjector => {
-                self.session.project.projector = Project::default().projector;
+                let resolution = self.session.project.projector.resolution;
+                self.session.project.projector = Projector {
+                    resolution,
+                    ..Project::default().projector
+                };
             }
         }
         false
+    }
+
+    fn end_align(&mut self) {
+        if self.align.take().is_some() {
+            self.session.set_preview(true);
+        }
     }
 
     fn jump_to_key(&mut self, forward: bool) {
@@ -739,7 +796,9 @@ pub fn allowed(view: View, action: Action) -> bool {
         Action::RecallPreset(_) | Action::SavePreset(_) | Action::DeletePreset(_) => {
             matches!(view, View::Work | View::Monster)
         }
-        Action::ResetProjector | Action::ToggleProjectorControl => view == View::Projector,
+        Action::ResetProjector | Action::ToggleProjectorControl | Action::ToggleAlign => {
+            view == View::Projector
+        }
         Action::StepTarget(_) | Action::StepEffect(_) => view == View::Monster,
         _ => true,
     }
@@ -770,8 +829,9 @@ pub fn attached(mut dialog: rfd::FileDialog, window: Option<&RawHandleWrapper>) 
 pub fn close_requests(
     mut requests: MessageReader<WindowCloseRequested>,
     mut editor: ResMut<Editor>,
+    main: Single<Entity, With<PrimaryWindow>>,
 ) {
-    if requests.read().count() > 0 {
+    if requests.read().filter(|r| r.window == *main).count() > 0 {
         editor.queue.push(Action::Quit);
     }
 }
@@ -842,6 +902,22 @@ mod tests {
         assert_ne!(editor.target, first);
         editor.apply(Action::StepTarget(false));
         assert_eq!(editor.target, first);
+    }
+
+    #[test]
+    fn aligning_shows_the_base_pose_and_ends_with_the_phase() {
+        let mut editor = Editor::default();
+        editor.apply(Action::ToggleAlign);
+        assert!(editor.align.is_none(), "jen ve fázi Projektor");
+        editor.apply(Action::SetView(View::Projector));
+        editor.apply(Action::ToggleAlign);
+        assert!(editor.align.is_some() && !editor.session.preview());
+        editor.apply(Action::TogglePlay);
+        assert!(!editor.session.is_playing() && !editor.session.preview());
+        editor.apply(Action::SetView(View::Monster));
+        assert!(editor.align.is_none() && editor.session.preview());
+        editor.apply(Action::TogglePlay);
+        assert!(editor.session.is_playing());
     }
 
     #[test]

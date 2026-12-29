@@ -52,8 +52,16 @@ Stejně jako u shaderů platí tři stavy: fotky a nastavení v `ScanDraft`, ná
 
 Klávesy čte `looks_ui::look_keys` z `ButtonInput<KeyCode>` (`Digit1`–`Digit9`), tedy podle fyzické polohy, a řadí stejnou akci jako tlačítko: `Action::RecallPreset`, se Shiftem `Action::RecallLook`.
 
+## Výstup na projektor a srovnání
+
+`output::sync` každý snímek srovná požadavek (`Output::wanted`) se seznamem displejů z Bevy a podle toho otevře nebo zavře druhé okno. To jen kreslí texturu projektorové kamery vlastním egui kontextem (`OutputPass`), takže náhled a projektor nemohou ukazovat něco jiného. Okno na odpojeném displeji se zavírá, jinak by ho Windows přesunuly přes editor. Displej s oknem editoru zvolit nejde.
+
+`core::align` hledá projektor z dvojic bod modelu – místo v obraze Levenbergovou–Marquardtovou metodou. Neznámé jsou poloha, natočení, zorný úhel a svislý posun objektivu; slabá vazba na výchozí stav drží řešení, dokud je bodů málo. Tvrdost bodů se zvyšuje postupně a zkouší se víc začátků kvůli místním minimům. Body se počítají ze základní polohy, proto se při srovnávání vypíná náhled animace. Změní-li projektor něco jiného (posuvník, Zpět), `Alignment::follow` posune body s obrazem.
+
+Posun objektivu (`Projector::lens_shift`) je v matici kamery (`ShiftedPerspective`), v paprsku (`projector_ray`) i v `project_point`; tyto tři musí zůstat ve shodě.
+
 ## Kam se připojí další etapy
 
 - **Další efekty a vstupy shaderu:** vestavěný efekt je varianta `Effect` s tabulkou parametrů a větev v `stripes.wesl`; textury nebo zvuk pro vlastní shadery znamenají rozšířit obal v `core::shader` a uniform v `custom.rs`.
 - **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité živé parametry se mění přes `Session::set_live`; gamepad je může volat stejně jako posuvníky.
-- **Výstup na druhý displej (M4):** projektorová kamera už kreslí do samostatné textury v daném rozlišení; přibude okno, které ji zobrazí na celou plochu.
+- **Více projektorů:** `output.rs` počítá s jedním oknem a jednou projektorovou kamerou.

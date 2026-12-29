@@ -18,9 +18,10 @@ use crate::timeline::{self, quantize};
 pub const FORMAT_NAME: &str = "tms-project";
 /// Verze 2 přidala skupiny, verze 3 materiály, verze 4 koule, verze 5
 /// vzhledy, verze 6 bubliny, kolečka a pozice materiálů, verze 7 vlastní shadery, verze 8 místní kopie materiálů pro cíl, verze 9 otáčení mezi klíči přesně
-/// podle čísel, verze 10 nové efekty, verze 11 naskenované meshe, verze 12 válec, kužel a jehlany. Starší soubory se
+/// podle čísel, verze 10 nové efekty, verze 11 naskenované meshe, verze 12 válec, kužel a jehlany,
+/// verze 13 posun objektivu projektoru. Starší soubory se
 /// otevřou a uloží jako aktuální verze.
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 const OLDEST_VERSION: u32 = 1;
 pub const FILE_EXTENSION: &str = "json";
 
@@ -32,6 +33,8 @@ pub const MAX_POSITION: f32 = 1000.0;
 pub const MAX_ROTATION_DEG: f32 = 36000.0;
 pub const MIN_FOV_DEG: f32 = 5.0;
 pub const MAX_FOV_DEG: f32 = 150.0;
+/// Posun objektivu v polovinách rozměru obrazu.
+pub const MAX_LENS_SHIFT: f32 = 3.0;
 pub const MAX_OBJECTS: usize = 256;
 pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
 pub const MAX_GROUPS: usize = 256;
@@ -88,8 +91,23 @@ pub struct Projector {
     pub rotation_deg: [f32; 3],
     /// Svislý zorný úhel.
     pub fov_y_deg: f32,
+    /// Posun obrazu objektivem doprava a nahoru v polovinách rozměru obrazu;
+    /// `[0, 1]` = osa objektivu míří na spodní okraj, jak bývá u projektoru
+    /// na stole.
+    #[serde(default, skip_serializing_if = "no_shift")]
+    pub lens_shift: [f32; 2],
     /// Rozlišení výstupu v pixelech; určuje poměr stran.
     pub resolution: [u32; 2],
+}
+
+fn no_shift(shift: &[f32; 2]) -> bool {
+    *shift == [0.0; 2]
+}
+
+impl Projector {
+    pub fn aspect(&self) -> f32 {
+        self.resolution[0] as f32 / self.resolution[1].max(1) as f32
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +263,7 @@ impl Default for Project {
                 position: [3.2, 1.9, 5.0],
                 rotation_deg: [-8.5, 32.6, 0.0],
                 fov_y_deg: 32.0,
+                lens_shift: [0.0; 2],
                 resolution: [1280, 720],
             },
             objects: vec![
@@ -319,6 +338,12 @@ impl Project {
             &[p.fov_y_deg],
             MIN_FOV_DEG,
             MAX_FOV_DEG,
+        )?;
+        check_range(
+            "posun objektivu projektoru",
+            &p.lens_shift,
+            -MAX_LENS_SHIFT,
+            MAX_LENS_SHIFT,
         )?;
         let [w, h] = p.resolution;
         check((16..=4096).contains(&w) && (16..=4096).contains(&h), || {
@@ -545,6 +570,10 @@ impl Project {
         let mut project: Project = serde_json::from_str(text).map_err(syntax_error)?;
         if project.version < FORMAT_VERSION {
             let shared = |m: &Material| m.local.is_none();
+            // Každá starší verze než 13.
+            check(no_shift(&project.projector.lens_shift), || {
+                "verze starší než 13 posun objektivu neobsahují.".into()
+            })?;
             check(
                 project.version >= 12 || !project.objects.iter().any(|o| o.shape.since_12()),
                 || "verze starší než 12 válce, kužely ani jehlany neobsahují.".into(),
