@@ -3,6 +3,7 @@
 mod actions;
 mod align_ui;
 mod custom;
+mod dex_ui;
 mod effect;
 mod looks_ui;
 mod material_ui;

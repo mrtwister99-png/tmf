@@ -11,11 +11,11 @@ use glam::Vec3;
 use crate::draft::Draft;
 use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
 use crate::material::{Effect, Face, Material, PALETTE, SPEED};
-use crate::math::{Pose, Xform, quat_from_deg};
+use crate::math::{Pose, Xform};
 use crate::project::{
-    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_MESHES, MAX_OBJECTS, MAX_POSITION,
-    MAX_ROTATION_DEG, MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project,
-    ProjectError, Shape,
+    Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIAL_GROUPS, MAX_MATERIALS, MAX_MESHES, MAX_OBJECTS,
+    MAX_POSITION, MAX_ROTATION_DEG, MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE,
+    MaterialGroup, Object, Project, ProjectError, Shape,
 };
 use crate::scan::{Anchor, ScanDraft, ScanMeshAsset, ScannedMesh, export};
 use crate::shader::{self, ParamSpec, ShaderAsset, with_controls};
@@ -895,6 +895,78 @@ impl Session {
         self.phases.remove(id);
     }
 
+    // --- skupiny materiálů -------------------------------------------------
+
+    /// Nová přihrádka v seznamu materiálů. Vrací její ID.
+    pub fn add_material_group(&mut self) -> Result<String, String> {
+        if self.project.material_groups.len() >= MAX_MATERIAL_GROUPS {
+            return Err(format!(
+                "Skupin materiálů může být nejvýše {MAX_MATERIAL_GROUPS}."
+            ));
+        }
+        let id = (1..)
+            .map(|n| format!("mgroup-{n}"))
+            .find(|id| self.project.material_group(id).is_none())
+            .unwrap_or_default();
+        let taken = |name: &str| self.project.material_groups.iter().any(|g| g.name == name);
+        let name = (1..)
+            .map(|n| format!("Skupina {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default();
+        self.project.material_groups.push(MaterialGroup {
+            id: id.clone(),
+            name,
+        });
+        Ok(id)
+    }
+
+    /// Prázdný název se nepřijme; stejný jako jiná skupina taky ne, aby šly
+    /// od sebe rozeznat.
+    pub fn rename_material_group(&mut self, id: &str, name: &str) {
+        let name = name.trim();
+        let clash = self
+            .project
+            .material_groups
+            .iter()
+            .any(|g| g.id != id && g.name == name);
+        if name.is_empty() || clash {
+            return;
+        }
+        if let Some(group) = self.project.material_groups.iter_mut().find(|g| g.id == id) {
+            group.name = name.to_owned();
+        }
+    }
+
+    /// Zruší přihrádku. Materiály v ní zůstanou, jen bez skupiny.
+    pub fn remove_material_group(&mut self, id: &str) {
+        self.project.material_groups.retain(|g| g.id != id);
+        for material in &mut self.project.materials {
+            if material.group.as_deref() == Some(id) {
+                material.group = None;
+            }
+        }
+    }
+
+    /// Přesune materiál do skupiny; `None` znamená bez skupiny.
+    pub fn set_material_group(&mut self, material: &str, group: Option<&str>) {
+        let known = group.is_none_or(|id| self.project.material_group(id).is_some());
+        if !known {
+            return;
+        }
+        if let Some(material) = self.project.materials.iter_mut().find(|m| m.id == material) {
+            material.group = group.map(str::to_owned);
+        }
+    }
+
+    /// Materiály v dané přihrádce (`None` = bez skupiny) v pořadí seznamu.
+    pub fn materials_in_group(&self, group: Option<&str>) -> Vec<&Material> {
+        self.project
+            .materials
+            .iter()
+            .filter(|m| m.group.as_deref() == group)
+            .collect()
+    }
+
     /// Přiřadí materiál celým označeným kostkám. Přepsání stěn zůstanou.
     pub fn assign_material(&mut self, id: &str) {
         if self.project.material(id).is_none() {
@@ -1767,35 +1839,59 @@ impl Session {
 
     /// Tažení za roh v projekčním náhledu: protější roh zůstane na místě
     /// a tvar se protáhne. `corner` je roh v souřadnicích objektu (složky
-    /// −0,5…0,5), `delta` posun rohu ve světě v metrech. Mění základní
-    /// (fyzickou) polohu, ne animaci: rovná se podle skutečné krabice.
-    /// Vrací `true`, když se rozměr opravdu změnil.
+    /// −0,5…0,5), `delta` posun rohu ve světě v metrech.
+    ///
+    /// Počítá se v póze, kterou má uživatel před sebou (tedy i s animací),
+    /// ale zapisuje se do základní (fyzické): rozměr krabice je skutečný
+    /// a animace ho jen násobí a posouvá. Tažený roh tak jde přesně za myší
+    /// bez ohledu na to, co zrovna ukazuje náhled animace.
+    /// Vrací `true`, když se krabice opravdu změnila.
     pub fn stretch_object(&mut self, id: &str, corner: Vec3, delta: Vec3) -> bool {
-        let Some(object) = self.project.object_mut(id) else {
+        let Some(object) = self.project.object(id) else {
             return false;
         };
-        let base = &mut object.base;
-        let rotation = quat_from_deg(base.rotation_deg);
-        let local = rotation.inverse() * delta;
-        let scale = Vec3::from_array(base.scale);
-        let mut stretched = scale;
+        let shown = self.displayed_pose(object);
+        let physical = Vec3::from_array(object.base.scale);
+        let base_position = Vec3::from_array(object.base.position);
+        // Kolikrát animace rozměr násobí; 1 = vůbec.
+        let mut factor = Vec3::ONE;
+        for axis in 0..3 {
+            if physical[axis].abs() > 1e-6 {
+                factor[axis] = shown.scale[axis] / physical[axis];
+            }
+        }
+        let local = shown.rotation.inverse() * delta;
+        let mut stretched = shown.scale;
         for axis in 0..3 {
             // Roh uprostřed osy (třeba bok válce) tou osou nehýbe.
             if corner[axis].abs() > 1e-6 {
                 let step = local[axis] / (2.0 * corner[axis]);
-                stretched[axis] = (scale[axis] + step).clamp(MIN_SCALE, MAX_SCALE);
+                // Meze platí pro fyzický rozměr, takže je animace násobí.
+                let (a, b) = (MIN_SCALE * factor[axis], MAX_SCALE * factor[axis]);
+                stretched[axis] = (shown.scale[axis] + step).clamp(a.min(b), a.max(b));
             }
         }
-        if stretched == scale {
-            return false;
-        }
         // Posun dorovná protější roh zpět na jeho místo.
-        let position = Vec3::from_array(base.position) + rotation * ((scale - stretched) * -corner);
-        base.scale = stretched.to_array();
-        base.position = position
+        let shift = shown.rotation * ((shown.scale - stretched) * -corner);
+        let mut wanted = physical;
+        for axis in 0..3 {
+            if factor[axis].abs() > 1e-6 {
+                wanted[axis] = stretched[axis] / factor[axis];
+            }
+        }
+        let scale = wanted
+            .clamp(Vec3::splat(MIN_SCALE), Vec3::splat(MAX_SCALE))
+            .to_array();
+        let position = (base_position + shift)
             .clamp(Vec3::splat(-MAX_POSITION), Vec3::splat(MAX_POSITION))
             .to_array();
-        true
+        let Some(object) = self.project.object_mut(id) else {
+            return false;
+        };
+        let changed = object.base.scale != scale || object.base.position != position;
+        object.base.scale = scale;
+        object.base.position = position;
+        changed
     }
 
     pub fn has_draft(&self, id: &str) -> bool {

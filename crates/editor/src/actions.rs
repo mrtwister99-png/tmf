@@ -10,6 +10,7 @@ use tms_core::camera::Orbit;
 use tms_core::shader::MAX_SOURCE_BYTES;
 use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape, Target};
 
+use crate::dex_ui::Dex;
 use crate::looks_ui::{LookPanel, effect_choices};
 use crate::output::{Display, Output, Place as OutputPlace};
 use crate::scan::{ExportKind, ScanShop};
@@ -107,6 +108,8 @@ pub enum View {
 pub enum RenameTarget {
     Object(String),
     Group(String),
+    /// Přihrádka v seznamu materiálů.
+    MaterialGroup(String),
 }
 
 /// Rozepsané přejmenování v seznamu objektů.
@@ -203,6 +206,8 @@ pub struct Editor {
     pub align: Option<Alignment>,
     /// Probíhající úprava tvaru tažením za rohy v náhledu.
     pub shaping: Option<Shaping>,
+    /// Shaderdex: přehled efektů s živou ukázkou v pravém panelu.
+    pub dex: Dex,
     /// Cíl hraní v Monster módu; nezávislý na výběru ve scéně.
     pub target: Option<Target>,
     pub materials: MaterialPanel,
@@ -542,9 +547,11 @@ impl Editor {
         if !allowed(self.view, action) {
             return false;
         }
-        // Srovnává se podle základní polohy; přehrávání by předměty rozjelo.
-        if self.align.is_some() && action == Action::TogglePlay {
-            self.info("Při srovnávání se nepřehrává. Nejdřív dej Hotovo.");
+        // Srovnávat a tvarovat jde jen podle stojícího obrazu, takže se
+        // animace nerozjíždí. Zastavit běžící nebo přetočit jde vždy.
+        let fitting = self.align.is_some() || self.shaping.is_some();
+        if fitting && action == Action::TogglePlay && !self.session.is_playing() {
+            self.info("Teď se nerozjíždí: rohy by utekly. Zastavit a přetáčet jde.");
             return false;
         }
         match action {
@@ -624,14 +631,12 @@ impl Editor {
             Action::StopOutput => self.output.wanted = None,
             Action::ToggleBlackout => self.output.blackout = !self.output.blackout,
             Action::ToggleShaping => {
-                if self.shaping.take().is_some() {
-                    self.session.set_preview(true);
-                } else {
+                if self.shaping.take().is_none() {
                     self.end_align();
                     self.flying = false;
                     self.output.pattern = false;
-                    // Skutečné krabice stojí v základní poloze.
-                    self.session.set_preview(false);
+                    // Obraz zůstává, jak ho uživatel má: náhled animace se
+                    // nevypíná, aby se při přepnutí nic nepohnulo.
                     self.shaping = Some(Shaping::default());
                     self.info(
                         "Chyť v náhledu roh krabice a táhni ho tam, kde je roh té skutečné. \
@@ -646,8 +651,7 @@ impl Editor {
                     self.end_shaping();
                     self.flying = false;
                     self.output.pattern = false;
-                    // Skutečné krabice stojí v základní poloze.
-                    self.session.set_preview(false);
+                    // Obraz zůstává, jak ho uživatel má (viz `ToggleShaping`).
                     self.align = Some(Alignment::new(&self.session.project.projector));
                 }
             }
@@ -857,15 +861,11 @@ impl Editor {
     }
 
     fn end_align(&mut self) {
-        if self.align.take().is_some() {
-            self.session.set_preview(true);
-        }
+        self.align = None;
     }
 
     fn end_shaping(&mut self) {
-        if self.shaping.take().is_some() {
-            self.session.set_preview(true);
-        }
+        self.shaping = None;
     }
 
     fn jump_to_key(&mut self, forward: bool) {
@@ -994,6 +994,7 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
     if let Some(workshop) = &mut editor.workshop {
         workshop.tick(time.delta_secs_f64());
     }
+    editor.dex.tick(time.delta_secs_f64());
 }
 
 #[cfg(test)]
@@ -1024,19 +1025,39 @@ mod tests {
     }
 
     #[test]
-    fn aligning_shows_the_base_pose_and_ends_with_the_phase() {
+    fn aligning_keeps_the_picture_and_ends_with_the_phase() {
         let mut editor = Editor::default();
         editor.apply(Action::ToggleAlign);
         assert!(editor.align.is_none(), "jen ve fázi Projektor");
         editor.apply(Action::SetView(View::Projector));
         editor.apply(Action::ToggleAlign);
-        assert!(editor.align.is_some() && !editor.session.preview());
+        // Přepnutí obrazem nehne: náhled animace zůstane zapnutý.
+        assert!(editor.align.is_some() && editor.session.preview());
+        // Rozjet animaci ale nejde, rohy by utekly.
         editor.apply(Action::TogglePlay);
-        assert!(!editor.session.is_playing() && !editor.session.preview());
+        assert!(!editor.session.is_playing());
         editor.apply(Action::SetView(View::Monster));
         assert!(editor.align.is_none() && editor.session.preview());
         editor.apply(Action::TogglePlay);
         assert!(editor.session.is_playing());
+    }
+
+    #[test]
+    fn shaping_keeps_the_picture_and_lets_a_running_animation_stop() {
+        let mut editor = Editor::default();
+        editor.apply(Action::SetView(View::Projector));
+        editor.apply(Action::TogglePlay);
+        assert!(editor.session.is_playing());
+        editor.apply(Action::ToggleShaping);
+        // Obraz zůstává, jak byl, i s běžící animací.
+        assert!(editor.shaping.is_some());
+        assert!(editor.session.preview() && editor.session.is_playing());
+        editor.apply(Action::TogglePlay);
+        assert!(!editor.session.is_playing(), "zastavit jde");
+        editor.apply(Action::TogglePlay);
+        assert!(!editor.session.is_playing(), "rozjet ne");
+        editor.apply(Action::ToggleShaping);
+        assert!(editor.shaping.is_none() && editor.session.preview());
     }
 
     #[test]

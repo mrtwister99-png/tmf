@@ -181,6 +181,7 @@ pub fn panel(ui: &mut Ui, editor: &mut Editor) {
     ui.label("3. Opakuj na dalších rozích: 6 rohů, z toho aspoň 2 vzadu nebo na boku.");
     ui.weak("Šipky = 1 pixel, Shift + šipky = 10 pixelů, tažení se Shiftem = jemně. Delete bod odebere.");
     ui.weak("I roh, který už sedí, potvrď kliknutím. Dřív umístěné rohy zůstávají na místě.");
+    ui.weak("Srovnává se podle toho, co je na obraze teď. Běží-li animace, přetoč na začátek.");
     ui.add_space(4.0);
     let errors = align.errors(&editor.session.project);
     let count = errors.len();

@@ -20,6 +20,7 @@ use tms_core::shader::{self, Compiled};
 use tms_core::{Face, Mapping, Object, Session, Shape};
 
 use crate::actions::{Editor, View};
+use crate::looks_ui::EffectChoice;
 use crate::scene::{CubeAssets, MeshLibrary, PREVIEW_LAYER, SCENE_LAYER};
 
 // Obal shaderu v jádře píše číslo skupiny natvrdo.
@@ -128,11 +129,14 @@ impl ShaderCache {
     }
 }
 
-/// Vrstva jednoho shaderu na jednom objektu (nebo na kostce náhledu).
+/// Vrstva jednoho shaderu na jednom objektu (nebo na tvaru náhledu).
 #[derive(Component)]
 pub struct CustomLayer {
-    /// `None` = kostka náhledu v dílně.
+    /// `None` = tvar náhledu (dílna nebo Shaderdex).
     object: Option<String>,
+    /// Místo v náhledu: 0 dílna, 1 koule, 2 krabice, 3 plocha. Rozlišuje
+    /// tvary se stejným meshem, aby si nepřetahovaly entity.
+    slot: u8,
     shape: Shape,
     model: Option<String>,
     shader: u128,
@@ -275,6 +279,89 @@ fn preview_layer(
     Some((key, data, transform))
 }
 
+/// Tvary ukázky v Shaderdexu: koule, krabice a plocha se samotným
+/// shaderem. Stojí v řadě před kamerou náhledu, kterou vidí jen ona.
+pub const DEX_SHAPES: [(u8, Shape, Vec3, Vec3); 3] = [
+    (
+        1,
+        Shape::Sphere,
+        Vec3::new(-1.05, 0.0, 0.0),
+        Vec3::splat(0.95),
+    ),
+    (2, Shape::Cube, Vec3::ZERO, Vec3::splat(0.92)),
+    (
+        3,
+        Shape::Cube,
+        Vec3::new(1.05, 0.0, 0.0),
+        Vec3::new(0.95, 0.95, 0.04),
+    ),
+];
+
+/// Ukázka v Shaderdexu: týž shader na všech třech tvarech, s výchozími
+/// hodnotami z kódu. Kreslí se jen při rozbaleném panelu ve fázi 1.
+fn dex_layers(
+    editor: &Editor,
+    cache: &mut ShaderCache,
+    shaders: &mut Assets<Shader>,
+) -> Vec<Wanted> {
+    let dex = &editor.dex;
+    if editor.view != View::Work || !dex.open {
+        return Vec::new();
+    }
+    let session = &editor.session;
+    let source = match dex.shown.as_ref() {
+        Some(EffectChoice::Shader(id)) => session.project.shader(id).map(|a| a.source.as_str()),
+        Some(EffectChoice::Builtin(effect)) => effect.preview_source(),
+        None => None,
+    };
+    let Some((key, compiled)) = source.and_then(|source| cache.get(source, shaders)) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (slot, shape, position, scale) in DEX_SHAPES {
+        // Krabice stojí natočená, ať jsou vidět tři stěny naráz.
+        let rotation = if slot == 2 {
+            Quat::from_euler(EulerRot::YXZ, 0.5, -0.25, 0.0)
+        } else {
+            Quat::IDENTITY
+        };
+        let transform = Transform {
+            translation: position,
+            rotation,
+            scale,
+        };
+        let face = face_uniform(FaceValues {
+            compiled: &compiled,
+            values: &|name| {
+                let spec = compiled.numbers.iter().find(|p| p.key == name);
+                spec.map_or(0.0, |p| p.default)
+            },
+            colors: &|name| {
+                let spec = compiled.colors.iter().find(|c| c.key == name);
+                spec.map_or([255; 3], |c| c.default)
+            },
+            time: dex.time,
+            phase: dex.phase,
+            // Na kouli vzor vždy drží na povrchu (viz `effect.rs`).
+            mapping: Mapping::Object,
+        });
+        out.push(Wanted {
+            object: None,
+            slot,
+            shape,
+            model: None,
+            shader: key,
+            data: CustomUniform {
+                faces: [face; 6],
+                rest: transform.to_matrix(),
+                up: (rotation.inverse() * Vec3::Y).extend(0.0),
+            },
+            transform,
+        });
+    }
+    out
+}
+
 /// Umístění kostky náhledu: základní póza prvního objektu s materiálem.
 pub fn preview_transform(editor: &Editor) -> Transform {
     let session = &editor.session;
@@ -303,6 +390,7 @@ pub fn preview_transform(editor: &Editor) -> Transform {
 
 struct Wanted {
     object: Option<String>,
+    slot: u8,
     shape: Shape,
     model: Option<String>,
     shader: u128,
@@ -334,6 +422,7 @@ pub fn sync_layers(
         for (shader, data) in object_layers(&editor, object, &mut cache, &mut shaders) {
             wanted.push(Wanted {
                 object: Some(object.id.clone()),
+                slot: 0,
                 shape: object.shape,
                 model: object.mesh.clone(),
                 shader,
@@ -351,6 +440,7 @@ pub fn sync_layers(
     {
         wanted.push(Wanted {
             object: None,
+            slot: 0,
             shape: Shape::Cube,
             model: None,
             shader,
@@ -358,10 +448,12 @@ pub fn sync_layers(
             transform,
         });
     }
+    wanted.extend(dex_layers(&editor, &mut cache, &mut shaders));
 
     for (entity, layer, mut transform, handle) in &mut layers {
         let found = wanted.iter().position(|w| {
             w.object == layer.object
+                && w.slot == layer.slot
                 && w.shape == layer.shape
                 && w.model == layer.model
                 && w.shader == layer.shader
@@ -395,6 +487,7 @@ pub fn sync_layers(
             RenderLayers::layer(render_layer),
             CustomLayer {
                 object: want.object,
+                slot: want.slot,
                 shape: want.shape,
                 model: want.model,
                 shader: want.shader,

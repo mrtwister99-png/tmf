@@ -3,9 +3,9 @@
 use bevy_egui::egui::{self, Color32, RichText, Ui, vec2};
 use tms_core::{Face, Mapping, Object, ParamSpec, Session};
 
-use crate::actions::{Action, Editor, View};
+use crate::actions::{Action, Editor, RenameTarget, View};
 use crate::looks_ui::{effect_picker, looks_bar, preset_bar};
-use crate::ui::{SliderSpec, slider_row};
+use crate::ui::{SliderSpec, rename_field, slider_row, start_rename};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 
@@ -80,32 +80,178 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
     material_editor(ui, editor, &id);
 }
 
-fn material_list(ui: &mut Ui, editor: &mut Editor) {
-    ui.heading("Materiály");
-    let mut clicked = None;
-    for material in &editor.session.project.materials {
-        let used = editor.session.material_usage(&material.id).len();
-        let label = format!("{} · objektů: {used}", material.name);
-        let active = editor.materials.active.as_deref() == Some(material.id.as_str());
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), egui::Sense::hover());
-            let [r, g, b] = material.color;
-            ui.painter()
-                .rect_filled(rect, 2.0, Color32::from_rgb(r, g, b));
+/// Řádek seznamu: co se o materiálu kreslí, bez půjčky na editor.
+struct Row {
+    id: String,
+    name: String,
+    color: [u8; 3],
+    effect: String,
+    used: usize,
+    group: Option<String>,
+}
+
+fn rows(editor: &Editor) -> Vec<Row> {
+    let session = &editor.session;
+    session
+        .project
+        .materials
+        .iter()
+        .map(|material| Row {
+            id: material.id.clone(),
+            name: material.name.clone(),
+            color: material.color,
+            effect: session
+                .project
+                .effect_label(material.effect, material.shader.as_deref())
+                .to_owned(),
+            used: session.material_usage(&material.id).len(),
+            group: material.group.clone(),
+        })
+        .collect()
+}
+
+/// Jeden materiál. Do skupiny se přesouvá pravým tlačítkem, aby řádek
+/// zůstal v úzkém panelu čitelný.
+fn material_row(
+    ui: &mut Ui,
+    row: &Row,
+    active: bool,
+    groups: &[(String, String)],
+    clicked: &mut Option<String>,
+    moved: &mut Option<(String, Option<String>)>,
+) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), egui::Sense::hover());
+        let [r, g, b] = row.color;
+        ui.painter()
+            .rect_filled(rect, 2.0, Color32::from_rgb(r, g, b));
+        let label = format!("{} \u{00b7} objektů: {}", row.name, row.used);
+        let response = ui.selectable_label(active, label).on_hover_text(format!(
+            "Efekt: {}\n\nPravým tlačítkem přesuneš materiál do skupiny.",
+            row.effect
+        ));
+        if response.clicked() {
+            *clicked = Some(row.id.clone());
+        }
+        response.context_menu(|ui| {
+            ui.label("Přesunout do skupiny:");
+            for (id, name) in groups {
+                let here = row.group.as_deref() == Some(id.as_str());
+                if ui.selectable_label(here, name).clicked() {
+                    *moved = Some((row.id.clone(), Some(id.clone())));
+                    ui.close();
+                }
+            }
             if ui
-                .selectable_label(active, label)
-                .on_hover_text(format!(
-                    "Efekt: {}",
-                    editor
-                        .session
-                        .project
-                        .effect_label(material.effect, material.shader.as_deref())
-                ))
+                .selectable_label(row.group.is_none(), "Bez skupiny")
                 .clicked()
             {
-                clicked = Some(material.id.clone());
+                *moved = Some((row.id.clone(), None));
+                ui.close();
+            }
+            if groups.is_empty() {
+                ui.weak("Skupinu založíš tlačítkem „+ Skupina“ nahoře.");
             }
         });
+    });
+}
+
+fn material_list(ui: &mut Ui, editor: &mut Editor) {
+    ui.horizontal(|ui| {
+        ui.heading("Materiály");
+        if ui
+            .button("+ Skupina")
+            .on_hover_text("Přihrádka pro třídění dlouhého seznamu; na vzhled nemá vliv")
+            .clicked()
+            && let Err(message) = editor.session.add_material_group()
+        {
+            editor.error(message);
+        }
+    });
+    let rows = rows(editor);
+    let groups: Vec<(String, String)> = editor
+        .session
+        .project
+        .material_groups
+        .iter()
+        .map(|g| (g.id.clone(), g.name.clone()))
+        .collect();
+    let active = editor.materials.active.clone();
+    let mut clicked = None;
+    let mut moved = None;
+    let mut removed = None;
+    let mut done = None;
+
+    for (id, name) in &groups {
+        let state = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            ui.make_persistent_id(("skupina materiálů", id)),
+            true,
+        );
+        let header = state.show_header(ui, |ui| {
+            let target = RenameTarget::MaterialGroup(id.clone());
+            if let Some(editing) = editor.rename.as_mut().filter(|r| r.target == target) {
+                done = rename_field(ui, editing);
+                return;
+            }
+            let count = rows
+                .iter()
+                .filter(|r| r.group.as_deref() == Some(id.as_str()))
+                .count();
+            let title = RichText::new(format!("{name} ({count})")).strong();
+            if ui
+                .selectable_label(false, title)
+                .on_hover_text("Dvojklik přejmenuje")
+                .double_clicked()
+            {
+                editor.rename = Some(start_rename(target, name));
+            }
+            if ui
+                .small_button("✖")
+                .on_hover_text("Zruší přihrádku; materiály v ní zůstanou, jen bez skupiny")
+                .clicked()
+            {
+                removed = Some(id.clone());
+            }
+        });
+        header.body(|ui| {
+            let mut empty = true;
+            for row in rows
+                .iter()
+                .filter(|r| r.group.as_deref() == Some(id.as_str()))
+            {
+                empty = false;
+                let active = active.as_deref() == Some(row.id.as_str());
+                material_row(ui, row, active, &groups, &mut clicked, &mut moved);
+            }
+            if empty {
+                ui.weak("Prázdná. Materiál sem dáš pravým tlačítkem na jeho řádku.");
+            }
+        });
+    }
+    if !groups.is_empty() {
+        ui.add_space(2.0);
+        ui.weak("Bez skupiny:");
+    }
+    for row in rows.iter().filter(|r| r.group.is_none()) {
+        let active = active.as_deref() == Some(row.id.as_str());
+        material_row(ui, row, active, &groups, &mut clicked, &mut moved);
+    }
+
+    if let Some((material, group)) = moved {
+        editor
+            .session
+            .set_material_group(&material, group.as_deref());
+    }
+    if let Some(id) = removed {
+        editor.session.remove_material_group(&id);
+    }
+    if let Some(confirmed) = done
+        && let Some(finished) = editor.rename.take()
+        && confirmed
+        && let RenameTarget::MaterialGroup(id) = &finished.target
+    {
+        editor.session.rename_material_group(id, &finished.text);
     }
     if clicked.is_some() {
         editor.materials.active = clicked;

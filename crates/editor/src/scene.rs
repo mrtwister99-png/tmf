@@ -426,6 +426,10 @@ pub fn sync_cameras(
     }
 }
 
+/// Vzdálenost kamery od tvarů Shaderdexu: všechny tři se vejdou vedle sebe
+/// do šířky obrazu náhledu.
+const DEX_DISTANCE: f32 = 3.0;
+
 /// Kamera náhledu obíhá kostku z dílny; běží jen, když je dílna otevřená.
 pub fn sync_preview_camera(
     editor: Res<Editor>,
@@ -436,6 +440,18 @@ pub fn sync_preview_camera(
         camera.is_active = true;
         if let Some(scan) = &editor.scan {
             transform.set_if_neq(scan.camera());
+        }
+        return;
+    }
+    // Shaderdex ukazuje tvary v řadě ve fázi 1; kamera se na ně dívá zpředu,
+    // aby byl shader na ploše vidět nezkresleně.
+    if editor.view == View::Work {
+        let open = editor.dex.open && editor.dex.shown.is_some();
+        camera.is_active = open;
+        if open {
+            transform.set_if_neq(
+                Transform::from_xyz(0.0, 0.0, DEX_DISTANCE).looking_at(Vec3::ZERO, Vec3::Y),
+            );
         }
         return;
     }

@@ -21,7 +21,7 @@
 
 ## Srovnání podle rohů
 
-V náhledu jsou bílé tečky na rozích, na které projektor vidí. Projektor zároveň kreslí zelené hrany předmětů.
+V náhledu jsou bílé tečky na rozích, na které projektor vidí. Projektor zároveň kreslí zelené hrany předmětů. Přepnutí do srovnávání obraz nemění: ukazuje dál to, co jsi měl před sebou. Běží-li animace, přetoč na začátek (**⏮**), ať krabice na obraze stojí tam, kde stojí doopravdy.
 
 1. Chyť tečku a táhni. Dívej se na skutečnou krabici, dokud fialový kříž nesedí na jejím rohu.
 2. Totéž udělej s dalšími rohy. Už umístěné zůstávají na místě.
@@ -56,7 +56,7 @@ Svítí-li projektor správně, ale obraz přesahuje přes hranu krabice nebo k 
 | Jemné tažení | `Shift` při tažení |
 | Vrátit krok | `Ctrl+Z` |
 
-Mění se **Rozměry** a **Poloha** krabice z fáze 1, ne projektor a ne animace; ta se po dobu úpravy vypne, aby krabice stály v základní poloze.
+Mění se **Rozměry** a **Poloha** krabice z fáze 1, ne projektor a ne animace. Táhne se za roh, který je na obraze, a program z toho spočítá skutečný rozměr krabice i tehdy, když ji zrovna animace zvětšuje nebo posouvá. Hýbe-li se krabice pod rukama, zastav animaci mezerníkem nebo ji přetoč na začátek (**⏮**).
 
 Hloubku z jednoho pohledu poznat nelze, roh se proto posouvá v rovině obrazu – do stran a nahoru dolů. Na obrysu to nepoznáš, protože projektor se dívá stejně jako náhled. Stojí-li ale krabice jinak daleko, než program myslí, vzor po ní poleze jinak; vzdálenost spraví srovnání podle rohů nebo ručně **Poloha** ve fázi 1.
 

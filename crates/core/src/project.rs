@@ -39,6 +39,7 @@ pub const MAX_OBJECTS: usize = 256;
 pub const MAX_KEYS_PER_OBJECT: usize = 10_000;
 pub const MAX_GROUPS: usize = 256;
 pub const MAX_MATERIALS: usize = 256;
+pub const MAX_MATERIAL_GROUPS: usize = 64;
 pub const MAX_SHADERS: usize = 64;
 pub const MAX_MESHES: usize = 256;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
@@ -56,6 +57,9 @@ pub struct Project {
     pub groups: Vec<Group>,
     #[serde(default)]
     pub materials: Vec<Material>,
+    /// Přihrádky v seznamu materiálů; materiál je nejvýše v jedné.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub material_groups: Vec<MaterialGroup>,
     /// Zachycené vzhledy v pozicích 1–9.
     #[serde(default)]
     pub looks: Vec<Look>,
@@ -65,6 +69,15 @@ pub struct Project {
     /// Naskenované modely; geometrie je v souborech `.glb` vedle projektu.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meshes: Vec<ScanMeshAsset>,
+}
+
+/// Přihrádka v seznamu materiálů. Na vzhled nemá vliv, jen třídí dlouhý
+/// seznam; materiál si svou skupinu pamatuje sám ([`Material::group`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialGroup {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -274,6 +287,7 @@ impl Default for Project {
             ],
             groups: Vec::new(),
             materials: Vec::new(),
+            material_groups: Vec::new(),
             looks: Vec::new(),
             shaders: Vec::new(),
             meshes: Vec::new(),
@@ -288,6 +302,10 @@ impl Project {
 
     pub fn object_mut(&mut self, id: &str) -> Option<&mut Object> {
         self.objects.iter_mut().find(|o| o.id == id)
+    }
+
+    pub fn material_group(&self, id: &str) -> Option<&MaterialGroup> {
+        self.material_groups.iter().find(|g| g.id == id)
     }
 
     pub fn material(&self, id: &str) -> Option<&Material> {
@@ -394,12 +412,38 @@ impl Project {
         check(self.materials.len() <= MAX_MATERIALS, || {
             format!("materiálů může být nejvýše {MAX_MATERIALS}.")
         })?;
+        check(self.material_groups.len() <= MAX_MATERIAL_GROUPS, || {
+            format!("skupin materiálů může být nejvýše {MAX_MATERIAL_GROUPS}.")
+        })?;
+        let mut group_ids = HashSet::new();
+        for group in &self.material_groups {
+            check(
+                !group.id.trim().is_empty() && group_ids.insert(group.id.as_str()),
+                || {
+                    format!(
+                        "ID skupiny materiálů „{}“ je prázdné nebo se opakuje.",
+                        group.id
+                    )
+                },
+            )?;
+            check(!group.name.trim().is_empty(), || {
+                format!("skupina materiálů „{}“ má prázdný název.", group.id)
+            })?;
+        }
         let mut material_ids = HashSet::new();
         for material in &self.materials {
             check(
                 !material.id.trim().is_empty() && material_ids.insert(material.id.as_str()),
                 || format!("ID materiálu „{}“ je prázdné nebo se opakuje.", material.id),
             )?;
+            if let Some(group) = &material.group {
+                check(group_ids.contains(group.as_str()), || {
+                    format!(
+                        "materiál „{}“ patří do neznámé skupiny „{group}“.",
+                        material.name
+                    )
+                })?;
+            }
             check_material(material, &shaders)?;
         }
         for object in &self.objects {

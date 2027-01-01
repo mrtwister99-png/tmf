@@ -1663,3 +1663,65 @@ fn a_discarded_draft_comes_back_with_a_step_forward() {
     assert!(s.redo(), "zahozená póza se nevrátila");
     assert_eq!(s.editable_values(TOP_RIGHT), Some(pose));
 }
+
+#[test]
+fn materials_can_be_sorted_into_groups() {
+    let mut s = Session::default();
+    let first = s.add_material().unwrap();
+    let second = s.add_material().unwrap();
+    let group = s.add_material_group().unwrap();
+    s.set_material_group(&first, Some(&group));
+    assert_eq!(s.materials_in_group(Some(&group)).len(), 1);
+    assert!(s.materials_in_group(None).iter().any(|m| m.id == second));
+    // Neznámá skupina se nepřijme.
+    s.set_material_group(&second, Some("nic"));
+    assert!(s.project.material(&second).unwrap().group.is_none());
+    // Název se ořízne, prázdný se nepřijme.
+    s.rename_material_group(&group, "  Stěny  ");
+    s.rename_material_group(&group, " ");
+    assert_eq!(s.project.material_group(&group).unwrap().name, "Stěny");
+    assert!(s.project.validate().is_ok());
+    // Zrušení přihrádky materiály nemaže, jen je vyndá ven.
+    s.remove_material_group(&group);
+    assert!(s.project.material(&first).unwrap().group.is_none());
+    assert_eq!(s.materials_in_group(None).len(), 2);
+    assert!(s.project.validate().is_ok());
+}
+
+#[test]
+fn stretching_follows_the_pose_on_screen() {
+    let mut s = Session::default();
+    s.project.object_mut(TOP_RIGHT).unwrap().base = Xform {
+        position: [1.0, 2.0, 0.0],
+        rotation_deg: [0.0, 0.0, 0.0],
+        scale: [1.0, 1.0, 1.0],
+    };
+    // Animace krabici zvětší a posune: náhled ukazuje jinou pózu než základ.
+    let offset = Xform {
+        position: [0.5, 0.0, 0.0],
+        rotation_deg: [0.0; 3],
+        scale: [2.0, 1.0, 1.0],
+    };
+    s.project.object_mut(TOP_RIGHT).unwrap().keys = vec![Keyframe {
+        time_s: 0.0,
+        offset,
+    }];
+    s.set_mode(Mode::Animation);
+    assert!(s.preview());
+    let at = |s: &Session, local: Vec3| {
+        let object = s.project.object(TOP_RIGHT).unwrap();
+        let pose = s.displayed_pose(object);
+        pose.position + pose.rotation * (pose.scale * local)
+    };
+    let corner = Vec3::new(0.5, 0.5, 0.5);
+    let held = at(&s, corner);
+    let far = at(&s, -corner);
+    // Táhne se za roh, který je vidět; zapisuje se do fyzického rozměru.
+    assert!(s.stretch_object(TOP_RIGHT, corner, Vec3::new(0.4, 0.0, 0.0)));
+    assert!(close(at(&s, corner), held + Vec3::new(0.4, 0.0, 0.0)));
+    assert!(close(at(&s, -corner), far));
+    // Zobrazený rozměr vzrostl o 0,4, fyzický o polovinu: animace ho násobí.
+    let base = s.project.object(TOP_RIGHT).unwrap().base;
+    assert!((base.scale[0] - 1.2).abs() < 1e-4, "{:?}", base.scale);
+    assert!(s.project.validate().is_ok());
+}

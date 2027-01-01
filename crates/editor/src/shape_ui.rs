@@ -222,6 +222,7 @@ pub fn panel(ui: &mut Ui, editor: &mut Editor) {
     );
     ui.weak(
         "Mění se rozměry a poloha krabice ve fázi 1, ne projektor a ne animace. \
+         Táhneš za roh, který vidíš; hýbe-li krabicí animace, zastav ji mezerníkem. \
          Hloubku z jednoho pohledu poznat nelze: roh jde do stran a nahoru dolů, \
          blíž k projektoru ne. Ctrl+Z vrací.",
     );

@@ -50,6 +50,14 @@ Vlastnosti i fáze Projektor mají u každé osy šipky **◀ ▶**, posuvník a
 
 Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** jde o rozpracovanou pózu všech označených; **+ Vložit klíč** a **Smazat klíč** platí pro všechny.
 
+## Shaderdex
+
+Nad panelem materiálů ve fázi 1. Rozbalí se kliknutím na nadpis a ukáže seznam všech efektů: vestavěné a pod nimi tučně shadery projektu. Vybraný efekt se živě kreslí na třech tvarech vedle sebe – **na kouli**, **na krabici** (obojí je projekce na tvar) a **na ploše** (samotný shader ve čtverci, nezkresleně). Vzor se hýbe sám, i když animace stojí.
+
+Hodnoty posuvníků jsou výchozí z kódu shaderu, ne ty z materiálu: ukázka říká, jak efekt vypadá, ne jak je právě nastavený. **Dát materiálu „…“** nasadí vybraný efekt na materiál, se kterým se právě pracuje. Vestavěné **Pruhy**, **Bubliny** a **Kolečka** kreslí ve scéně základní materiál, takže se v ukázce ukazuje jejich shaderová podoba ze šablony; vypadá stejně.
+
+Zavřený Shaderdex nic nekreslí ani nepočítá.
+
 ## Materiály
 
 Vše je ve fázi 1 v panelu **Materiály a stěny** vpravo. Úprava materiálu tady platí **všude, kde je použitý**; úpravu jen pro skupinu nebo objekt dělá Monster mód. Materiály ani živé zásahy nikdy nevytvářejí, neposouvají ani nemažou klíče.
@@ -57,6 +65,8 @@ Vše je ve fázi 1 v panelu **Materiály a stěny** vpravo. Úprava materiálu t
 1. **+ Nový materiál** vytvoří variantu. **Duplikovat** udělá nezávislou kopii (vypadá jako originál, ale není nikde přiřazená). **Smazat** se potvrzuje druhým klikem; plochy s materiálem ho ztratí.
 2. Označte objekty (jeden, více, nebo celou skupinu). V části **Přiřazení** vyberte v rozbalovacím seznamu **Celý povrch** materiál. **Bílý vzhled označeným** odebere materiál objektu i všech stěn.
 3. V části **Upravuješ: …** vidíte, kde je materiál použitý, a nastavíte název, mapování, barvu vzoru a pozadí a rychlost, hustotu a šířku (velikost). U posuvníků jsou šipky **◀ ▶** (rychlost a šířka 0,05, hustota 0,1). Úprava se projeví všude, kde je materiál použit.
+
+**Skupiny materiálů.** Tlačítko **+ Skupina** u nadpisu **Materiály** založí přihrádku pro třídění dlouhého seznamu (třeba „Stěny“, „Podlaha“, „Zkoušky“). Materiál do ní přesunete **pravým tlačítkem** na jeho řádku → jméno skupiny; **Bez skupiny** ho vyndá zpět. Dvojklik na název skupiny ji přejmenuje, **✖** ji zruší – materiály v ní zůstanou, jen bez skupiny. Skupina nic nevykresluje a na vzhled nemá žádný vliv, jen třídí panel; nesouvisí se skupinami objektů (`Ctrl+G`). Ukládá se s projektem.
 
 **Název jde s efektem.** Název, který dala aplikace (`Pruhy 7`), se po přepnutí efektu přejmenuje (`Kolečka 7`); vlastní název (`Modré čelo`) zůstane.
 
@@ -219,7 +229,7 @@ Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka
 
 Tlačítko **Upravit tvar krabic** ve fázi Projektor ukáže v náhledu modré kroužky na rozích všech předmětů. Tažením za roh se celý tvar protáhne a protější roh zůstane na místě, takže se krabice v programu dá dotáhnout na rozměr té skutečné bez měření metrem. U vybraného rohu se píše jméno krabice a její rozměry v centimetrech; šipky posunou o pixel, se `Shift`em o deset, tažení se `Shift`em je jemné, `Ctrl+Z` vrací a `Esc` končí.
 
-Mění se **Rozměry** a **Poloha** krabice z fáze 1, nikoli projektor a nikoli animace – ta se po dobu úpravy vypne, aby krabice stály v základní poloze. Hloubku z jednoho pohledu poznat nelze, roh se proto posouvá v rovině obrazu. Podrobně v [PROJEKTOR.md](PROJEKTOR.md).
+Přepnutí do režimu **obraz nemění**: zůstane přesně to, co jste měli před sebou, náhled animace včetně. Mění se **Rozměry** a **Poloha** krabice z fáze 1, nikoli projektor a nikoli animace: táhnete za roh, který vidíte, a program z toho spočítá skutečný rozměr krabice, i když ji zrovna animace zvětšuje nebo posouvá. Hýbe-li se krabice, nejdřív animaci zastavte (mezerník). Hloubku z jednoho pohledu poznat nelze, roh se proto posouvá v rovině obrazu. Podrobně v [PROJEKTOR.md](PROJEKTOR.md).
 
 ## Soubory
 

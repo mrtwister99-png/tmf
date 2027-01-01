@@ -135,6 +135,7 @@ pub fn preset_bar(
 }
 
 /// Co uživatel vybral v řádku efektů.
+#[derive(Clone, Debug, PartialEq)]
 pub enum EffectChoice {
     Builtin(Effect),
     Shader(String),

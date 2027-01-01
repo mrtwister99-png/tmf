@@ -509,6 +509,18 @@ impl Effect {
         }
     }
 
+    /// Zdroj pro ukázku v Shaderdexu. Pruhy, Bubliny a Kolečka kreslí
+    /// základní materiál, takže se ukazuje jejich shaderová podoba ze
+    /// šablony: vypadá stejně, liší se jen vnitřkem.
+    pub fn preview_source(self) -> Option<&'static str> {
+        self.source().or(match self {
+            Self::Stripes => Some(crate::shader::TEMPLATES[1].1),
+            Self::Bubbles => Some(crate::shader::TEMPLATES[2].1),
+            Self::Circles => Some(crate::shader::TEMPLATES[3].1),
+            _ => None,
+        })
+    }
+
     /// Barvy (vzor, pozadí), které efekt dostane při výběru, aby hned
     /// vypadal jako to, podle čeho se jmenuje.
     pub fn theme(self) -> Option<([u8; 3], [u8; 3])> {
@@ -633,6 +645,10 @@ pub struct Material {
     /// Naposledy uložená nebo vyvolaná pozice; do ní míří „Aktualizovat“.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<u8>,
+    /// Přihrádka v seznamu materiálů (`MaterialGroup::id`); na vzhled
+    /// nemá vliv.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// Uložená podoba jednoho materiálu.
@@ -676,6 +692,7 @@ impl Material {
             local: None,
             presets: Vec::new(),
             preset: None,
+            group: None,
         }
     }
 

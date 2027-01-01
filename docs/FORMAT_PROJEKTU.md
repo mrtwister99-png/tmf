@@ -116,6 +116,10 @@ Skládání: `pozice = base + offset`, `rotace = base · offset`, `měřítko = 
 | `materials[].presets[]` | pozice materiálu (nepovinné): `slot`, `effect`, `mapping`, `color`, `background`, `params` | `slot` 1–9, jedinečný |
 | `materials[].preset` | naposledy uložená nebo vyvolaná pozice (nepovinné) | obsazená pozice |
 | `materials[].local` | místní kopie pro cíl hraní, `group:<id>` / `object:<id>` (nepovinné) | |
+| `materials[].group` | přihrádka v seznamu materiálů (nepovinné) | existující `material_groups[].id` |
+| `material_groups` | přihrádky pro třídění seznamu materiálů (nepovinné); na vzhled nemají vliv | nejvýše 64 |
+| `material_groups[].id` | identifikátor přihrádky | neprázdný, jedinečný |
+| `material_groups[].name` | název | neprázdný |
 
 ## Vlastní shadery (`shaders`)
 

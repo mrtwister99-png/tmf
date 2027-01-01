@@ -17,6 +17,7 @@ use tms_core::{Mode, Object, Session, Shape};
 
 use crate::actions::{Action, Editor, Rename, RenameTarget, View, allowed};
 use crate::align_ui;
+use crate::dex_ui;
 use crate::material_ui::material_tab;
 use crate::monster_ui;
 use crate::output::{self, Display};
@@ -146,9 +147,13 @@ pub fn draw(
     Panel::right("materials")
         .exact_size(300.0)
         .show(&mut root, |ui| {
-            ui.strong("Materiály a stěny");
-            ui.separator();
-            egui::ScrollArea::vertical().show(ui, |ui| material_tab(ui, editor));
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                dex_ui::panel(ui, editor, preview_texture);
+                ui.separator();
+                ui.strong("Materiály a stěny");
+                ui.separator();
+                material_tab(ui, editor);
+            });
         });
     // Vždy jen jedna scéna přes celý střed.
     egui::CentralPanel::default().show(&mut root, |ui| {
@@ -541,7 +546,7 @@ enum Pick {
 
 /// Pole pro přejmenování. Vrací `Some(true)` po potvrzení, `Some(false)` po
 /// zrušení a `None`, dokud se píše.
-fn rename_field(ui: &mut Ui, rename: &mut Rename) -> Option<bool> {
+pub(crate) fn rename_field(ui: &mut Ui, rename: &mut Rename) -> Option<bool> {
     let length = rename.text.chars().count();
     let mut output = egui::TextEdit::singleline(&mut rename.text)
         .desired_width(180.0)
@@ -563,7 +568,7 @@ fn rename_field(ui: &mut Ui, rename: &mut Rename) -> Option<bool> {
         .then(|| !ui.input(|i| i.key_pressed(Key::Escape)))
 }
 
-fn start_rename(target: RenameTarget, name: &str) -> Rename {
+pub(crate) fn start_rename(target: RenameTarget, name: &str) -> Rename {
     Rename {
         target,
         text: name.to_owned(),
@@ -718,6 +723,8 @@ fn object_list(ui: &mut Ui, editor: &mut Editor) -> Option<Pick> {
             RenameTarget::Group(id) => editor
                 .session
                 .rename_group(&id, finished.text.trim().to_owned()),
+            // Skupiny materiálů se přejmenovávají ve svém panelu.
+            RenameTarget::MaterialGroup(_) => {}
         }
     }
     if ui
