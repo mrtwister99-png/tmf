@@ -1725,3 +1725,18 @@ fn stretching_follows_the_pose_on_screen() {
     assert!((base.scale[0] - 1.2).abs() < 1e-4, "{:?}", base.scale);
     assert!(s.project.validate().is_ok());
 }
+
+#[test]
+fn every_example_opens() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut count = 0;
+    for entry in std::fs::read_dir(&examples).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "json") {
+            let loaded = Project::load(&path);
+            assert!(loaded.is_ok(), "{}: {:?}", path.display(), loaded.err());
+            count += 1;
+        }
+    }
+    assert!(count >= 8, "příklady chybí: {count}");
+}

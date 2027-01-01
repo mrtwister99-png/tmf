@@ -1,0 +1,374 @@
+{
+  "format": "tms-project",
+  "version": 13,
+  "clip": {
+    "duration_s": 10.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      2.6653292,
+      1.5441105,
+      4.2223706
+    ],
+    "rotation_deg": [
+      -9.099968,
+      44.441345,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-bottom-left",
+      "name": "Dolní levá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          -0.52,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          -25.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              0.0,
+              85.0,
+              0.0
+            ],
+            "scale": [
+              1.5,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 2.5,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              90.0,
+              85.0,
+              0.0
+            ],
+            "scale": [
+              1.5,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 5.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              180.0,
+              85.0,
+              0.0
+            ],
+            "scale": [
+              1.5,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 7.48,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              270.0,
+              85.0,
+              0.0
+            ],
+            "scale": [
+              1.5,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        {
+          "time_s": 10.0,
+          "offset": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_deg": [
+              360.0,
+              85.0,
+              0.0
+            ],
+            "scale": [
+              1.5,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "material": "material-6",
+      "face_materials": {
+        "front": "material-1",
+        "back": "material-4",
+        "right": "material-2",
+        "left": "material-2",
+        "top": "material-2",
+        "bottom": "material-4"
+      }
+    }
+  ],
+  "groups": [],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Oheň",
+      "effect": "fire",
+      "mapping": "assembly",
+      "color": [
+        255,
+        85,
+        0
+      ],
+      "background": [
+        8,
+        2,
+        4
+      ],
+      "params": {
+        "density": 3.5,
+        "speed": 1.4,
+        "width": 0.6
+      }
+    },
+    {
+      "id": "material-2",
+      "name": "Pruhy 2",
+      "effect": "stripes",
+      "mapping": "assembly",
+      "color": [
+        255,
+        70,
+        40
+      ],
+      "background": [
+        12,
+        14,
+        40
+      ],
+      "params": {
+        "density": 1.2,
+        "speed": 0.4,
+        "width": 0.4
+      }
+    },
+    {
+      "id": "material-3",
+      "name": "Bubliny 3",
+      "effect": "bubbles",
+      "mapping": "assembly",
+      "color": [
+        60,
+        220,
+        110
+      ],
+      "background": [
+        12,
+        14,
+        40
+      ],
+      "params": {
+        "density": 3.0,
+        "speed": 0.5,
+        "width": 0.7
+      }
+    },
+    {
+      "id": "material-4",
+      "name": "Beton 2",
+      "effect": "concrete",
+      "mapping": "assembly",
+      "color": [
+        154,
+        152,
+        145
+      ],
+      "background": [
+        75,
+        74,
+        70
+      ],
+      "params": {
+        "density": 3.5,
+        "speed": 0.0,
+        "width": 0.45
+      }
+    },
+    {
+      "id": "material-5",
+      "name": "Oheň 3",
+      "effect": "fire",
+      "mapping": "assembly",
+      "color": [
+        255,
+        85,
+        0
+      ],
+      "background": [
+        8,
+        2,
+        4
+      ],
+      "params": {
+        "density": 3.5,
+        "speed": 1.4,
+        "width": 0.6
+      }
+    },
+    {
+      "id": "material-6",
+      "name": "Materiál · Dolní levá",
+      "effect": "stripes",
+      "mapping": "object",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "background": [
+        0,
+        163,
+        255
+      ],
+      "params": {
+        "density": 1.2,
+        "speed": 0.4,
+        "width": 0.4
+      },
+      "local": "object:cube-bottom-left",
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            232,
+            251,
+            255
+          ],
+          "background": [
+            42,
+            111,
+            168
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 0.4,
+            "width": 0.4
+          }
+        },
+        {
+          "slot": 2,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            232,
+            251,
+            255
+          ],
+          "background": [
+            42,
+            111,
+            168
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 0.4,
+            "width": 0.4
+          }
+        },
+        {
+          "slot": 3,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "background": [
+            0,
+            163,
+            255
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 0.4,
+            "width": 0.4
+          }
+        },
+        {
+          "slot": 4,
+          "effect": "stripes",
+          "mapping": "object",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "background": [
+            0,
+            163,
+            255
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 0.4,
+            "width": 0.4
+          }
+        }
+      ],
+      "preset": 4
+    }
+  ],
+  "looks": []
+}

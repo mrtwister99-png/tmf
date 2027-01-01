@@ -1,0 +1,265 @@
+{
+  "format": "tms-project",
+  "version": 13,
+  "clip": {
+    "duration_s": 15.0,
+    "loop": true
+  },
+  "projector": {
+    "position": [
+      0.7688558,
+      -0.46251163,
+      5.047426
+    ],
+    "rotation_deg": [
+      3.5000076,
+      11.198441,
+      0.0
+    ],
+    "fov_y_deg": 32.0,
+    "resolution": [
+      1280,
+      720
+    ]
+  },
+  "objects": [
+    {
+      "id": "cube-bottom-right",
+      "name": "Dolní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.52,
+          0.5,
+          0.0
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": [
+        {
+          "time_s": 0.0,
+          "offset": {
+            "position": [
+              -0.9,
+              -0.5,
+              0.3
+            ],
+            "rotation_deg": [
+              0.0,
+              65.0,
+              0.0
+            ],
+            "scale": [
+              0.7,
+              1.35,
+              1.85
+            ]
+          }
+        },
+        {
+          "time_s": 2.5,
+          "offset": {
+            "position": [
+              -0.9,
+              -0.5,
+              0.3
+            ],
+            "rotation_deg": [
+              0.0,
+              65.0,
+              195.0
+            ],
+            "scale": [
+              0.7,
+              1.35,
+              1.85
+            ]
+          }
+        },
+        {
+          "time_s": 5.0,
+          "offset": {
+            "position": [
+              -0.9,
+              -0.5,
+              0.3
+            ],
+            "rotation_deg": [
+              0.0,
+              65.0,
+              420.0
+            ],
+            "scale": [
+              0.7,
+              1.35,
+              1.85
+            ]
+          }
+        }
+      ],
+      "material": "material-1"
+    },
+    {
+      "id": "cube-top-right",
+      "name": "Horní pravá",
+      "shape": "cube",
+      "base": {
+        "position": [
+          0.52,
+          -2.3,
+          -1.1
+        ],
+        "rotation_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "keys": []
+    }
+  ],
+  "groups": [],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Neon hrany",
+      "effect": "neon",
+      "mapping": "assembly",
+      "color": [
+        0,
+        240,
+        255
+      ],
+      "background": [
+        0,
+        0,
+        0
+      ],
+      "params": {
+        "density": 0.45,
+        "speed": 0.5,
+        "width": 0.25
+      },
+      "presets": [
+        {
+          "slot": 1,
+          "effect": "stripes",
+          "mapping": "assembly",
+          "color": [
+            30,
+            170,
+            255
+          ],
+          "background": [
+            12,
+            14,
+            40
+          ],
+          "params": {
+            "density": 1.2,
+            "speed": 0.4,
+            "width": 0.4
+          }
+        }
+      ],
+      "preset": 1
+    }
+  ],
+  "looks": [],
+  "shaders": [
+    {
+      "id": "shader-1",
+      "name": "01_mandelbrot",
+      "source": "// Mandelbrot: zoom dýchá, střed si posuneš posuvníky.\n// Iterace jsou rozbalené ručně, dílna zakazuje cykly. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.35\n//! param stred_x \"Střed do strany\" -2 1 -0.6\n//! param stred_y \"Střed nahoru\" -1.2 1.2 0\n//! param zoom \"Zoom\" 0.3 10 1\n//! param toceni \"Točení\" -1 1 0.06\n//! param cykleni \"Cyklování barev\" 0 2 0.7\n//! param kontrast \"Kontrast\" 0.2 2.5 1\n//! param zare \"Záře hrany\" 0 2 0.7\n//! color barva1 \"První barva\" #00c8ff\n//! color barva2 \"Druhá barva\" #ff2bd6\n//! color linka \"Barva hrany\" #fff36b\n//! color pozadi \"Vnitřek a pozadí\" #020010\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn krok(z: vec2<f32>, c: vec2<f32>) -> vec2<f32> {\n    return vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.2;\n    let c0 = cos(rot);\n    let sn = sin(rot);\n    let bod = vec2<f32>(q.x * c0 - q.y * sn, q.x * sn + q.y * c0);\n    let zoom = p.zoom * (1.0 + 0.14 * sin(s.phase * 0.7));\n    let c = vec2<f32>(p.stred_x, p.stred_y) + bod * (1.45 / zoom);\n    var z = vec2<f32>(0.0, 0.0);\n    var pocet = 0.0;\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n\n    let hladke = clamp(pocet - log2(max(log(max(length(z), 1.001)), 0.001)), 0.0, 28.0);\n    let t = pow(clamp(hladke / 28.0, 0.0, 1.0), 1.0 / max(p.kontrast, 0.05));\n    var zaklad = mix(p.pozadi, p.barva1, smoothstep(0.0, 0.45, t));\n    zaklad = mix(zaklad, p.barva2, smoothstep(0.4, 0.8, t));\n    zaklad = mix(zaklad, p.linka, smoothstep(0.78, 1.0, t));\n    zaklad = mix(zaklad, duha(t * 1.4 + s.phase * 0.08 * p.cykleni), p.cykleni * 0.35);\n    zaklad = zaklad + p.linka * (exp(-abs(t - 0.85) * 9.0) * p.zare * 0.35);\n    return mix(zaklad, p.pozadi, step(27.5, pocet));\n}\n"
+    },
+    {
+      "id": "shader-2",
+      "name": "02_julia",
+      "source": "// Julia: konstanta c obíhá, tvar se pořád mění.\n// Iterace jsou rozbalené ručně, dílna zakazuje cykly. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param zoom \"Zoom\" 0.3 10 1\n//! param toceni \"Točení\" -1 1 0.08\n//! param c_x \"Konstanta c do strany\" -1 1 -0.7\n//! param c_y \"Konstanta c nahoru\" -1 1 0.27\n//! param pohyb \"Pohyb konstanty\" 0 1 0.6\n//! param kontrast \"Kontrast\" 0.2 2.5 1\n//! param cykleni \"Cyklování barev\" 0 2 0.7\n//! color barva1 \"První barva\" #7c4dff\n//! color barva2 \"Druhá barva\" #00ffc8\n//! color linka \"Barva hrany\" #ffffff\n//! color pozadi \"Vnitřek a pozadí\" #030018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn krok(z: vec2<f32>, c: vec2<f32>) -> vec2<f32> {\n    return vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.2;\n    let c0 = cos(rot);\n    let sn = sin(rot);\n    let bod = vec2<f32>(q.x * c0 - q.y * sn, q.x * sn + q.y * c0);\n    let zoom = p.zoom * (1.0 + 0.14 * sin(s.phase * 0.7));\n    let c = vec2<f32>(p.c_x, p.c_y) + p.pohyb * 0.16 * vec2<f32>(cos(s.phase * 0.9), sin(s.phase * 1.17));\n    var z = bod * (1.55 / zoom);\n    var pocet = 0.0;\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n    if (dot(z, z) <= 4.0) { z = krok(z, c); pocet = pocet + 1.0; }\n\n    let hladke = clamp(pocet - log2(max(log(max(length(z), 1.001)), 0.001)), 0.0, 28.0);\n    let t = pow(clamp(hladke / 28.0, 0.0, 1.0), 1.0 / max(p.kontrast, 0.05));\n    var zaklad = mix(p.pozadi, p.barva1, smoothstep(0.0, 0.45, t));\n    zaklad = mix(zaklad, p.barva2, smoothstep(0.4, 0.8, t));\n    zaklad = mix(zaklad, p.linka, smoothstep(0.78, 1.0, t));\n    zaklad = mix(zaklad, duha(t * 1.4 + s.phase * 0.08 * p.cykleni), p.cykleni * 0.35);\n    zaklad = zaklad + p.linka * (exp(-abs(t - 0.85) * 9.0) * 0.25);\n    return mix(zaklad, p.pozadi, step(27.5, pocet));\n}\n"
+    },
+    {
+      "id": "shader-3",
+      "name": "03_sierpinskeho_koberec",
+      "source": "// Sierpinského koberec: čtverec s dírami v dírách.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param velikost \"Velikost\" 0.5 2.5 1\n//! param toceni \"Točení\" -1 1 0.1\n//! param cara \"Tloušťka čar\" 0.05 1 0.4\n//! param zare \"Záře čar\" 0 2 0.7\n//! param pulz \"Pulzování\" 0 2 0.6\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! param cykleni \"Cyklování barev\" 0 2 0.6\n//! color barva1 \"První barva\" #ffcf3d\n//! color barva2 \"Druhá barva\" #ff2b78\n//! color linka \"Barva čar\" #00f0ff\n//! color pozadi \"Díry a pozadí\" #0a0018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let r = length(q);\n    let rot = s.phase * p.toceni * 0.25;\n    let c = cos(rot);\n    let sn = sin(rot);\n    let bod = vec2<f32>(q.x * c - q.y * sn, q.x * sn + q.y * c);\n    var p_bod = bod / p.velikost * 0.5 + 0.5;\n    let puvodni = p_bod;\n    let uvnitr = step(0.0, puvodni.x) * step(puvodni.x, 1.0) * step(0.0, puvodni.y) * step(puvodni.y, 1.0);\n    var dira = 0.0;\n    var uroven = 0.0;\n    p_bod = p_bod * 3.0;\n    let bunka1 = floor(p_bod);\n    if (dira < 0.5 && bunka1.x > 0.5 && bunka1.x < 1.5 && bunka1.y > 0.5 && bunka1.y < 1.5) { dira = 1.0; uroven = 1.0; }\n    p_bod = fract(p_bod);\n    p_bod = p_bod * 3.0;\n    let bunka2 = floor(p_bod);\n    if (dira < 0.5 && bunka2.x > 0.5 && bunka2.x < 1.5 && bunka2.y > 0.5 && bunka2.y < 1.5) { dira = 1.0; uroven = 2.0; }\n    p_bod = fract(p_bod);\n    p_bod = p_bod * 3.0;\n    let bunka3 = floor(p_bod);\n    if (dira < 0.5 && bunka3.x > 0.5 && bunka3.x < 1.5 && bunka3.y > 0.5 && bunka3.y < 1.5) { dira = 1.0; uroven = 3.0; }\n    p_bod = fract(p_bod);\n    p_bod = p_bod * 3.0;\n    let bunka4 = floor(p_bod);\n    if (dira < 0.5 && bunka4.x > 0.5 && bunka4.x < 1.5 && bunka4.y > 0.5 && bunka4.y < 1.5) { dira = 1.0; uroven = 4.0; }\n    p_bod = fract(p_bod);\n    p_bod = p_bod * 3.0;\n    let bunka5 = floor(p_bod);\n    if (dira < 0.5 && bunka5.x > 0.5 && bunka5.x < 1.5 && bunka5.y > 0.5 && bunka5.y < 1.5) { dira = 1.0; uroven = 5.0; }\n    p_bod = fract(p_bod);\n    var zaklad = mix(p.barva1, p.barva2, 0.5 + 0.5 * sin((q.x + q.y) * 3.0 + s.phase * p.cykleni));\n    zaklad = mix(zaklad, duha(r * 0.8 - s.phase * 0.08), p.barevnost);\n    zaklad = zaklad * (0.85 + 0.3 * p.pulz * (0.5 + 0.5 * sin(s.phase * 3.0)));\n    let dira_barva = mix(p.pozadi, p.barva2, uroven / 5.0 * 0.35);\n    var barva = mix(zaklad, dira_barva, dira);\n    let d = min(min(p_bod.x, 1.0 - p_bod.x), min(p_bod.y, 1.0 - p_bod.y));\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.10, 0.001), d);\n    barva = mix(barva, p.linka, cara * (0.35 + p.zare * 0.3));\n    let pozadi_barva = mix(p.pozadi, p.barva2 * 0.35, 0.5 + 0.5 * sin(r * 18.0 - s.phase * 4.0));\n    return mix(pozadi_barva, barva, uvnitr);\n}\n"
+    },
+    {
+      "id": "shader-4",
+      "name": "04_newtonuv_fraktal",
+      "source": "// Newtonův fraktál: tři barevné oblasti, hranice mezi nimi je fraktální.\n// Iterace jsou rozbalené ručně, dílna zakazuje cykly. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param zoom \"Zoom\" 0.3 10 1\n//! param stred_x \"Střed do strany\" -1 1 0\n//! param stred_y \"Střed nahoru\" -1 1 0\n//! param toceni \"Točení\" -1 1 0.12\n//! param kontrast \"Kontrast\" 0.2 2.5 1\n//! param barevnost \"Duhové barvy\" 0 1 0.35\n//! param zare \"Záře hranic\" 0 2 0.7\n//! color koren1 \"První oblast\" #ff2b78\n//! color koren2 \"Druhá oblast\" #00c8ff\n//! color koren3 \"Třetí oblast\" #ffe93d\n//! color pozadi \"Pozadí\" #07021a\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn chyba(z: vec2<f32>) -> f32 {\n    let z2 = vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);\n    let z3 = vec2<f32>(z2.x * z.x - z2.y * z.y, z2.x * z.y + z2.y * z.x);\n    return length(z3 - vec2<f32>(1.0, 0.0));\n}\nfn krok_newton(z: vec2<f32>) -> vec2<f32> {\n    let z2 = vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);\n    let z3 = vec2<f32>(z2.x * z.x - z2.y * z.y, z2.x * z.y + z2.y * z.x);\n    let citatel = z3 - vec2<f32>(1.0, 0.0);\n    let jmenovatel = 3.0 * z2;\n    let podil = vec2<f32>(citatel.x * jmenovatel.x + citatel.y * jmenovatel.y, citatel.y * jmenovatel.x - citatel.x * jmenovatel.y) / max(dot(jmenovatel, jmenovatel), 0.0001);\n    return z - podil;\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.2;\n    let c0 = cos(rot);\n    let sn = sin(rot);\n    let bod = vec2<f32>(q.x * c0 - q.y * sn, q.x * sn + q.y * c0);\n    let zoom = p.zoom * (1.0 + 0.14 * sin(s.phase * 0.7));\n    var z = vec2<f32>(p.stred_x, p.stred_y) + bod * (1.5 / zoom);\n    var pocet = 0.0;\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    if (chyba(z) > 0.001) { z = krok_newton(z); pocet = pocet + 1.0; }\n    let d1 = length(z - vec2<f32>(1.0, 0.0));\n    let d2 = length(z - vec2<f32>(-0.5, 0.8660254));\n    let d3 = length(z - vec2<f32>(-0.5, -0.8660254));\n    var zaklad = p.koren1;\n    var nejblizsi = d1;\n    if (d2 < nejblizsi) { zaklad = p.koren2; nejblizsi = d2; }\n    if (d3 < nejblizsi) { zaklad = p.koren3; nejblizsi = d3; }\n    zaklad = mix(zaklad, duha(pocet / 14.0 + s.phase * 0.05), p.barevnost * 0.5);\n    let jas = clamp(1.15 - 0.8 * pow(clamp(pocet / 14.0, 0.0, 1.0), p.kontrast), 0.0, 1.0);\n    var barva = mix(p.pozadi, zaklad, jas);\n    barva = barva + zaklad * (p.zare * 0.4 * smoothstep(9.0, 14.0, pocet));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-5",
+      "name": "05_bublinovy_fraktal",
+      "source": "// Bublinový fraktál: skládání prostoru, kruhy v kruzích.\n// Skládání je rozbalené ručně, dílna zakazuje cykly. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.45\n//! param velikost \"Velikost\" 0.5 3 1.3\n//! param toceni \"Točení\" -2 2 0.5\n//! param meritko \"Měřítko skládání\" 1.05 2.2 1.55\n//! param posun \"Posun skládání\" 0 1.6 0.78\n//! param uhel \"Úhel skládání\" -3 3 0.72\n//! param barevnost \"Duhové barvy\" 0 1 0.4\n//! param zare \"Záře\" 0 2 0.7\n//! color barva1 \"První barva\" #00ffc8\n//! color barva2 \"Druhá barva\" #7c4dff\n//! color linka \"Barva záře\" #ffffff\n//! color pozadi \"Pozadí\" #030018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.2;\n    let rc = cos(rot);\n    let rsn = sin(rot);\n    var bod = vec2<f32>(q.x * rc - q.y * rsn, q.x * rsn + q.y * rc) * p.velikost;\n    let c = cos(p.uhel);\n    let sn = sin(p.uhel);\n    var past = 9.0;\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    bod = abs(bod) - vec2<f32>(p.posun, p.posun * 0.54);\n    bod = vec2<f32>(bod.x * c - bod.y * sn, bod.x * sn + bod.y * c) * p.meritko;\n    past = min(past, length(bod));\n    var zaklad = mix(p.barva1, p.barva2, clamp(past * 0.6, 0.0, 1.0));\n    zaklad = mix(zaklad, duha(past * 0.8 - s.phase * 0.08), p.barevnost);\n    var barva = mix(p.pozadi, zaklad, 0.15 + 0.85 * exp(-past * 2.0));\n    barva = barva + p.linka * (p.zare * 0.4 * exp(-past * 3.0));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-6",
+      "name": "01_interference",
+      "source": "// Interference: vlny ze dvou zdrojů se skládají.\n// Zdroje obíhají kolem středu. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.5\n//! param frekvence \"Frekvence vln\" 2 44 27\n//! param rozestup \"Rozestup zdrojů\" 0 1 0.45\n//! param toceni \"Obíhání zdrojů\" -2 2 0.4\n//! param kontrast \"Kontrast\" 0.2 3 1.7\n//! param cara \"Zvýraznění hřebenů\" 0 1 0.55\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! param zare \"Záře zdrojů\" 0 2 0.6\n//! color barva1 \"První barva\" #00c8ff\n//! color barva2 \"Druhá barva\" #ff2bd6\n//! color linka \"Barva hřebenů\" #ffffff\n//! color pozadi \"Pozadí\" #030018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let a = s.phase * p.toceni * 0.5;\n    let smer = vec2<f32>(cos(a), sin(a)) * p.rozestup;\n    let d1 = length(q - smer);\n    let d2 = length(q + smer);\n    let soucet = (sin(d1 * p.frekvence - s.phase * 5.0) + sin(d2 * p.frekvence - s.phase * 5.0)) * 0.5;\n    let jas = pow(clamp(0.5 + 0.5 * soucet, 0.0, 1.0), p.kontrast);\n    var zaklad = mix(p.barva2, p.barva1, 0.5 + 0.5 * soucet);\n    zaklad = mix(zaklad, duha((d1 - d2) * 0.8 - s.phase * 0.06), p.barevnost * 0.5);\n    var barva = mix(p.pozadi, zaklad, 0.18 + 0.82 * jas);\n    barva = mix(barva, p.linka, pow(max(soucet, 0.0), 8.0) * p.cara);\n    barva = barva + p.linka * (p.zare * 0.5 * (exp(-d1 * 8.0) + exp(-d2 * 8.0)));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-7",
+      "name": "02_moire",
+      "source": "// Moiré: dvě mřížky přes sebe, vzor se hýbe sám.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param frekvence \"Frekvence mřížky\" 4 64 30\n//! param uhel \"Úhel mezi mřížkami\" -1 1 0.18\n//! param toceni \"Točení\" -1 1 0.15\n//! param meritko2 \"Měřítko druhé mřížky\" 0.7 1.4 1.06\n//! param posun \"Posun druhé mřížky\" -3 3 1\n//! param kontrast \"Kontrast\" 0.2 3 1.3\n//! param barevnost \"Duhové barvy\" 0 1 0.45\n//! color barva1 \"První barva\" #00f0ff\n//! color barva2 \"Druhá barva\" #ffcf3d\n//! color linka \"Barva vrcholů\" #ffffff\n//! color pozadi \"Pozadí\" #050014\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let r = length(q);\n    let rot1 = s.phase * p.toceni * 0.3;\n    let c1 = cos(rot1);\n    let sn1 = sin(rot1);\n    let bod1 = vec2<f32>(q.x * c1 - q.y * sn1, q.x * sn1 + q.y * c1);\n    let g1 = sin(bod1.x * p.frekvence) * sin(bod1.y * p.frekvence);\n    let rot2 = rot1 + p.uhel;\n    let c2 = cos(rot2);\n    let sn2 = sin(rot2);\n    let bod2 = vec2<f32>(q.x * c2 - q.y * sn2, q.x * sn2 + q.y * c2) * p.meritko2;\n    let g2 = sin((bod2.x + s.phase * p.posun * 0.08) * p.frekvence) * sin(bod2.y * p.frekvence);\n    let jas = pow(clamp(0.5 + 0.5 * g1 * g2, 0.0, 1.0), p.kontrast);\n    var zaklad = mix(p.pozadi, p.barva1, jas);\n    zaklad = mix(zaklad, p.barva2, smoothstep(0.6, 1.0, jas));\n    zaklad = mix(zaklad, duha(r * 0.7 - s.phase * 0.06), p.barevnost * 0.4);\n    return mix(zaklad, p.linka, pow(jas, 8.0) * 0.6);\n}\n"
+    },
+    {
+      "id": "shader-8",
+      "name": "03_chladniho_obrazce",
+      "source": "// Chladniho obrazce: stojaté vlny, módy si nastavíš posuvníky.\n// Bílé čáry jsou uzlové čáry, kde deska nekmitá. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param mod_x \"Mód X\" 1 12 5\n//! param mod_y \"Mód Y\" 1 12 7\n//! param velikost \"Velikost\" 0.5 2.5 1\n//! param toceni \"Točení\" -1 1 0.12\n//! param cara \"Tloušťka uzlových čar\" 0.05 1 0.4\n//! param pulz \"Proměna módů\" 0 2 0.6\n//! param barevnost \"Duhové barvy\" 0 1 0.45\n//! color barva1 \"První barva\" #7c4dff\n//! color barva2 \"Druhá barva\" #00ffc8\n//! color linka \"Uzlové čáry\" #ffffff\n//! color pozadi \"Pozadí\" #030018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.25;\n    let c = cos(rot);\n    let sn = sin(rot);\n    let bod = vec2<f32>(q.x * c - q.y * sn, q.x * sn + q.y * c) / p.velikost;\n    let n = p.mod_x + sin(s.phase * 0.8) * p.pulz * 0.35;\n    let m = p.mod_y + cos(s.phase * 0.63) * p.pulz * 0.35;\n    let pole = sin(3.14159265 * n * bod.x) * sin(3.14159265 * m * bod.y) + sin(3.14159265 * m * bod.x) * sin(3.14159265 * n * bod.y);\n    var zaklad = mix(p.barva1, p.barva2, 0.5 + 0.5 * clamp(pole, -1.0, 1.0));\n    zaklad = mix(zaklad, duha(pole * 0.4 - s.phase * 0.05), p.barevnost * 0.5);\n    let jas = 0.45 + 0.55 * abs(clamp(pole * 0.7, -1.0, 1.0));\n    var barva = mix(p.pozadi, zaklad, jas);\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.22, 0.001), abs(pole));\n    barva = mix(barva, p.linka, cara * 0.9);\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-9",
+      "name": "04_ekvalizer",
+      "source": "// Ekvalizér: sloupce spektra. Pozor, TMS zatím nemá audio vstup,\n// takže sloupce jedou podle simulace, ne podle hudby. Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.6\n//! param sloupce \"Počet sloupců\" 4 32 16\n//! param radky \"Počet řádků\" 4 32 14\n//! param basy \"Sklon spektra\" -1 1 0.5\n//! param citlivost \"Citlivost\" 0.2 2 1\n//! param mezera \"Mezery\" 0 0.9 0.25\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! param zare \"Záře\" 0 2 0.6\n//! color barva1 \"Barva dole\" #00ff88\n//! color barva2 \"Barva nahoře\" #ff2b3d\n//! color linka \"Barva špiček\" #ffffff\n//! color pozadi \"Pozadí\" #050510\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let sloupce = floor(p.sloupce + 0.5);\n    let radky = floor(p.radky + 0.5);\n    let sx = s.uv.x * sloupce;\n    let sloupec = floor(sx);\n    let fx = fract(sx);\n    let sy = s.uv.y * radky;\n    let radek = floor(sy);\n    let fy = fract(sy);\n    let podil = sloupec / max(sloupce - 1.0, 1.0);\n    let nahoda = hash(vec3<f32>(sloupec, 3.0, 7.0)).x;\n    var vyska = 0.42 + 0.24 * sin(s.phase * 3.1 + sloupec * 1.71 + nahoda * 4.0) + 0.16 * sin(s.phase * 5.3 - sloupec * 2.37);\n    vyska = vyska * mix(1.0 + p.basy * 0.35, 1.0 - p.basy * 0.35, podil) * p.citlivost;\n    vyska = clamp(vyska, 0.04, 1.0);\n    let zapnuto = step(radek + 0.5, vyska * radky);\n    let maska_x = smoothstep(p.mezera * 0.5, p.mezera * 0.5 + 0.04, fx) * (1.0 - smoothstep(1.0 - p.mezera * 0.5 - 0.04, 1.0 - p.mezera * 0.5, fx));\n    let maska_y = smoothstep(p.mezera * 0.5, p.mezera * 0.5 + 0.04, fy) * (1.0 - smoothstep(1.0 - p.mezera * 0.5 - 0.04, 1.0 - p.mezera * 0.5, fy));\n    let maska = maska_x * maska_y;\n    var zaklad = mix(p.barva1, p.barva2, s.uv.y);\n    zaklad = mix(zaklad, duha(podil * 0.85 - s.phase * 0.06), p.barevnost * 0.55);\n    let spicka = 1.0 - smoothstep(0.35, 0.65, abs(radek + 0.5 - vyska * radky));\n    zaklad = mix(zaklad, p.linka, spicka * zapnuto * 0.85);\n    var barva = mix(p.pozadi, zaklad, zapnuto * maska);\n    barva = barva + zaklad * (p.zare * 0.22 * zapnuto * maska);\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-10",
+      "name": "05_osciloskop",
+      "source": "// Osciloskop: vlna ze základní frekvence a dvou harmonických.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.5\n//! param frekvence \"Základní frekvence\" 1 12 4\n//! param harmonicka2 \"Druhá harmonická\" 0 1 0.45\n//! param harmonicka3 \"Třetí harmonická\" 0 1 0.25\n//! param amplituda \"Amplituda\" 0.1 1 0.55\n//! param cara \"Tloušťka čáry\" 0.05 1 0.4\n//! param zare \"Záře\" 0 2 0.7\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! color barva1 \"Barva vlny\" #00ffc8\n//! color barva2 \"Barva mřížky a výplně\" #7c4dff\n//! color linka \"Jádro čáry\" #ffffff\n//! color pozadi \"Pozadí\" #02140f\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let mrizka_x = 1.0 - smoothstep(0.0, 0.035, abs(fract(q.x * 4.0 + 0.5) - 0.5));\n    let mrizka_y = 1.0 - smoothstep(0.0, 0.035, abs(fract(q.y * 4.0 + 0.5) - 0.5));\n    var barva = mix(p.pozadi, p.barva2 * 0.45, max(mrizka_x, mrizka_y) * 0.35);\n    let x = q.x * 3.14159265;\n    let vlna = p.amplituda * (sin(x * p.frekvence - s.phase * 4.0) + p.harmonicka2 * sin(x * p.frekvence * 2.0 - s.phase * 6.2) + p.harmonicka3 * sin(x * p.frekvence * 3.0 + s.phase * 2.7)) / (1.0 + p.harmonicka2 + p.harmonicka3);\n    let d = abs(q.y - vlna);\n    let pod = step(q.y, vlna) * step(-0.92, q.y);\n    barva = mix(barva, p.barva2, pod * 0.18);\n    barva = barva + p.barva1 * (p.zare * 0.45 * exp(-d * (9.0 - p.zare * 2.5)));\n    let krivka = mix(p.barva1, duha(q.x * 0.35 + s.phase * 0.05), p.barevnost);\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.045, 0.001), d);\n    barva = mix(barva, mix(krivka, p.linka, 0.65), cara);\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-11",
+      "name": "01_mnohouhelnikovy_tunel",
+      "source": "// Mnohoúhelníkový tunel: počet stran si nastavíš posuvníkem.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.5\n//! param velikost \"Velikost\" 0.4 2.5 1\n//! param strany \"Počet stran\" 3 12 5\n//! param vrstvy \"Počet vrstev\" 2 14 7\n//! param toceni \"Točení\" -2 2 0.5\n//! param zkrouceni \"Zkroucení spirály\" -2 2 0.6\n//! param cara \"Tloušťka čar\" 0.05 1 0.35\n//! param barevnost \"Duhové barvy\" 0 1 0.55\n//! color barva1 \"První barva\" #00f0ff\n//! color barva2 \"Druhá barva\" #ff2bd6\n//! color linka \"Barva čar\" #fff36b\n//! color pozadi \"Pozadí\" #050014\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let r = length(q);\n    let uhel = atan2(q.y, q.x);\n    let rot = s.phase * p.toceni * 0.4 + p.zkrouceni * log(max(r, 0.03)) * 0.55;\n    let aa = uhel + rot;\n    let sektor = 6.2831853 / floor(p.strany + 0.5);\n    let d = cos(floor(0.5 + aa / sektor) * sektor - aa) * r / p.velikost;\n    let pole = d * p.vrstvy - s.phase * 0.9;\n    let zlomek = fract(pole);\n    let cara = smoothstep(0.5 - p.cara * 0.22, 0.5, abs(zlomek - 0.5));\n    let sach = fract((floor(pole) + floor(aa / sektor)) * 0.5) * 2.0;\n    var zaklad = mix(p.barva1, p.barva2, sach);\n    zaklad = mix(zaklad, duha(pole * 0.14 - s.phase * 0.08), p.barevnost);\n    var barva = mix(p.pozadi, zaklad * 0.85, 0.35 + 0.65 * (1.0 - smoothstep(0.15, 1.0, abs(zlomek - 0.5) * 2.0)));\n    barva = mix(barva, p.linka, cara * 0.9);\n    barva = mix(barva, p.linka, (1.0 - smoothstep(0.0, 0.11, r)) * 0.85);\n    return barva * (1.0 - 0.35 * smoothstep(0.9, 1.45, r));\n}\n"
+    },
+    {
+      "id": "shader-12",
+      "name": "02_trojuhelniky",
+      "source": "// Trojúhelníky: mřížka, kde každý trojúhelník pulzuje jinak.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param velikost \"Hustota\" 1 8 3\n//! param toceni \"Točení\" -1 1 0.2\n//! param vlna \"Vlnění mřížky\" 0 2 0.4\n//! param cara \"Tloušťka čar\" 0.05 1 0.35\n//! param pulz \"Pulzování\" 0 2 0.7\n//! param barevnost \"Duhové barvy\" 0 1 0.45\n//! param nahodnost \"Náhodnost jasu\" 0 1 0.6\n//! color barva1 \"Dolní trojúhelníky\" #00c8ff\n//! color barva2 \"Horní trojúhelníky\" #ffcf3d\n//! color linka \"Barva čar\" #ffffff\n//! color pozadi \"Pozadí\" #07021a\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.25;\n    let c = cos(rot);\n    let sn = sin(rot);\n    var bod = vec2<f32>(q.x * c - q.y * sn, q.x * sn + q.y * c) * p.velikost;\n    bod.x = bod.x + p.vlna * 0.10 * sin(bod.y * 2.0 + s.phase * 2.0);\n    bod.y = bod.y + p.vlna * 0.10 * cos(bod.x * 2.0 - s.phase * 2.0);\n    let j = bod.y / 0.8660254;\n    let i = bod.x - 0.5 * j;\n    let fi = floor(i);\n    let fj = floor(j);\n    let fx = fract(i);\n    let fy = fract(j);\n    let horni = step(1.0, fx + fy);\n    let nahoda = hash(vec3<f32>(fi, fj, horni * 7.0)).x;\n    var zaklad = mix(p.barva1, p.barva2, horni);\n    zaklad = mix(zaklad, duha(nahoda + s.phase * 0.05), p.barevnost * 0.6);\n    zaklad = zaklad * mix(1.0, 0.55 + 0.7 * nahoda, p.nahodnost);\n    let pulzovani = 0.72 + 0.28 * sin(s.phase * 3.0 + nahoda * 6.2831853);\n    zaklad = mix(p.pozadi, zaklad, mix(1.0, pulzovani, clamp(p.pulz, 0.0, 1.0)));\n    let d = min(min(min(fx, 1.0 - fx), min(fy, 1.0 - fy)), abs(fx + fy - 1.0) * 0.7071);\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.08, 0.001), d);\n    return mix(zaklad, p.linka, cara * 0.9);\n}\n"
+    },
+    {
+      "id": "shader-13",
+      "name": "03_diamanty",
+      "source": "// Diamanty: kosočtverce s prstenci uvnitř, řady se posouvají.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.4\n//! param velikost \"Hustota\" 1 8 3\n//! param toceni \"Točení\" -1 1 0.15\n//! param posun \"Posun řad\" -1 1 0.5\n//! param vrstvy \"Prstence uvnitř\" 1 10 4\n//! param cara \"Tloušťka čar\" 0.05 1 0.35\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! param zare \"Záře středů\" 0 2 0.6\n//! color barva1 \"První barva\" #7c4dff\n//! color barva2 \"Druhá barva\" #00ffc8\n//! color linka \"Barva čar\" #fff36b\n//! color pozadi \"Pozadí\" #050014\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let rot = s.phase * p.toceni * 0.25;\n    let c = cos(rot);\n    let sn = sin(rot);\n    var bod = vec2<f32>(q.x * c - q.y * sn, q.x * sn + q.y * c) * p.velikost;\n    let radek = floor(bod.y);\n    bod.x = bod.x + p.posun * fract(radek * 0.5) * 2.0;\n    let bunka = floor(bod);\n    let f = fract(bod);\n    let d = abs(f.x - 0.5) + abs(f.y - 0.5);\n    let pole = d * p.vrstvy - s.phase * 0.8;\n    let zlomek = fract(pole);\n    let sach = fract((bunka.x + bunka.y) * 0.5) * 2.0;\n    var zaklad = mix(p.barva1, p.barva2, sach);\n    zaklad = mix(zaklad, duha(pole * 0.16 - s.phase * 0.07), p.barevnost);\n    var barva = mix(p.pozadi, zaklad * 0.9, 0.35 + 0.65 * (1.0 - smoothstep(0.15, 1.0, abs(zlomek - 0.5) * 2.0)));\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.06, 0.001), abs(d - 0.5));\n    barva = mix(barva, p.linka, cara * 0.9);\n    barva = barva + p.linka * (p.zare * 0.35 * exp(-d * 5.0) * (0.6 + 0.4 * sin(s.phase * 4.0 + sach * 3.14159265)));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-14",
+      "name": "04_paprskove_slunce",
+      "source": "// Paprskové slunce: klíny a prstence, střed svítí.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.5\n//! param paprsky \"Počet paprsků\" 4 64 24\n//! param toceni \"Točení\" -2 2 0.6\n//! param prstence \"Prstence\" 0 14 5\n//! param cara \"Tloušťka čar\" 0.05 1 0.35\n//! param stred \"Velikost středu\" 0 1 0.45\n//! param zare \"Záře\" 0 2 0.6\n//! param barevnost \"Duhové barvy\" 0 1 0.45\n//! color barva1 \"První barva\" #ffcf3d\n//! color barva2 \"Druhá barva\" #ff2b78\n//! color linka \"Střed a čáry\" #ffffff\n//! color pozadi \"Pozadí\" #16002e\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let r = length(q);\n    let uhel = atan2(q.y, q.x);\n    let aa = uhel + s.phase * p.toceni * 0.35 + 0.25 * sin(r * 5.0 - s.phase * 2.0);\n    let sektor = floor(aa / 6.2831853 * floor(p.paprsky + 0.5));\n    let pole = r * p.prstence - s.phase * 0.7;\n    let zlomek = fract(pole);\n    let sach = fract((sektor + floor(pole) * clamp(p.prstence, 0.0, 1.0)) * 0.5) * 2.0;\n    var zaklad = mix(p.barva1, p.barva2, sach);\n    zaklad = mix(zaklad, duha(aa / 6.2831853 + r * 0.5 - s.phase * 0.08), p.barevnost);\n    var barva = mix(zaklad, p.pozadi, smoothstep(0.85, 1.45, r) * 0.65);\n    let cara = smoothstep(0.5 - p.cara * 0.2, 0.5, abs(zlomek - 0.5)) * clamp(p.prstence, 0.0, 1.0);\n    barva = mix(barva, p.linka, cara * 0.55);\n    let stred_r = max(p.stred * 0.38, 0.001);\n    barva = mix(barva, p.linka, (1.0 - smoothstep(stred_r - 0.02, stred_r + 0.02, r)) * 0.95 * clamp(p.stred * 4.0, 0.0, 1.0));\n    barva = barva + p.barva1 * (p.zare * 0.4 * exp(-r * 3.0));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-15",
+      "name": "05_sachovnicovy_vir",
+      "source": "// Šachovnicový vír: šachovnice stočená do středu.\n// Mapování: Na objektu.\n//! param speed \"Rychlost\" 0 3 0.5\n//! param sektory \"Počet sektorů\" 4 48 16\n//! param vrstvy \"Počet vrstev\" 2 14 6\n//! param toceni \"Točení\" -2 2 0.5\n//! param zkrouceni \"Zkroucení víru\" -2 2 0.8\n//! param cara \"Tloušťka čar\" 0.05 1 0.35\n//! param barevnost \"Duhové barvy\" 0 1 0.5\n//! param zare \"Záře středu\" 0 2 0.7\n//! color barva1 \"První barva\" #00f0ff\n//! color barva2 \"Druhá barva\" #1a0533\n//! color linka \"Barva čar\" #ff2bd6\n//! color pozadi \"Pozadí\" #030018\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    let q = (s.uv - 0.5) * 2.0;\n    let r = length(q);\n    let uhel = atan2(q.y, q.x);\n    let aa = uhel + s.phase * p.toceni * 0.35 + p.zkrouceni / (r + 0.28);\n    let cx = aa / 6.2831853 * floor(p.sektory + 0.5);\n    let cy = log(max(r, 0.02)) * p.vrstvy * 0.55 - s.phase * 0.8;\n    let sach = fract((floor(cx) + floor(cy)) * 0.5) * 2.0;\n    var zaklad = mix(p.barva1, p.barva2, sach);\n    zaklad = mix(zaklad, duha(cy * 0.12 - s.phase * 0.08), p.barevnost);\n    let ex = min(fract(cx), 1.0 - fract(cx));\n    let ey = min(fract(cy), 1.0 - fract(cy));\n    let cara = 1.0 - smoothstep(0.0, max(p.cara * 0.10, 0.001), min(ex, ey));\n    var barva = mix(zaklad, p.linka, cara * 0.65);\n    barva = mix(barva, p.pozadi, smoothstep(0.95, 1.45, r) * 0.7);\n    barva = barva + p.linka * (p.zare * 0.5 * exp(-r * 4.0));\n    return barva;\n}\n"
+    },
+    {
+      "id": "shader-16",
+      "name": "01_trippy_oko",
+      "source": "// Trippy oko: mrká, kouká kolem a duhovka se točí.\n// Mapování: Na objektu, oko bude uprostřed každé stěny.\n//! param speed \"Rychlost\" 0 3 0.35\n//! param velikost \"Velikost oka\" 0.4 1.8 1\n//! param duhovka \"Velikost duhovky\" 0.2 0.9 0.52\n//! param zornice \"Zornice\" 0.05 0.85 0.34\n//! param mrkani \"Mrkání\" 0 1 0.55\n//! param toceni \"Točení duhovky\" -2 2 0.6\n//! param paprsky \"Paprsky v duhovce\" 4 48 24\n//! param tripp \"Tripp a vlnění\" 0 1 0.55\n//! color oko \"Barva duhovky\" #00c8ff\n//! color oko2 \"Druhá barva duhovky\" #ff2bd6\n//! color belmo \"Bělmo\" #f4f0ff\n//! color pozadi \"Pozadí\" #07021a\n\nfn duha(t: f32) -> vec3<f32> {\n    return 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(t) + vec3<f32>(0.0, 0.33, 0.67)));\n}\n\nfn shade(s: Surface, p: Params) -> vec3<f32> {\n    var q = (s.uv - 0.5) * 2.0 / p.velikost;\n    let mrk = pow(max(sin(s.time * 1.9), 0.0), 18.0);\n    let otevreni = max(1.0 - p.mrkani * mrk * 0.92, 0.08);\n    q.y = q.y / otevreni;\n    q = q + p.tripp * 0.03 * vec2<f32>(sin(q.y * 9.0 + s.phase * 3.0), cos(q.x * 9.0 - s.phase * 3.0));\n    let r = length(q);\n    let uhel = atan2(q.y, q.x);\n    let prstence = 0.5 + 0.5 * sin(26.0 * r - s.phase * 6.0 + 3.0 * sin(uhel * 6.0 + s.phase));\n    var barva = mix(p.pozadi, p.oko2 * 0.55, prstence * 0.55);\n    barva = mix(barva, duha(r * 0.8 - s.phase * 0.12), p.tripp * 0.25 * prstence);\n    let tvar = abs(q.y) - 0.44 * (1.0 - pow(abs(q.x), 2.2));\n    let maska = (1.0 - smoothstep(-0.015, 0.015, tvar)) * (1.0 - smoothstep(0.98, 1.02, abs(q.x)));\n    let zily = smoothstep(0.90, 1.0, sin(q.x * 24.0 + sin(q.y * 34.0) * 2.2) * sin(q.y * 20.0 + sin(q.x * 18.0) * 2.0)) * smoothstep(0.25, 0.9, abs(q.x));\n    let belmo_barva = mix(p.belmo * (0.82 + 0.18 * cos(q.y * 3.0)), p.oko2, zily * 0.75);\n    barva = mix(barva, belmo_barva, maska);\n    let pohled = vec2<f32>(sin(s.time * 0.7), cos(s.time * 0.53) * 0.55) * 0.09 * (0.4 + p.tripp);\n    let iq = q - pohled;\n    let ir = length(iq);\n    let ia = atan2(iq.y, iq.x);\n    let polomer = p.duhovka * 0.65;\n    let vlakna = 0.5 + 0.5 * sin(p.paprsky * (ia + s.phase * p.toceni * 0.35) + sin(ir * 26.0 - s.phase * 4.0) * 1.6);\n    let krouzky = 0.5 + 0.5 * sin(ir * 52.0 - s.phase * 8.0);\n    var duhovka_barva = mix(p.oko, p.oko2, vlakna);\n    duhovka_barva = mix(duhovka_barva, duha(ir * 1.6 - s.phase * 0.15 + ia * 0.08), p.tripp * 0.5);\n    duhovka_barva = duhovka_barva * (0.65 + 0.55 * krouzky);\n    duhovka_barva = mix(duhovka_barva, p.oko * 0.25, smoothstep(polomer * 0.78, polomer, ir) * 0.8);\n    barva = mix(barva, duhovka_barva, (1.0 - smoothstep(polomer - 0.012, polomer + 0.012, ir)) * maska);\n    let zor_polomer = polomer * p.zornice * (1.0 + 0.16 * sin(s.phase * 4.0));\n    barva = mix(barva, p.pozadi, (1.0 - smoothstep(zor_polomer - 0.01, zor_polomer + 0.01, ir)) * maska);\n    let odlesk = (1.0 - smoothstep(0.015, 0.055, length(iq - vec2<f32>(-0.10, 0.12)))) + 0.6 * (1.0 - smoothstep(0.008, 0.03, length(iq - vec2<f32>(0.07, -0.08))));\n    barva = mix(barva, p.belmo, clamp(odlesk, 0.0, 1.0) * maska);\n    let obrys = (1.0 - smoothstep(0.0, 0.04, abs(tvar))) * (1.0 - smoothstep(0.95, 1.05, abs(q.x)));\n    return mix(barva, p.oko2, obrys * 0.85);\n}\n"
+    }
+  ]
+}
