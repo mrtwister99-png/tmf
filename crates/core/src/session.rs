@@ -122,6 +122,9 @@ pub struct Session {
     /// póza). Zůstávají i po změně času, dokud je uživatel nevloží nebo
     /// nezahodí. Neukládají se.
     drafts: BTreeMap<String, Xform>,
+    /// Pózy, které zahodil krok Zpět. Krok Vpřed je vrátí, dokud nepřijde
+    /// novější úprava. Neukládají se.
+    discarded: BTreeMap<String, Xform>,
     /// Vyvolaný vzhled, do kterého se ukládají úpravy materiálů scény.
     active: Option<u8>,
     /// Fáze efektu každého materiálu v periodách (0..1). Neukládá se a běží
@@ -160,6 +163,7 @@ impl Session {
             time_s: 0.0,
             playing: false,
             drafts: BTreeMap::new(),
+            discarded: BTreeMap::new(),
             active: None,
             phases: BTreeMap::new(),
             clock: 0.0,
@@ -232,6 +236,7 @@ impl Session {
             self.undo.remove(0);
         }
         self.redo.clear();
+        self.discarded.clear();
     }
 
     pub fn can_undo(&self) -> bool {
@@ -239,14 +244,16 @@ impl Session {
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty() && self.project == self.committed.0
+        let any = !self.redo.is_empty() || !self.discarded.is_empty();
+        any && self.project == self.committed.0
     }
 
     /// Nejdřív zahodí pózy bez klíče (jsou to nejnovější úpravy), teprve
     /// potom vrací kroky projektu.
     pub fn undo(&mut self) -> bool {
         if !self.drafts.is_empty() {
-            self.drafts.clear();
+            // Krok Vpřed je vrátí, dokud je nepřebije novější úprava.
+            self.discarded = std::mem::take(&mut self.drafts);
             self.group_edit = None;
             return true;
         }
@@ -367,6 +374,14 @@ impl Session {
 
     pub fn redo(&mut self) -> bool {
         self.commit_history();
+        // Zahozené pózy byly nejnovější úprava, takže se vracejí naposled.
+        if self.redo.is_empty() {
+            if self.discarded.is_empty() {
+                return false;
+            }
+            self.drafts = std::mem::take(&mut self.discarded);
+            return true;
+        }
         let Some(next) = self.redo.pop() else {
             return false;
         };
@@ -1737,6 +1752,10 @@ impl Session {
                 let Some(object) = self.project.object(id) else {
                     return;
                 };
+                // Nová póza je novější úprava než cokoli v historii, takže
+                // větev Vpřed padá – stejně jako po zapsané změně.
+                self.redo.clear();
+                self.discarded.clear();
                 if timeline::evaluate_xform(&object.keys, self.time_s).approx_eq(&values) {
                     self.drafts.remove(id);
                 } else {

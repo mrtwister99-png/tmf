@@ -149,7 +149,7 @@ Když náhled neodpovídá fotkám nebo nastavení, použití je zakázané. S j
 - u objektu v seznamu je „• póza bez klíče“ a ve vlastnostech upozornění s tlačítky **+ Vložit klíč** a **Zahodit úpravu**,
 - neukládá se do souboru; před Nový, Otevřít a zavřením se aplikace zeptá.
 
-`Ctrl+Z` nejdřív zahodí rozpracované pózy, teprve další stisk vrací kroky projektu. **K pohybu jsou potřeba aspoň dva klíče v různých časech** – obvykle jeden v čase 0 v základní póze a druhý později.
+`Ctrl+Z` nejdřív zahodí rozpracované pózy, teprve další stisk vrací kroky projektu. `Ctrl+Y` zahozenou pózu vrátí zpátky, dokud ji nepřebije novější úprava. **K pohybu jsou potřeba aspoň dva klíče v různých časech** – obvykle jeden v čase 0 v základní póze a druhý později.
 
 ## Od spuštění k první vlastní animaci
 

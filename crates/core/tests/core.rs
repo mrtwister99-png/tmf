@@ -1629,3 +1629,37 @@ fn dragging_in_the_picture_keeps_the_depth() {
     // Bod za projektorem se táhnout nedá.
     assert!(drag_point(&p, eye - forward, place).is_none());
 }
+
+#[test]
+fn a_step_forward_survives_the_idle_commits() {
+    let mut s = Session::default();
+    s.select_only(TOP_RIGHT);
+    let mut base = s.editable_values(TOP_RIGHT).unwrap();
+    base.position[2] = -0.4;
+    s.set_values(TOP_RIGHT, base);
+    // Editor uzavírá krok historie každý snímek, kdy se nic nedrží.
+    s.commit_history();
+    let moved = s.project.clone();
+    assert!(s.undo());
+    s.commit_history();
+    s.commit_history();
+    assert!(s.can_redo(), "krok vpřed zmizel mezi snímky");
+    assert!(s.redo());
+    assert_eq!(s.project, moved);
+}
+
+#[test]
+fn a_discarded_draft_comes_back_with_a_step_forward() {
+    let mut s = Session::default();
+    s.set_mode(Mode::Animation);
+    s.select_only(TOP_RIGHT);
+    let mut pose = s.editable_values(TOP_RIGHT).unwrap();
+    pose.position[0] += 0.3;
+    s.set_values(TOP_RIGHT, pose);
+    assert!(s.has_draft(TOP_RIGHT));
+    s.commit_history();
+    assert!(s.undo());
+    assert!(!s.has_draft(TOP_RIGHT));
+    assert!(s.redo(), "zahozená póza se nevrátila");
+    assert_eq!(s.editable_values(TOP_RIGHT), Some(pose));
+}
