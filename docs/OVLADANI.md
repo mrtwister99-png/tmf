@@ -50,6 +50,12 @@ Vlastnosti i fáze Projektor mají u každé osy šipky **◀ ▶**, posuvník a
 
 Hodnoty se počítají od stavu, ve kterém jste začali: tažením zpět na `0` se vše vrátí. Po změně času, režimu nebo po úpravě některé kostky zvlášť začínají znovu od nuly. Při zvětšování se středy nehýbou, takže se kostky mohou začít prolínat. V režimu **Animace** jde o rozpracovanou pózu všech označených; **+ Vložit klíč** a **Smazat klíč** platí pro všechny.
 
+## Hudba
+
+Panel vpravo ve fázi 1 nad Shaderdexem. V nabídce se vybere, odkud se zvuk bere: **Zvuk z počítače** (co hraje z přehrávače nebo prohlížeče), **vstup zvukovky** (linka z mixáku, mikrofon) nebo **Demo** s falešným beatem na nastaveném tempu. **↻** znovu projde zvukovky, **zesílení** přitáhne tichý vstup a **žánr** nastaví rozsah tempa, ve kterém se odhad hledá.
+
+Měřáky ukazují pásma **bass / mid / treb**, hlasitost, změnu spektra, bliknutí na každý kick a odhadnuté tempo; v Monster módu je nad materiálem jejich zkrácená podoba. Shadery dostanou hudbu jako `s.bass`, `s.kick`, `s.beat` a spol. – celý seznam i hotová šablona **Zvuk** jsou v [HUDBA.md](HUDBA.md). Při vypnutém vstupu je všechno nula, takže vzory stojí jako dřív.
+
 ## Shaderdex
 
 Nad panelem materiálů ve fázi 1. Rozbalí se kliknutím na nadpis a ukáže seznam všech efektů: vestavěné a pod nimi tučně shadery projektu. Vybraný efekt se živě kreslí na třech tvarech vedle sebe – **na kouli**, **na krabici** (obojí je projekce na tvar) a **na ploše** (samotný shader ve čtverci, nezkresleně). Vzor se hýbe sám, i když animace stojí.

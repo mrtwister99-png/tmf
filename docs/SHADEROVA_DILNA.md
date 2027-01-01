@@ -25,11 +25,13 @@ cargo run -- examples/shaderova-dilna.tms.json
 
 Když se text od náhledu liší, píše to náhled oranžově a **Použít na materiál** je zakázané. Při chybě zůstane text i poslední funkční náhled; dole je hláška překladače (anglicky) a u čísla řádku značka `▶`. Řádek je místo, kde si překladač chyby všiml, což může být o kousek dál, než kde vznikla (například u chybějícího středníku nebo slova navíc).
 
-**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany, Ocel, Matný, Beton, Kaleidoskop) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
+**Nový ze šablony** (Pásy, Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Neon hrany, Ocel, Matný, Beton, Kaleidoskop, Zvuk) a **Duplikovat** založí nový shader. Otevření materiálu s vestavěným efektem nabídne jeho kopii se stejnými hodnotami; vestavěné efekty se nikdy nemění.
 
 **📂 Otevřít soubor** načte kód ze souboru `.wgsl` nebo `.txt` (UTF-8, do 32 kB) jako nový shader se jménem souboru. Nahradí text v editoru; scéna se změní až po **Použít na materiál**. Soubor musí být napsaný pro dílnu (funkce `shade`, viz níže), cizí shadery (například ze Shadertoy) se musí přepsat. Soubor s chybou se otevře také, chyba je vidět dole.
 
 Jak která položka v efektech vypadá, ukáže **Shaderdex** v pravém panelu fáze 1 (viz [OVLADANI.md](OVLADANI.md)): kreslí vybraný shader naživo na kouli, na krabici a na ploše.
+
+Shader může reagovat na hudbu: `s.bass`, `s.kick`, `s.beat` a další pole struktury `Surface` popisuje [HUDBA.md](HUDBA.md). Šablona **Zvuk** je hotový ekvalizér se zábleskem na kick.
 
 **📂 Přidat soubory do efektů** vezme i víc souborů najednou (v dialogu je označte `Ctrl` nebo `Shift`) a každý přidá do seznamu efektů pod jménem souboru. Kód v editoru, dílna ani scéna se nemění a projdou jen soubory, které se přeloží; u ostatních zpráva říká, co jim je. Soubor se stejným kódem, jaký už v efektech je, se přeskočí, takže jde stejnou složku přidat znovu jen kvůli novým souborům. Celá dávka je jeden krok `Ctrl+Z`. Totéž tlačítko je ve fázi 1 v panelu **Materiály a stěny**, takže dílnu kvůli tomu otevírat nemusíte.
 
@@ -86,13 +88,16 @@ Shader, který nemá žádný vlastní posuvník kromě rychlosti a žádnou bar
 | `s.time`, `s.phase` | čas a fáze v sekundách / periodách; opakují se po 1024 |
 | `s.local` | poloha na objektu, −0,5 až 0,5, nezávisle na mapování |
 | `s.world`, `s.up` | skutečná poloha v prostoru a směr vzhůru v osách objektu (pro sníh, oheň) |
+| `s.level`, `s.bass`, `s.mid`, `s.treb` | hudba: hlasitost a tři pásma, 0 až 1 ([HUDBA.md](HUDBA.md)) |
+| `s.kick`, `s.beat`, `s.takt` | náraz na kick a fáze beatu a taktu, 0 až 1 |
+| `s.flux`, `s.energie`, `s.bpm` | změna spektra, pomalý průměr hlasitosti a odhadnuté tempo |
 | `band(poloha, šířka)` | pásy s periodou 1 a vyhlazenou hranou, 0 až 1 |
 | `hash(vec3<f32>)` | tři pseudonáhodná čísla 0 až 1 |
 
 ### Omezení
 
 - **Cykly (`for`, `while`, `loop`) nejsou povolené.** Cyklus bez konce by zastavil grafickou kartu a s ní celý program.
-- Vlastní `@group`, `@binding` a vstupní body nejsou povolené. Textury, zvuk ani modely shader nedostává.
+- Vlastní `@group`, `@binding` a vstupní body nejsou povolené. Textury ani modely shader nedostává. Hudba do něj chodí jen jako pár změřených čísel (`s.bass`, `s.kick`, …), ne jako zvuk.
 - Kód do 32 kB. Jména začínající `tms_` patří obalu.
 - Kód se kontroluje překladačem `naga` (stejným, jaký používá renderer). Kdyby ovladač grafické karty přesto odmítl program, který kontrolou prošel, aplikace to dnes v dílně neukáže; stěna zůstane prázdná a chyba je jen v konzoli.
 

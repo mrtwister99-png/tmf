@@ -12,7 +12,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Data, SampleFormat};
+use cpal::{Data, ErrorKind, SampleFormat};
 use tms_core::audio::{Analyzer, AudioState, Genre};
 
 /// Kolik vzorků fronta podrží. Rozbor kouká jen na poslední okno, takže
@@ -85,6 +85,9 @@ pub struct Audio {
     /// Nabídka vstupů; plní se při otevření panelu.
     pub devices: Vec<String>,
     pub error: Option<String>,
+    /// Špička vstupu (0 až 1) s pomalým doběhem; na poznání, jestli vůbec
+    /// něco přichází, nebo je to jen tiché.
+    peak: f32,
     state: AudioState,
     analyzer: Analyzer,
     capture: Option<Capture>,
@@ -98,6 +101,7 @@ impl Default for Audio {
             demo_bpm: 175.0,
             devices: Vec::new(),
             error: None,
+            peak: 0.0,
             state: AudioState::default(),
             analyzer: Analyzer::new(48_000.0),
             capture: None,
@@ -108,6 +112,11 @@ impl Default for Audio {
 impl Audio {
     pub fn state(&self) -> AudioState {
         self.state
+    }
+
+    /// Špička vstupu před rozborem, 0 až 1.
+    pub fn peak(&self) -> f32 {
+        self.peak
     }
 
     pub fn genre(&self) -> Genre {
@@ -188,11 +197,15 @@ impl Audio {
                     *sample = (*sample * self.gain).clamp(-4.0, 4.0);
                 }
             }
+            let loudest = samples.iter().fold(0.0f32, |top, s| top.max(s.abs()));
+            self.peak = (self.peak * (-dt as f32 / 1.5).exp()).max(loudest);
             self.analyzer.push(&samples);
             self.state = self.analyzer.step(dt);
         } else if self.input == Input::Demo {
+            self.peak = 1.0;
             self.state = self.analyzer.demo(self.demo_bpm, dt);
-        } else if self.state != AudioState::default() {
+        } else if self.state != AudioState::default() || self.peak != 0.0 {
+            self.peak = 0.0;
             self.state = AudioState::default();
         }
     }
@@ -270,7 +283,13 @@ fn open(input: &Input, shared: &Arc<Shared>) -> Result<cpal::Stream, String> {
             config.config(),
             format,
             move |data: &Data, _| push(&queue, data, format, channels),
-            move |error| fail(&problem, format!("Zvuk vypadl: {error}")),
+            move |error: cpal::Error| match error.kind() {
+                // Vypadlý blok ani přepnutí cesty zvuku poslech nezabijí.
+                // U zvuku z počítače se výpadek hlásí pokaždé, když se
+                // zrovna nic nehraje, takže by jinak poslech hned zhasl.
+                ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {}
+                _ => fail(&problem, format!("Zvuk vypadl: {error}")),
+            },
             None,
         )
         .map_err(|e| format!("Vstup nejde otevřít: {e}"))

@@ -10,7 +10,8 @@ crates/core   (glam, serde)          crates/editor   (Bevy, bevy_egui, rfd)
   stripes.wesl (editor) shader         material_ui.rs panel Materiál a Monster mód
   session.rs  stav editace             scene.rs     entity, kamery, světla, pomůcky
   math.rs     transformace             ui.rs        panely egui
-  camera.rs   orbit, projektor, paprsek
+  camera.rs   orbit, projektor, paprsek audio.rs     zachycení zvuku (cpal)
+  audio.rs    rozbor hudby (FFT, beat)
 ```
 
 `core` nezná Bevy ani GPU, takže jeho chování lze testovat bez okna.
@@ -33,6 +34,12 @@ Neuložené změny se poznají porovnáním `project` s kopií z posledního ulo
 `core::shader` čte deklarace `//!`, obalí autorovu funkci `shade` do čistého WGSL modulu (bez importů) a zkontroluje ho přes `naga`; do grafické karty jde doslova zkontrolovaný text. `core::Draft` drží text, poslední funkční překlad a hodnoty; `Session::apply_draft` je jediná cesta z dílny do scény a odmítne ji, když se text od překladu liší. Projekt ukládá jen ověřený zdroj (`Project::shaders`).
 
 V editoru (`custom.rs`) je `CustomMaterial`, který v `specialize` dosadí shader podle klíče. Každý vlastní shader na objektu je samostatná vrstva téhož meshe: uniform nese pro každou stěnu, zda jí patří, ostatní stěny vrstva zahodí (`discard`). Stejně je zahodí i základní `stripes.wesl` (mapování 3). Náhled dílny je táž vrstva na vrstvě vykreslování 2 se samostatnou kamerou.
+
+## Hudba
+
+`core::audio` je čistý výpočet: Hannovo okno, vlastní FFT (2048 vzorků, bez další závislosti), pásma s obálkami a normalizací podle klouzavého maxima, detekce kicku a odhad tempa s plynule dorovnávanou fází. Vstup dává jen proud vzorků v mono, takže celý rozbor jde zkoušet testy bez zvukovky.
+
+V editoru (`audio.rs`) otevírá `cpal` vstup zvukovky nebo loopback výstupu. Obsluha zvukové karty běží v cizím vlákně a nesmí nic počkat, takže jen sloučí kanály a odloží vzorky do fronty; `Audio::step` je jednou za snímek vybere, spočítá rozbor a výsledek uloží. Do shaderů jde stav jako `audio` v uniformu `CustomUniform`, obal v `core::shader` ho rozbalí do `Surface` (pořadí polí musí sedět na obou stranách). Podrobně v [HUDBA.md](HUDBA.md).
 
 ## Scan dílna
 
@@ -62,6 +69,6 @@ Posun objektivu (`Projector::lens_shift`) je v matici kamery (`ShiftedPerspectiv
 
 ## Kam se připojí další etapy
 
-- **Další efekty a vstupy shaderu:** vestavěný efekt je varianta `Effect` s tabulkou parametrů a větev v `stripes.wesl`; textury nebo zvuk pro vlastní shadery znamenají rozšířit obal v `core::shader` a uniform v `custom.rs`.
+- **Další efekty a vstupy shaderu:** vestavěný efekt je varianta `Effect` s tabulkou parametrů a větev v `stripes.wesl`; textury pro vlastní shadery znamenají rozšířit obal v `core::shader` a uniform v `custom.rs` – stejně jako to udělala hudba.
 - **Vstupní akce a gamepad (M5):** `actions::Action` je seznam pojmenovaných akcí a `Editor::queue` jejich vstup; tlačítka i klávesy ho už používají. Gamepad bude jen další zdroj. Spojité živé parametry se mění přes `Session::set_live`; gamepad je může volat stejně jako posuvníky.
 - **Více projektorů:** `output.rs` počítá s jedním oknem a jednou projektorovou kamerou.

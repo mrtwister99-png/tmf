@@ -20,6 +20,7 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - **Skutečný projektor**: program ho najde, pustí na něj obraz přes celou plochu a srovná ho na krabice dotažením rohů; testovací obrazec, tma klávesou `B` ([návod](docs/PROJEKTOR.md)).
 - **Monster mód**: vlevo **cíl** (skupina, objekt, nebo sdílený materiál), vpravo **materiál / efekt**. Skupina si vytvoří vlastní kopii materiálu až při první změně; ostatní objekty a stěny s vlastním materiálem zůstanou.
 - **Shaderová dílna**: vlastní WGSL shader pro materiál s náhledem na kostce a vlastními parametry ([návod](docs/SHADEROVA_DILNA.md)).
+- **Reakce na hudbu**: poslech zvuku z počítače nebo ze zvukovky, pásma, kick a tempo; shadery dostanou hudbu ve struktuře `Surface` ([návod](docs/HUDBA.md)).
 
 Import modelů a souborů se shadery, cue, sekvence, gamepad a prolínání více projektorů **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 
@@ -120,4 +121,4 @@ cargo clippy --all-targets
 | `crates/core` | data projektu, materiály, časová osa, stav editace, soubor, výběr paprskem – bez GPU |
 | `crates/editor` | desktopová aplikace (Bevy + egui) a shader `stripes.wesl` |
 | `examples` | ukázkové projekty |
-| `docs` | [ovládání](docs/OVLADANI.md), [architektura](docs/ARCHITEKTURA.md), [formát projektu](docs/FORMAT_PROJEKTU.md), [testování](docs/TESTOVANI.md), [projektor](docs/PROJEKTOR.md), [roadmapa](docs/ROADMAP.md) |
+| `docs` | [ovládání](docs/OVLADANI.md), [architektura](docs/ARCHITEKTURA.md), [formát projektu](docs/FORMAT_PROJEKTU.md), [testování](docs/TESTOVANI.md), [projektor](docs/PROJEKTOR.md), [hudba](docs/HUDBA.md), [roadmapa](docs/ROADMAP.md) |

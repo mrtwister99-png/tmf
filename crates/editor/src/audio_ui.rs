@@ -103,6 +103,19 @@ fn body(ui: &mut Ui, editor: &mut Editor) {
         wheel_slider(ui, &mut editor.audio.gain, 0.2..=8.0, 0.1, "zesílení");
     }
 
+    if editor.audio.listening() && editor.audio.input != Input::Demo {
+        let peak = editor.audio.peak();
+        let db = 20.0 * peak.max(1e-6).log10();
+        ui.horizontal(|ui| {
+            ui.weak(format!("vstup {db:.0} dB"));
+            if db < -45.0 {
+                ui.colored_label(
+                    Color32::from_rgb(255, 190, 80),
+                    "skoro nic nejde – přidej hlasitost nebo zesílení",
+                );
+            }
+        });
+    }
     meters(ui, editor, true);
     ui.weak(
         "Shadery vidí hudbu jako s.bass, s.kick, s.beat… Vypnutý vstup je nula, takže vzor stojí.",
@@ -145,7 +158,7 @@ fn bar(ui: &mut Ui, label: &str, value: f32, color: Color32) {
             vec2(32.0, 12.0),
             egui::Label::new(RichText::new(label).size(11.0)),
         );
-        let width = ui.available_width().min(190.0).max(40.0);
+        let width = ui.available_width().clamp(40.0, 190.0);
         let (rect, _) = ui.allocate_exact_size(vec2(width, 10.0), Sense::hover());
         let painter = ui.painter();
         painter.rect_filled(rect, 2.0, Color32::from_black_alpha(140));
