@@ -43,6 +43,7 @@ fn target_button(ui: &mut Ui, editor: &mut Editor, target: Target, text: RichTex
 fn targets(ui: &mut Ui, editor: &mut Editor) {
     ui.label(RichText::new("CÍL — kde hraju").size(17.0).strong());
     ui.weak("Šipky: nahoru/dolů cíl, vlevo/vpravo efekt.");
+    ui.weak("F1–F8 skupina, Shift+F1–F8 efekt, R nahrávka jízdy, P smyčka.");
 
     let groups: Vec<(String, String, usize)> = editor
         .session
@@ -55,11 +56,27 @@ fn targets(ui: &mut Ui, editor: &mut Editor) {
     if groups.is_empty() {
         ui.weak("Žádná – vytvoř ji ve fázi Scéna a animace.");
     }
-    for (id, name, count) in groups {
-        let text = RichText::new(format!("{name} ({count})"))
+    for (index, (id, name, count)) in groups.into_iter().enumerate() {
+        let target = Target::Group(id);
+        // Prvních osm skupin má svou klávesu, nahraná jízda svou značku.
+        let key = if index < 8 {
+            format!("F{} · ", index + 1)
+        } else {
+            String::new()
+        };
+        let mark = if editor.session.recording() == Some(&target) {
+            " ●"
+        } else if editor.session.ride_playing(&target) {
+            " ▶"
+        } else if editor.session.ride(&target).is_some() {
+            " ⏸"
+        } else {
+            ""
+        };
+        let text = RichText::new(format!("{key}{name} ({count}){mark}"))
             .size(18.0)
             .strong();
-        target_button(ui, editor, Target::Group(id), text);
+        target_button(ui, editor, target, text);
     }
 
     ui.add_space(4.0);
@@ -159,11 +176,77 @@ fn scope(ui: &mut Ui, session: &mut Session, target: &Target) -> bool {
     cover
 }
 
-/// Zajistí materiál cíle a provede s ním změnu.
+/// Zajistí materiál cíle a provede s ním změnu. Zásah se zapíše i do
+/// nahrávané jízdy, takže ji plní celý panel.
 fn change(editor: &mut Editor, target: &Target, apply: impl FnOnce(&mut Session, &str)) {
-    match editor.session.isolate(target) {
-        Ok(id) => apply(&mut editor.session, &id),
-        Err(message) => editor.error(message),
+    editor.change_target(target, apply);
+}
+
+/// Nahrávání a smyčka živé jízdy cíle.
+fn ride_bar(ui: &mut Ui, editor: &mut Editor, target: &Target) {
+    let recording = editor.session.recording() == Some(target);
+    let playing = editor.session.ride_playing(target);
+    let ride = editor
+        .session
+        .ride(target)
+        .map(|r| (r.length_s, r.moves.len()));
+    let position = editor.session.ride_time(target).unwrap_or(0.0);
+    ui.horizontal(|ui| {
+        let label = if recording {
+            "■ Hotovo (R)"
+        } else {
+            "● Nahrát jízdu (R)"
+        };
+        let mut button = egui::Button::new(RichText::new(label).size(15.0));
+        if recording {
+            button = button.fill(Color32::from_rgb(170, 45, 45));
+        }
+        if ui
+            .add_sized(vec2(160.0, 30.0), button)
+            .on_hover_text("Nahraje, co teď s cílem uděláš, a pak to hraje pořád dokola")
+            .clicked()
+        {
+            editor.queue.push(Action::ToggleRecord);
+        }
+        let Some((length, count)) = ride else {
+            return;
+        };
+        let loop_label = if playing {
+            "⏸ Smyčka (P)"
+        } else {
+            "▶ Smyčka (P)"
+        };
+        if ui
+            .add_sized(
+                vec2(120.0, 30.0),
+                egui::Button::selectable(playing, loop_label),
+            )
+            .clicked()
+        {
+            editor.queue.push(Action::ToggleRideLoop);
+        }
+        if ui
+            .small_button("✖")
+            .on_hover_text("Smazat nahrávku cíle")
+            .clicked()
+        {
+            editor.queue.push(Action::DeleteRide);
+        }
+        ui.weak(format!("{length:.1} s · {count} zásahů"));
+    });
+    if recording {
+        ui.colored_label(
+            Color32::from_rgb(255, 110, 100),
+            format!("● NAHRÁVÁM {position:.1} s – cokoliv teď uděláš, se bude opakovat."),
+        );
+    } else if let Some((length, _)) = ride
+        && playing
+    {
+        ui.add(
+            egui::ProgressBar::new((position / length.max(0.1)) as f32)
+                .desired_height(6.0)
+                .fill(TARGET),
+        );
     }
 }
 
@@ -198,6 +281,7 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
         ui.label("V projektu není nic, na co hrát.");
         return;
     };
+    ride_bar(ui, editor, &target);
     if scope(ui, &mut editor.session, &target) {
         match editor.session.cover_faces(&target) {
             Ok(_) => editor.status = None,

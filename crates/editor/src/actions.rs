@@ -7,8 +7,11 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RawHandleWrapper, WindowCloseRequested};
 use tms_core::camera::Orbit;
+use tms_core::ride::Change;
 use tms_core::shader::MAX_SOURCE_BYTES;
-use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape, Target};
+use tms_core::{
+    Alignment, Draft, Material, Mode, Place, Project, Projector, Session, Shape, Target,
+};
 
 use crate::audio::Audio;
 use crate::dex_ui::Dex;
@@ -86,6 +89,16 @@ pub enum Action {
     StepTarget(bool),
     /// Monster mód: další (`true`) nebo předchozí efekt cíle.
     StepEffect(bool),
+    /// Monster mód: skupina pod klávesou F1–F8 se stane cílem.
+    PickGroup(u8),
+    /// Monster mód: efekt pod klávesou Shift+F1–F8 na současný cíl.
+    PickEffect(u8),
+    /// Začne nebo ukončí nahrávání živé jízdy na cíli.
+    ToggleRecord,
+    /// Pustí nebo zastaví smyčku nahrané jízdy cíle.
+    ToggleRideLoop,
+    /// Zahodí nahrávku cíle.
+    DeleteRide,
     AddObject(Shape),
     Duplicate,
     DeleteObjects,
@@ -503,17 +516,102 @@ impl Editor {
         let Some(index) = neighbour(choices.len(), at, forward) else {
             return;
         };
-        match self.session.isolate(&target) {
-            Ok(id) => {
-                choices[index].0.apply(&mut self.session, &id);
-                self.status = None;
+        let choice = choices[index].0.clone();
+        self.change_target(&target, |session, id| choice.apply(session, id));
+        self.status = None;
+    }
+
+    /// Klávesa F1–F8: skupina v tom pořadí, v jakém stojí v seznamu cílů.
+    fn pick_group(&mut self, slot: u8) {
+        let Some(group) = self
+            .session
+            .project
+            .groups
+            .get(usize::from(slot).wrapping_sub(1))
+        else {
+            self.info(format!("Skupina číslo {slot} v projektu není."));
+            return;
+        };
+        let name = group.name.clone();
+        self.target = Some(Target::Group(group.id.clone()));
+        self.info(format!("Hraju na „{name}“."));
+    }
+
+    /// Klávesa Shift+F1–F8: efekt v tom pořadí, v jakém je v mřížce.
+    fn pick_effect(&mut self, slot: u8) {
+        self.ensure_target();
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        let choices = effect_choices(&self.session);
+        let Some((choice, name)) = choices.get(usize::from(slot).wrapping_sub(1)).cloned() else {
+            self.info(format!("Efekt číslo {slot} v nabídce není."));
+            return;
+        };
+        self.change_target(&target, |session, id| choice.apply(session, id));
+        self.info(format!("Efekt „{name}“."));
+    }
+
+    /// Nahrávání živé jízdy na cíli: začne, nebo ukončí a pustí smyčku.
+    fn toggle_record(&mut self) {
+        let Some(target) = self.controlled() else {
+            return;
+        };
+        if self.session.recording() == Some(&target) {
+            match self.session.stop_ride() {
+                Some(length) => self.info(format!(
+                    "Jízda nahrána ({length:.1} s) a hraje dokola. P ji zastaví."
+                )),
+                None => self.info("V nahrávce nebyl jediný zásah, takže se zahodila."),
             }
+            return;
+        }
+        let name = self.session.target_name(&target);
+        match self.session.start_ride(&target) {
+            Ok(()) => self.info(format!(
+                "NAHRÁVÁM „{name}“: co teď uděláš, se bude opakovat. R = hotovo."
+            )),
             Err(message) => self.error(message),
         }
     }
 
     /// Na co míří klávesy 1–9 a tlačítka pozic: v Monsteru cíl, v editoru
     /// vybraný materiál.
+    /// Zásah do ovládaného materiálu cíle. Projde i do nahrávané jízdy,
+    /// takže ji plní všechno, co panel nebo klávesa udělá.
+    pub fn change_target(&mut self, target: &Target, apply: impl FnOnce(&mut Session, &str)) {
+        match self.session.isolate(target) {
+            Ok(id) => {
+                let before = self.session.project.material(&id).cloned();
+                apply(&mut self.session, &id);
+                self.note_ride(target, before);
+            }
+            Err(message) => self.error(message),
+        }
+    }
+
+    /// Zapíše do nahrávané jízdy rozdíl proti podobě materiálu před zásahem.
+    fn note_ride(&mut self, target: &Target, before: Option<Material>) {
+        if self.session.recording() != Some(target) {
+            return;
+        }
+        let Some(before) = before else {
+            return;
+        };
+        let after = self
+            .session
+            .project
+            .material(&before.id)
+            .cloned()
+            .filter(|after| *after != before);
+        let Some(after) = after else {
+            return;
+        };
+        for change in ride_diff(&before, &after) {
+            self.session.record_change(target, change);
+        }
+    }
+
     fn controlled(&self) -> Option<Target> {
         if self.view == View::Monster {
             self.target.clone()
@@ -686,11 +784,16 @@ impl Editor {
             Action::RecallPreset(slot) => {
                 // Prázdná pozice nechá obraz beze změny.
                 if let Some(target) = self.controlled() {
+                    let before = self
+                        .session
+                        .target_material(&target)
+                        .and_then(|id| self.session.project.material(&id).cloned());
                     match self.session.recall_target_preset(&target, slot) {
                         Ok(true) => self.status = None,
                         Ok(false) => {}
                         Err(message) => self.error(message),
                     }
+                    self.note_ride(&target, before);
                 }
             }
             Action::SavePreset(slot) => {
@@ -829,6 +932,30 @@ impl Editor {
             }
             Action::StepTarget(forward) => self.step_target(forward),
             Action::StepEffect(forward) => self.step_effect(forward),
+            Action::PickGroup(slot) => self.pick_group(slot),
+            Action::PickEffect(slot) => self.pick_effect(slot),
+            Action::ToggleRecord => self.toggle_record(),
+            Action::ToggleRideLoop => {
+                if let Some(target) = self.controlled() {
+                    if self.session.ride(&target).is_none() {
+                        self.info("Na tomhle cíli zatím není co přehrát; nahraj jízdu (R).");
+                    } else {
+                        let playing = !self.session.ride_playing(&target);
+                        self.session.play_ride(&target, playing);
+                        self.info(if playing {
+                            "Smyčka hraje."
+                        } else {
+                            "Smyčka stojí; cíl je zpátky, jaký byl před jízdou."
+                        });
+                    }
+                }
+            }
+            Action::DeleteRide => {
+                if let Some(target) = self.controlled() {
+                    self.session.delete_ride(&target);
+                    self.info("Nahrávka smazána.");
+                }
+            }
             Action::Undo => {
                 if !self.session.undo() {
                     self.info("Není co vrátit.");
@@ -921,7 +1048,13 @@ pub fn allowed(view: View, action: Action) -> bool {
         | Action::ToggleProjectorControl
         | Action::ToggleAlign
         | Action::ToggleShaping => view == View::Projector,
-        Action::StepTarget(_) | Action::StepEffect(_) => view == View::Monster,
+        Action::StepTarget(_)
+        | Action::StepEffect(_)
+        | Action::PickGroup(_)
+        | Action::PickEffect(_)
+        | Action::ToggleRecord
+        | Action::ToggleRideLoop
+        | Action::DeleteRide => view == View::Monster,
         _ => true,
     }
 }
@@ -1000,6 +1133,43 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
     editor.dex.tick(time.delta_secs_f64());
     // Rozbor hudby jednou za snímek; shadery si pak vezmou poslední stav.
     editor.audio.step(time.delta_secs_f64());
+    // Nahrávání i smyčky jízd běží nezávisle na animační ose.
+    editor.session.tick_rides(time.delta_secs_f64());
+}
+
+/// Co se na materiálu změnilo, jako zásahy do nahrávky. Přepnutý efekt si
+/// nese i nové hodnoty, takže se smyčkou dosadí přesně tak, jak byly.
+fn ride_diff(before: &Material, after: &Material) -> Vec<Change> {
+    let mut moves = Vec::new();
+    if before.effect != after.effect || before.shader != after.shader {
+        moves.push(Change::Effect {
+            effect: after.effect,
+            shader: after.shader.clone(),
+        });
+    }
+    for (key, value) in &after.params {
+        if before.params.get(key) != Some(value) {
+            moves.push(Change::Number {
+                key: key.clone(),
+                value: *value,
+            });
+        }
+    }
+    for (key, value) in &after.colors {
+        if before.colors.get(key) != Some(value) {
+            moves.push(Change::Color {
+                key: key.clone(),
+                value: *value,
+            });
+        }
+    }
+    if (before.color, before.background) != (after.color, after.background) {
+        moves.push(Change::Pattern {
+            color: after.color,
+            background: after.background,
+        });
+    }
+    moves
 }
 
 #[cfg(test)]
@@ -1063,6 +1233,41 @@ mod tests {
         assert!(!editor.session.is_playing(), "rozjet ne");
         editor.apply(Action::ToggleShaping);
         assert!(editor.shaping.is_none() && editor.session.preview());
+    }
+
+    #[test]
+    fn the_pads_play_and_the_ride_records_what_they_do() {
+        let mut editor = Editor::default();
+        editor.apply(Action::SetView(View::Monster));
+        editor.apply(Action::PickEffect(2));
+        let target = editor.target.clone().expect("cíl");
+        let effect = |editor: &Editor| {
+            let id = editor.session.target_material(&target).unwrap();
+            editor.session.project.material(&id).unwrap().effect
+        };
+        let second = effect(&editor);
+
+        // Nahrávání zapsalo, co pady udělaly.
+        editor.apply(Action::ToggleRecord);
+        assert_eq!(editor.session.recording(), Some(&target));
+        editor.apply(Action::PickEffect(4));
+        assert_ne!(effect(&editor), second);
+        editor.session.tick_rides(0.5);
+        editor.apply(Action::PickEffect(2));
+        editor.apply(Action::ToggleRecord);
+        assert_eq!(editor.session.recording(), None);
+        let ride = editor.session.ride(&target).expect("nahrávka");
+        assert!(ride.moves.len() >= 2, "{:?}", ride.moves);
+        assert!(editor.session.ride_playing(&target));
+
+        // Smyčka dosadí zpátky efekt ze začátku jízdy.
+        editor.session.tick_rides(0.2);
+        assert_ne!(effect(&editor), second);
+        editor.apply(Action::ToggleRideLoop);
+        assert!(!editor.session.ride_playing(&target));
+        editor.apply(Action::DeleteRide);
+        assert!(editor.session.ride(&target).is_none());
+        assert!(editor.session.project.validate().is_ok());
     }
 
     #[test]

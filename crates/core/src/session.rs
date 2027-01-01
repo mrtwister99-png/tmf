@@ -19,6 +19,7 @@ use crate::project::{
 };
 use crate::scan::{Anchor, ScanDraft, ScanMeshAsset, ScannedMesh, export};
 use crate::shader::{self, ParamSpec, ShaderAsset, with_controls};
+use crate::target::Target;
 use crate::timeline::{self, quantize, same_time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +140,32 @@ pub struct Session {
     committed: Step,
     /// Geometrie modelů podle ID. Zůstává i po smazání, aby fungovalo Zpět.
     mesh_data: BTreeMap<String, Arc<ScannedMesh>>,
+    /// Probíhající nahrávání živé jízdy. Neukládá se.
+    pub(crate) recording: Option<Recording>,
+    /// Běžící smyčky. Neukládají se.
+    pub(crate) running: Vec<Running>,
+}
+
+/// Probíhající nahrávání: na čem, jak dlouho a jak cíl vypadal předtím.
+#[derive(Debug)]
+pub(crate) struct Recording {
+    pub(crate) target: Target,
+    pub(crate) time_s: f64,
+    /// Ovládaný materiál cíle před začátkem jízdy; po zastavení smyčky se
+    /// vrátí, ať po představení zůstane projekt, jaký byl.
+    pub(crate) baseline: Material,
+}
+
+/// Přehrávaná jízda: kde je ve smyčce a jak cíl vypadal před spuštěním.
+#[derive(Debug)]
+pub(crate) struct Running {
+    pub(crate) target: Target,
+    pub(crate) time_s: f64,
+    /// Index zásahu, který přijde na řadu.
+    pub(crate) next: usize,
+    /// Ovládaný materiál cíle, jak vypadal před spuštěním; po zastavení se
+    /// vrátí, aby po představení zůstal projekt, jaký byl.
+    pub(crate) baseline: Material,
 }
 
 impl Default for Session {
@@ -167,6 +194,8 @@ impl Session {
             active: None,
             phases: BTreeMap::new(),
             clock: 0.0,
+            recording: None,
+            running: Vec::new(),
             mesh_data: BTreeMap::new(),
         }
     }
@@ -226,6 +255,12 @@ impl Session {
     /// se tím nepřepisují. Editor to volá, jakmile uživatel pustí myš a
     /// klávesy, takže celé tažení posuvníku je jediný krok.
     pub fn commit_history(&mut self) {
+        // Při nahrávání a přehrávání jízdy se projekt mění několikrát za
+        // vteřinu; historie by se zaplnila zásahy smyčky a Zpět by přestalo
+        // dávat smysl. Celá jízda je proto jeden krok (viz `ride`).
+        if self.recording.is_some() || !self.running.is_empty() {
+            return;
+        }
         if self.project == self.committed.0 {
             return;
         }

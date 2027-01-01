@@ -5,12 +5,16 @@
 //! skutečné změně místní kopie pro cíl a ta se pak používá dál. Stěny s
 //! vlastním přiřazením zůstávají, dokud je nepřepíše [`Session::cover_faces`].
 
+use serde::{Deserialize, Serialize};
+
 use crate::draft::Draft;
 use crate::material::{Mapping, Preset};
 use crate::project::Object;
 use crate::session::Session;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// V souboru se ukládá jen u nahraných jízd: `{"group": "…"}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Target {
     Group(String),
     Object(String),

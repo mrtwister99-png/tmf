@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::look::{LOOK_SLOTS, Look};
 use crate::material::{Effect, Face, Material};
 use crate::math::Xform;
+use crate::ride::{MAX_LENGTH_S, MAX_MOVES, MAX_RIDES, Ride};
 use crate::scan::{ScanMeshAsset, export::MAX_GLB_BYTES};
 use crate::shader::{self, ColorSpec, ParamSpec, ShaderAsset};
 use crate::timeline::{self, quantize};
@@ -60,6 +61,9 @@ pub struct Project {
     /// Přihrádky v seznamu materiálů; materiál je nejvýše v jedné.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub material_groups: Vec<MaterialGroup>,
+    /// Nahrané živé jízdy, nejvýše jedna na cíl.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rides: Vec<Ride>,
     /// Zachycené vzhledy v pozicích 1–9.
     #[serde(default)]
     pub looks: Vec<Look>,
@@ -288,6 +292,7 @@ impl Default for Project {
             groups: Vec::new(),
             materials: Vec::new(),
             material_groups: Vec::new(),
+            rides: Vec::new(),
             looks: Vec::new(),
             shaders: Vec::new(),
             meshes: Vec::new(),
@@ -429,6 +434,37 @@ impl Project {
             check(!group.name.trim().is_empty(), || {
                 format!("skupina materiálů „{}“ má prázdný název.", group.id)
             })?;
+        }
+        check(self.rides.len() <= MAX_RIDES, || {
+            format!("nahraných jízd může být nejvýše {MAX_RIDES}.")
+        })?;
+        for (index, ride) in self.rides.iter().enumerate() {
+            check(
+                !self.rides[..index].iter().any(|r| r.target == ride.target),
+                || "na jeden cíl patří nejvýš jedna nahraná jízda.".to_owned(),
+            )?;
+            check(
+                ride.length_s.is_finite() && (0.0..=MAX_LENGTH_S).contains(&ride.length_s),
+                || format!("nahraná jízda má nesmyslnou délku {}.", ride.length_s),
+            )?;
+            check(ride.moves.len() <= MAX_MOVES, || {
+                format!("jedna jízda může mít nejvýše {MAX_MOVES} zásahů.")
+            })?;
+            let mut last = 0.0;
+            for moment in &ride.moves {
+                check(
+                    moment.time_s.is_finite()
+                        && moment.time_s >= last
+                        && moment.time_s <= ride.length_s,
+                    || {
+                        format!(
+                            "zásah v nahrané jízdě má čas {} mimo pořadí nebo mimo délku.",
+                            moment.time_s
+                        )
+                    },
+                )?;
+                last = moment.time_s;
+            }
         }
         let mut material_ids = HashSet::new();
         for material in &self.materials {

@@ -165,9 +165,20 @@ Příklad: [examples/m3-cue.tms.json](../examples/m3-cue.tms.json).
 
 Prázdná pozice se nezapisuje. Vyvolaný vzhled se do souboru neukládá.
 
+## Živé jízdy (`rides`)
+
+| Pole | Význam | Platné hodnoty |
+|---|---|---|
+| `rides` | nahrané jízdy (nepovinné) | nejvýše 32, nejvýš jedna na cíl |
+| `rides[].target` | cíl jízdy | `{"group": "…"}`, `{"object": "…"}` nebo `{"material": "…"}` |
+| `rides[].length_s` | délka smyčky v sekundách | 0 až 600 |
+| `rides[].moves[]` | zásahy s časem `time_s` a druhem `co` | nejvýše 4096, časy neklesající a do délky |
+
+Druhy zásahů: `effect` (`effect`, volitelně `shader`), `number` (`key`, `value`), `color` (`key`, `value`) a `pattern` (`color`, `background`). Poloha ve smyčce ani to, zda zrovna hraje, se neukládá.
+
 ## Co se neukládá
 
-Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu, režim ovládání kamery projektoru, Monster mód, **dočasné živé hodnoty** a fáze efektů.
+Pracovní kamera, výběr, režim, aktuální čas, stav přehrávání, vypnutí náhledu, režim ovládání kamery projektoru, Monster mód, **dočasné živé hodnoty**, fáze efektů, rozbor hudby a běh nahraných jízd.
 
 ## Validace a chyby
 

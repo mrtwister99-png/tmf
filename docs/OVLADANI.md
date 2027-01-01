@@ -118,6 +118,24 @@ Efekty: **Pruhy, Bubliny, Kolečka, Voda, Mráz, Sníh, Láva, Oheň, Pixely, Ne
 - Posuvníky mění **živý výsledek scény**. Ten se uloží s projektem (`Ctrl+S`); pozice a vzhledy se jím nepřepíšou.
 - `Mezerník` přehraje/pozastaví, `Home` na začátek, `Ctrl+S` uloží, `Esc` vrátí do scény. Přepnutí cíle, materiálu ani efektu nezastaví přehrávání, nepřevine čas a nezmění záběr.
 
+### Pult: F1–F8 a Shift+F1–F8
+
+Prvních **osm skupin** má svou klávesu: `F1` až `F8` rovnou přepnou cíl, bez hledání v seznamu. Číslo klávesy je napsané na tlačítku skupiny, takže je vidět, co je kde. `Shift+F1` až `Shift+F8` nasadí na současný cíl **první až osmý efekt** v tom pořadí, v jakém stojí v mřížce (nejdřív vestavěné, pak shadery projektu). Šipky vlevo/vpravo efekty dál listují.
+
+### Živá jízda (`R` a `P`)
+
+Nahrávka toho, co při hraní děláš s jedním cílem, která se pak přehrává pořád dokola, zatímco hraješ na jiné skupině.
+
+| Klávesa | Co udělá |
+|---|---|
+| `R` | začne nahrávat na vybraném cíli; druhý stisk nahrávání ukončí a rovnou pustí smyčku |
+| `P` | smyčku zastaví nebo znovu pustí |
+| **✖** v panelu | nahrávku zahodí |
+
+Zapisuje se přepnutí efektu, tah posuvníkem, barva i vyvolaná pozice materiálu — a jejich časy. Délka smyčky je doba, po kterou jsi nahrával, takže konec nahrávání trefuj do rytmu. Jedna nahrávka na cíl; nová nahrávka na tomtéž cíli tu starou přepíše. Tlačítko skupiny ukazuje **●** při nahrávání, **▶** když smyčka hraje a **⏸** když jen leží.
+
+Jízda je představení, ne úprava projektu: **zastavení smyčky vrátí cíl do podoby, v jaké byl před nahráváním**, a celá jízda je v historii jeden krok (`Ctrl+Z` ji vrátí celou). Nahrávky se ukládají s projektem, takže se dají nachystat doma. Nejvýš 32 nahrávek, 4096 zásahů a 10 minut na jednu.
+
 ## Pozice materiálu (klávesy 1–9) a vzhledy sestavy (Shift + 1–9)
 
 Jedno pravidlo pro obojí: **vyvolání načte, posuvník mění živý výsledek, uložené přepíše jen Uložit / Aktualizovat.**

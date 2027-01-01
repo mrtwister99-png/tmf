@@ -283,6 +283,37 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
             editor.queue.push(action);
         }
     }
+    // Pult pro hraní: F1–F8 skupina, Shift+F1–F8 efekt, R nahrávka, P smyčka.
+    let pads = [
+        Key::F1,
+        Key::F2,
+        Key::F3,
+        Key::F4,
+        Key::F5,
+        Key::F6,
+        Key::F7,
+        Key::F8,
+    ];
+    for (index, key) in pads.into_iter().enumerate() {
+        if !playing {
+            break;
+        }
+        let slot = index as u8 + 1;
+        if ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, key)) {
+            editor.queue.push(Action::PickEffect(slot));
+        } else if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+            editor.queue.push(Action::PickGroup(slot));
+        }
+    }
+    let ride_keys = [
+        (Key::R, Action::ToggleRecord),
+        (Key::P, Action::ToggleRideLoop),
+    ];
+    for (key, action) in ride_keys {
+        if playing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+            editor.queue.push(action);
+        }
+    }
     for (modifiers, key, action) in table {
         let live = matches!(
             action,

@@ -21,6 +21,7 @@ Desktopový VJ nástroj v Rustu pro promítání vizuálů na prostorové objekt
 - **Monster mód**: vlevo **cíl** (skupina, objekt, nebo sdílený materiál), vpravo **materiál / efekt**. Skupina si vytvoří vlastní kopii materiálu až při první změně; ostatní objekty a stěny s vlastním materiálem zůstanou.
 - **Shaderová dílna**: vlastní WGSL shader pro materiál s náhledem na kostce a vlastními parametry ([návod](docs/SHADEROVA_DILNA.md)).
 - **Reakce na hudbu**: poslech zvuku z počítače nebo ze zvukovky, pásma, kick a tempo; shadery dostanou hudbu ve struktuře `Surface` ([návod](docs/HUDBA.md)).
+- **Pult pro hraní**: `F1`–`F8` přepínají skupinu, `Shift+F1`–`Shift+F8` efekt, `R` nahraje živou jízdu na cíli a `P` ji pustí ve smyčce, zatímco hrajete jinde.
 
 Import modelů a souborů se shadery, cue, sekvence, gamepad a prolínání více projektorů **zatím nejsou** (viz [docs/ROADMAP.md](docs/ROADMAP.md)).
 

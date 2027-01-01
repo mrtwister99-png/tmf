@@ -41,6 +41,12 @@ V editoru (`custom.rs`) je `CustomMaterial`, který v `specialize` dosadí shade
 
 V editoru (`audio.rs`) otevírá `cpal` vstup zvukovky nebo loopback výstupu. Obsluha zvukové karty běží v cizím vlákně a nesmí nic počkat, takže jen sloučí kanály a odloží vzorky do fronty; `Audio::step` je jednou za snímek vybere, spočítá rozbor a výsledek uloží. Do shaderů jde stav jako `audio` v uniformu `CustomUniform`, obal v `core::shader` ho rozbalí do `Surface` (pořadí polí musí sedět na obou stranách). Podrobně v [HUDBA.md](HUDBA.md).
 
+## Živé jízdy
+
+`core::ride` drží nahrávku jednoho cíle jako seznam zásahů s časy (`Change`), ne jako kopie materiálů, takže zůstává malá a v souboru čitelná. Zapisuje ji `Editor::change_target`, kudy tečou všechny zásahy panelu i kláves: porovná materiál před a po a rozdíl uloží (`ride_diff`). Tah posuvníkem přepisuje poslední zásah v témže okamžiku, aby jich nebyly tisíce.
+
+Dvě pravidla drží jízdu oddělenou od úprav projektu: po dobu nahrávání a přehrávání se nezapisuje historie (`commit_history` se vrací prázdná), takže celá jízda je jeden krok Zpět, a `Running::baseline` nese podobu ovládaného materiálu z doby před nahráváním – zastavení smyčky ji vrátí. Smyčky běží v `tick_rides`, nezávisle na animační ose, stejně jako fáze efektů.
+
 ## Scan dílna
 
 `tms_core::scan` je čistý výpočet: maska (`segment`), rekonstrukce průnikem siluet (`pipeline`, rayon) a soubory (`export`). Algoritmus je port z projektu grokko, zobecněný na libovolný azimut a elevaci. Povrch se na rozdíl od předlohy nebere z obsazených voxelů, ale z podepsaných vzdáleností od obrysů (bez schodů); azimut 0 je zepředu, 90 z levé strany diváka, při pohledu shora je předek ve fotce dole.
