@@ -28,6 +28,11 @@ use crate::workshop_ui;
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 const KEY_COLOR: Color32 = Color32::from_rgb(255, 210, 60);
 
+/// Boční panely Monster módu. Jsou ze všech fází s obrazem projektoru
+/// nejširší, takže určují místo pro obraz ve všech (viz [`projector_image`]).
+const STAGE_LEFT: f32 = 270.0;
+const STAGE_RIGHT: f32 = 400.0;
+
 pub fn draw(
     mut contexts: EguiContexts,
     mut editor: ResMut<Editor>,
@@ -84,13 +89,13 @@ pub fn draw(
     if editor.view == View::Monster {
         editor.ensure_target();
         Panel::left("monster-targets")
-            .exact_size(270.0)
+            .exact_size(STAGE_LEFT)
             .show(&mut root, |ui| monster_ui::targets_panel(ui, editor));
         Panel::right("monster-effects")
-            .exact_size(400.0)
+            .exact_size(STAGE_RIGHT)
             .show(&mut root, |ui| monster_ui::effects_panel(ui, editor));
         egui::CentralPanel::default().show(&mut root, |ui| {
-            projector_image(ui, projector_texture, resolution, Sense::hover(), true);
+            projector_image(ui, projector_texture, resolution, Sense::hover());
         });
         confirm_dialog(ctx, editor);
         record_history(ctx, editor);
@@ -175,13 +180,13 @@ fn projector_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resoluti
         );
         ui.weak("Dívej se na krabice, ne na monitor. Fialový kříž svítí i na projektoru.");
         let sense = Sense::click_and_drag();
-        let response = projector_image(ui, texture, resolution, sense, true);
+        let response = projector_image(ui, texture, resolution, sense);
         align_ui::interact(ui, editor, &response);
         return;
     }
     ui.strong("Projekční náhled");
     ui.weak("Co tady zarámuješ, přesně tak uvidíš v Monster módu i na projektoru.");
-    let response = projector_image(ui, texture, resolution, Sense::hover(), true);
+    let response = projector_image(ui, texture, resolution, Sense::hover());
     if editor.output.pattern {
         let resolution = editor.session.project.projector.resolution;
         output::test_pattern(ui.painter(), response.rect, resolution);
@@ -1453,24 +1458,28 @@ pub(crate) fn hit_object(session: &Session, ray: Ray) -> Option<(f32, String)> {
 }
 
 /// Čistý obraz projektoru se zachovaným poměrem stran.
+///
+/// Vodorovně dostane obraz stejné místo ve fázi Projektor, v kameře projektoru
+/// i v Monster módu: rezervují se nejširší boční panely všech tří. Jinak by
+/// obraz při přepnutí poskočil do strany, přestože ukazuje přesně totéž.
 fn projector_image(
     ui: &mut Ui,
     texture: TextureId,
     resolution: UVec2,
     sense: Sense,
-    centered: bool,
 ) -> egui::Response {
     let available = ui.available_size().max(vec2(32.0, 32.0));
     let (area, _) = ui.allocate_exact_size(available, Sense::hover());
+    // Do okraje rámečku se kreslit smí, za ořez panelu ne.
+    let clip = ui.clip_rect();
+    let viewport = ui.ctx().viewport_rect();
+    let left = (viewport.left() + STAGE_LEFT).max(clip.left());
+    let right = (viewport.right() - STAGE_RIGHT).min(clip.right());
+    let stage = Rect::from_x_y_ranges(left..=right.max(left + 32.0), area.y_range());
     // Zbytek plochy jsou okraje mimo výstup.
     let aspect = resolution.x as f32 / resolution.y.max(1) as f32;
-    let width = area.width().min(area.height() * aspect);
-    let size = vec2(width, width / aspect);
-    let image = if centered {
-        Rect::from_center_size(area.center(), size)
-    } else {
-        Rect::from_min_size(area.min, size)
-    };
+    let width = stage.width().min(stage.height() * aspect);
+    let image = Rect::from_center_size(stage.center(), vec2(width, width / aspect));
     let response = ui.interact(image, ui.id().with("projector_image"), sense);
     let painter = ui.painter();
     painter.image(
@@ -1483,7 +1492,8 @@ fn projector_image(
         image,
         0.0,
         Stroke::new(1.0, Color32::from_gray(90)),
-        egui::StrokeKind::Outside,
+        // Obraz smí sahat až k okraji panelu; rámeček uvnitř zůstane vidět.
+        egui::StrokeKind::Inside,
     );
     response
 }
@@ -1495,7 +1505,7 @@ fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UV
         "Létáš, kam se díváš: tažením myší zamiř (i nahoru nebo dolů) a drž obě tlačítka nebo W / šipku nahoru. \
          Kolečko výš a níž · S / šipka dolů vzad · A, D a šipky do stran otáčení · Q, E úkrok · PageUp, PageDown výška · Shift rychleji",
     );
-    let response = projector_image(ui, texture, resolution, Sense::click_and_drag(), false);
+    let response = projector_image(ui, texture, resolution, Sense::click_and_drag());
     let ctx = ui.ctx().clone();
     if editor.confirm.is_some() || ctx.text_edit_focused() {
         return;
