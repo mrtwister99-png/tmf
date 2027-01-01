@@ -23,6 +23,7 @@ use crate::output::{self, Display};
 use crate::scan_mask_editor::Textures;
 use crate::scan_ui;
 use crate::scene::Views;
+use crate::shape_ui;
 use crate::workshop_ui;
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
@@ -173,6 +174,17 @@ fn record_history(ctx: &egui::Context, editor: &mut Editor) {
 }
 
 fn projector_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
+    if editor.shaping.is_some() {
+        ui.colored_label(
+            ACCENT,
+            "ÚPRAVA TVARU – táhni rohy tam, kde jsou na skutečné krabici, Esc = hotovo",
+        );
+        ui.weak("Protější roh zůstává na místě, takže se krabice protáhne. Obrysy svítí i na projektoru.");
+        let sense = Sense::click_and_drag();
+        let response = projector_image(ui, texture, resolution, sense);
+        shape_ui::interact(ui, editor, &response);
+        return;
+    }
     if editor.align.is_some() {
         ui.colored_label(
             ACCENT,
@@ -221,6 +233,9 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
     }
     if editor.align.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         editor.queue.push(Action::ToggleAlign);
+    }
+    if editor.shaping.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        editor.queue.push(Action::ToggleShaping);
     }
     if editor.output.is_live() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::B)) {
         editor.queue.push(Action::ToggleBlackout);
@@ -466,6 +481,8 @@ fn output_settings(ui: &mut Ui, editor: &mut Editor) {
     .on_hover_text("Zaostři a vyrovnej projektor: čtverce mají být čtverce");
     ui.add_space(4.0);
     align_ui::panel(ui, editor);
+    ui.add_space(4.0);
+    shape_ui::panel(ui, editor);
     ui.separator();
 }
 

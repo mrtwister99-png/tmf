@@ -158,7 +158,7 @@ pub fn interact(ui: &mut Ui, editor: &mut Editor, response: &egui::Response) {
 }
 
 /// Při jemném tažení se kurzor od bodu vzdálí; čára ukáže, co se táhne.
-fn magnifier_hint(painter: &egui::Painter, cursor: Pos2, at: Pos2) {
+pub(crate) fn magnifier_hint(painter: &egui::Painter, cursor: Pos2, at: Pos2) {
     if cursor.distance(at) > GRAB {
         painter.line_segment([cursor, at], Stroke::new(1.0, SELECTED));
     }

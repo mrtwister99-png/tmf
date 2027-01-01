@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use glam::{Quat, Vec2, Vec3};
+use tms_core::align::project_point;
 use tms_core::camera::{
-    Fly, Orbit, WORK_FOV_Y_DEG, fly, lift, look, ray_cube, ray_object, view_ray,
+    Fly, Orbit, WORK_FOV_Y_DEG, drag_point, fly, lift, look, ray_cube, ray_object, view_ray,
 };
 use tms_core::material::{DENSITY, SPEED, WIDTH};
 use tms_core::math::{Pose, quat_from_deg};
@@ -1560,4 +1561,71 @@ fn work_camera_stands_where_the_projector_does() {
     p.rotation_deg = [0.0, 180.0, 0.0];
     p.position = [0.0, 1.0, -5.0];
     assert!(Orbit::from_projector(&p, focus).distance > 0.0);
+}
+
+#[test]
+fn dragging_a_corner_stretches_the_whole_shape() {
+    let mut session = Session::default();
+    // Pootočená a nestejně velká krabice: ukáže se práce s osami objektu.
+    session.project.object_mut(TOP_RIGHT).unwrap().base = Xform {
+        position: [1.0, 2.0, 0.5],
+        rotation_deg: [0.0, 40.0, 0.0],
+        scale: [1.0, 0.8, 1.2],
+    };
+    let at = |session: &Session, local: Vec3| {
+        let object = session.project.object(TOP_RIGHT).unwrap();
+        let pose = session.displayed_pose(object);
+        pose.position + pose.rotation * (pose.scale * local)
+    };
+    let corner = Vec3::new(0.5, -0.5, 0.5);
+    let far = at(&session, -corner);
+    let held = at(&session, corner);
+    let delta = Vec3::new(0.3, -0.2, 0.1);
+    assert!(session.stretch_object(TOP_RIGHT, corner, delta));
+    // Tažený roh je přesně tam, kam se táhlo, protější zůstal na místě.
+    assert!(close(at(&session, corner), held + delta));
+    assert!(close(at(&session, -corner), far));
+    // Změnil se rozměr, ne jen poloha.
+    let scale = session.project.object(TOP_RIGHT).unwrap().base.scale;
+    assert!(
+        scale
+            .iter()
+            .zip([1.0, 0.8, 1.2])
+            .any(|(a, b)| (a - b).abs() > 0.01)
+    );
+
+    // Bod uprostřed osy (bok válce) tou osou nehýbe.
+    let side = Vec3::new(0.5, -0.5, 0.0);
+    session.stretch_object(TOP_RIGHT, side, Vec3::new(0.0, 0.0, 0.4));
+    assert_eq!(
+        session.project.object(TOP_RIGHT).unwrap().base.scale[2],
+        scale[2]
+    );
+    // Bez posunu se nemění nic.
+    assert!(!session.stretch_object(TOP_RIGHT, corner, Vec3::ZERO));
+
+    // Tažení přes sebe tvar nepřevrátí ani nesmrskne na nulu.
+    session.stretch_object(TOP_RIGHT, corner, Vec3::splat(-100.0));
+    let scale = session.project.object(TOP_RIGHT).unwrap().base.scale;
+    assert!(scale.iter().all(|s| *s > 0.0), "{scale:?}");
+    assert!(session.project.validate().is_ok());
+}
+
+#[test]
+fn dragging_in_the_picture_keeps_the_depth() {
+    let p = Project::default().projector;
+    let eye = Vec3::from_array(p.position);
+    let forward = quat_from_deg(p.rotation_deg) * Vec3::NEG_Z;
+    let world = Vec3::new(0.52, 1.5, 0.5);
+    let place = project_point(&p, world).unwrap();
+    // Na stejné místo v obraze bod nehýbe.
+    assert!(close(drag_point(&p, world, place).unwrap(), world));
+    let wanted = place + Vec2::new(0.1, 0.05);
+    let moved = drag_point(&p, world, wanted).unwrap();
+    // Bod leží ve stejné hloubce a promítne se tam, kam se táhl.
+    let depth = |point: Vec3| (point - eye).dot(forward);
+    assert!((depth(moved) - depth(world)).abs() < 1e-4);
+    assert!(project_point(&p, moved).unwrap().abs_diff_eq(wanted, 1e-4));
+    // Bod za projektorem se táhnout nedá.
+    assert!(drag_point(&p, eye - forward, place).is_none());
 }

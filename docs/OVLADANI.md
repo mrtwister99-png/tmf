@@ -215,6 +215,12 @@ Tlačítko **Vstoupit do kamery** ve fázi Projektor umožní projektor řídit 
 
 Létá se tam, kam se díváte: zamiřte myší vzhůru a držte obě tlačítka (nebo `W`) – stoupáte; zamiřte dolů – klesáte. Při vodorovném pohledu zůstává výška stejná. Úkrok `Q` / `E` je vždy vodorovný. Projektor lze dostat i pod podlahu. Změny se ukládají do projektu (poloha projektoru není animovaná). **Výchozí poloha projektoru** vrátí tovární nastavení.
 
+### Úprava tvaru krabic
+
+Tlačítko **Upravit tvar krabic** ve fázi Projektor ukáže v náhledu modré kroužky na rozích všech předmětů. Tažením za roh se celý tvar protáhne a protější roh zůstane na místě, takže se krabice v programu dá dotáhnout na rozměr té skutečné bez měření metrem. U vybraného rohu se píše jméno krabice a její rozměry v centimetrech; šipky posunou o pixel, se `Shift`em o deset, tažení se `Shift`em je jemné, `Ctrl+Z` vrací a `Esc` končí.
+
+Mění se **Rozměry** a **Poloha** krabice z fáze 1, nikoli projektor a nikoli animace – ta se po dobu úpravy vypne, aby krabice stály v základní poloze. Hloubku z jednoho pohledu poznat nelze, roh se proto posouvá v rovině obrazu. Podrobně v [PROJEKTOR.md](PROJEKTOR.md).
+
 ## Soubory
 
 - **Uložit** zapíše do aktuálního souboru; u nového projektu se zeptá na místo.

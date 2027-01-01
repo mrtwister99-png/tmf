@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use glam::Vec3;
+
 use crate::draft::Draft;
 use crate::look::{Appearance, LOOK_SLOTS, Look, Surface};
 use crate::material::{Effect, Face, Material, PALETTE, SPEED};
-use crate::math::{Pose, Xform};
+use crate::math::{Pose, Xform, quat_from_deg};
 use crate::project::{
     Group, MAX_DURATION_S, MAX_GROUPS, MAX_MATERIALS, MAX_MESHES, MAX_OBJECTS, MAX_POSITION,
     MAX_ROTATION_DEG, MAX_SCALE, MAX_SHADERS, MIN_DURATION_S, MIN_SCALE, Object, Project,
@@ -1742,6 +1744,39 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Tažení za roh v projekčním náhledu: protější roh zůstane na místě
+    /// a tvar se protáhne. `corner` je roh v souřadnicích objektu (složky
+    /// −0,5…0,5), `delta` posun rohu ve světě v metrech. Mění základní
+    /// (fyzickou) polohu, ne animaci: rovná se podle skutečné krabice.
+    /// Vrací `true`, když se rozměr opravdu změnil.
+    pub fn stretch_object(&mut self, id: &str, corner: Vec3, delta: Vec3) -> bool {
+        let Some(object) = self.project.object_mut(id) else {
+            return false;
+        };
+        let base = &mut object.base;
+        let rotation = quat_from_deg(base.rotation_deg);
+        let local = rotation.inverse() * delta;
+        let scale = Vec3::from_array(base.scale);
+        let mut stretched = scale;
+        for axis in 0..3 {
+            // Roh uprostřed osy (třeba bok válce) tou osou nehýbe.
+            if corner[axis].abs() > 1e-6 {
+                let step = local[axis] / (2.0 * corner[axis]);
+                stretched[axis] = (scale[axis] + step).clamp(MIN_SCALE, MAX_SCALE);
+            }
+        }
+        if stretched == scale {
+            return false;
+        }
+        // Posun dorovná protější roh zpět na jeho místo.
+        let position = Vec3::from_array(base.position) + rotation * ((scale - stretched) * -corner);
+        base.scale = stretched.to_array();
+        base.position = position
+            .clamp(Vec3::splat(-MAX_POSITION), Vec3::splat(MAX_POSITION))
+            .to_array();
+        true
     }
 
     pub fn has_draft(&self, id: &str) -> bool {

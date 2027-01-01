@@ -13,6 +13,7 @@ use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape
 use crate::looks_ui::{LookPanel, effect_choices};
 use crate::output::{Display, Output, Place as OutputPlace};
 use crate::scan::{ExportKind, ScanShop};
+use crate::shape_ui::Shaping;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -47,6 +48,8 @@ pub enum Action {
     ToggleBlackout,
     /// Zapne nebo ukončí srovnávání podle rohů.
     ToggleAlign,
+    /// Zapne nebo ukončí úpravu tvaru tažením za rohy v náhledu.
+    ToggleShaping,
     SetView(View),
     /// Vyvolá pozici právě ovládaného materiálu (cíle).
     RecallPreset(u8),
@@ -198,6 +201,8 @@ pub struct Editor {
     pub output: Output,
     /// Probíhající srovnávání podle rohů.
     pub align: Option<Alignment>,
+    /// Probíhající úprava tvaru tažením za rohy v náhledu.
+    pub shaping: Option<Shaping>,
     /// Cíl hraní v Monster módu; nezávislý na výběru ve scéně.
     pub target: Option<Target>,
     pub materials: MaterialPanel,
@@ -595,6 +600,7 @@ impl Editor {
             }
             Action::ToggleProjectorControl => {
                 self.end_align();
+                self.end_shaping();
                 self.flying = !self.flying;
             }
             Action::StartOutput => match self.output.start() {
@@ -617,10 +623,27 @@ impl Editor {
             }
             Action::StopOutput => self.output.wanted = None,
             Action::ToggleBlackout => self.output.blackout = !self.output.blackout,
+            Action::ToggleShaping => {
+                if self.shaping.take().is_some() {
+                    self.session.set_preview(true);
+                } else {
+                    self.end_align();
+                    self.flying = false;
+                    self.output.pattern = false;
+                    // Skutečné krabice stojí v základní poloze.
+                    self.session.set_preview(false);
+                    self.shaping = Some(Shaping::default());
+                    self.info(
+                        "Chyť v náhledu roh krabice a táhni ho tam, kde je roh té skutečné. \
+                         Protější roh zůstane na místě.",
+                    );
+                }
+            }
             Action::ToggleAlign => {
                 if self.align.is_some() {
                     self.end_align();
                 } else {
+                    self.end_shaping();
                     self.flying = false;
                     self.output.pattern = false;
                     // Skutečné krabice stojí v základní poloze.
@@ -638,6 +661,7 @@ impl Editor {
                     return false;
                 }
                 self.end_align();
+                self.end_shaping();
                 // Projektor i Monster ukazují totéž: animaci v čase.
                 if matches!(view, View::Projector | View::Monster) {
                     self.session.set_mode(Mode::Animation);
@@ -775,12 +799,13 @@ impl Editor {
                     }
                 }
             }
-            Action::Undo if self.view == View::Projector => {
+            // Při úpravě tvaru se mění krabice, takže musí jít vrátit i ty.
+            Action::Undo if self.view == View::Projector && self.shaping.is_none() => {
                 if !self.session.undo_projector() {
                     self.info("Ve fázi Projektor jde vrátit jen změny projektoru.");
                 }
             }
-            Action::Redo if self.view == View::Projector => {
+            Action::Redo if self.view == View::Projector && self.shaping.is_none() => {
                 if !self.session.redo_projector() {
                     self.info("Ve fázi Projektor jde zopakovat jen změny projektoru.");
                 }
@@ -837,6 +862,12 @@ impl Editor {
         }
     }
 
+    fn end_shaping(&mut self) {
+        if self.shaping.take().is_some() {
+            self.session.set_preview(true);
+        }
+    }
+
     fn jump_to_key(&mut self, forward: bool) {
         let now = self.session.time();
         let mut times = self.session.selection_key_times().into_iter();
@@ -883,9 +914,10 @@ pub fn allowed(view: View, action: Action) -> bool {
         Action::RecallPreset(_) | Action::SavePreset(_) | Action::DeletePreset(_) => {
             matches!(view, View::Work | View::Monster)
         }
-        Action::ResetProjector | Action::ToggleProjectorControl | Action::ToggleAlign => {
-            view == View::Projector
-        }
+        Action::ResetProjector
+        | Action::ToggleProjectorControl
+        | Action::ToggleAlign
+        | Action::ToggleShaping => view == View::Projector,
         Action::StepTarget(_) | Action::StepEffect(_) => view == View::Monster,
         _ => true,
     }

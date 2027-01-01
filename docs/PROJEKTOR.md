@@ -15,8 +15,9 @@
    - Nestane-li se nic, dej ve fázi **2 · Projektor** tlačítko **Hledat znovu**: napíše, které displeje vidí. Nezáleží na tom, který z nich mají Windows jako hlavní – program pozná ten, na kterém stojí okno editoru, a svítí na ten druhý.
 4. Klikni na **Pustit na projektor**. Rozlišení se převezme z projektoru.
 5. Ve fázi **2 · Projektor** zapni **Testovací obrazec**: oranžový rámeček má být vidět celý a čtverce mají být čtverce.
-6. Klikni na **Srovnat podle rohů** (viz níže). Pak `Ctrl+S`.
-7. **3 · Monster mód** a hraj.
+6. Klikni na **Srovnat podle rohů** (viz níže).
+7. Přetéká-li obraz přes hranu krabice, dotáhni její rozměr přes **Upravit tvar krabic** (viz níže). Pak `Ctrl+S`.
+8. **3 · Monster mód** a hraj.
 
 ## Srovnání podle rohů
 
@@ -36,9 +37,30 @@ V náhledu jsou bílé tečky na rozích, na které projektor vidí. Projektor z
 
 Klikat jde i na plochu mimo rohy: hodí se na válec, kouli nebo sken, kde si na skutečném předmětu uděláš tužkou značku.
 
-Když panel píše, že si **body odporují**, nesedí většinou rozměry nebo rozestavení krabic, případně je některý bod na špatném rohu.
+Když panel píše, že si **body odporují**, nesedí většinou rozměry nebo rozestavení krabic, případně je některý bod na špatném rohu. Rozměry sprav **Úpravou tvaru krabic** níže.
 
 Je-li obraz na začátku úplně mimo, nejdřív ho zhruba nastav přes **Vstoupit do kamery**.
+
+## Úprava tvaru krabic
+
+Svítí-li projektor správně, ale obraz přesahuje přes hranu krabice nebo k ní nedosahuje, nesedí rozměr krabice v programu se skutečností. **Upravit tvar krabic** ve fázi **2 · Projektor** to spraví bez měření metrem. V náhledu se objeví modré kroužky na rozích všech předmětů a projektor kreslí zelené hrany.
+
+1. Chyť kroužek na rohu a táhni ho tam, kde je roh skutečné krabice.
+2. Protější roh zůstane na místě, takže se krabice protáhne. U vybraného rohu se píše její jméno a rozměry v centimetrech.
+3. Postupuj po dalších rozích, dokud zelené hrany nesedí na skutečné krabici.
+4. **Hotovo** nebo `Esc`.
+
+| Akce | Ovládání |
+|---|---|
+| Posun o 1 pixel / o 10 pixelů | šipky / `Shift` + šipky |
+| Jemné tažení | `Shift` při tažení |
+| Vrátit krok | `Ctrl+Z` |
+
+Mění se **Rozměry** a **Poloha** krabice z fáze 1, ne projektor a ne animace; ta se po dobu úpravy vypne, aby krabice stály v základní poloze.
+
+Hloubku z jednoho pohledu poznat nelze, roh se proto posouvá v rovině obrazu – do stran a nahoru dolů. Na obrysu to nepoznáš, protože projektor se dívá stejně jako náhled. Stojí-li ale krabice jinak daleko, než program myslí, vzor po ní poleze jinak; vzdálenost spraví srovnání podle rohů nebo ručně **Poloha** ve fázi 1.
+
+Srovnání podle rohů a úprava tvaru dělají opak: srovnání hýbe **projektorem**, aby trefil skutečnost, úprava tvaru hýbe **krabicí**, aby skutečnosti odpovídala. Má-li krabice špatný rozměr, samotné srovnání ji celou nikdy netrefí.
 
 ## Při hraní
 

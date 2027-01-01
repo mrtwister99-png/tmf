@@ -526,7 +526,8 @@ fn sphere_mesh() -> Mesh {
 
 /// Hrany předmětů v obraze projektoru, dokud se srovnává.
 pub fn draw_projector_edges(editor: Res<Editor>, mut gizmos: Gizmos<ProjectorEdges>) {
-    if editor.align.is_none() {
+    // Obrysy pomáhají srovnávat i tvarovat; jinak do obrazu nepatří.
+    if editor.align.is_none() && editor.shaping.is_none() {
         return;
     }
     let color = Color::srgb(0.1, 0.9, 0.35);

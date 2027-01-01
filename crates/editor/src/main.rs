@@ -13,6 +13,7 @@ mod scan_mask_editor;
 mod scan_scene;
 mod scan_ui;
 mod scene;
+mod shape_ui;
 mod ui;
 mod workshop_ui;
 

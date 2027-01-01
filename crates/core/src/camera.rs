@@ -178,6 +178,18 @@ pub fn projector_ray(p: &Projector, ndc: Vec2) -> Ray {
     )
 }
 
+/// Kam se dostane bod `world`, když ho v obraze projektoru přetáhneme na
+/// `ndc`. Zůstává ve stejné hloubce, tedy v rovině rovnoběžné s obrazem;
+/// hloubku z jednoho pohledu poznat nelze. `None`, leží-li bod za
+/// projektorem nebo míří-li paprsek mimo.
+pub fn drag_point(p: &Projector, world: Vec3, ndc: Vec2) -> Option<Vec3> {
+    let ray = projector_ray(p, ndc);
+    let forward = quat_from_deg(p.rotation_deg) * Vec3::NEG_Z;
+    let depth = (world - ray.origin).dot(forward);
+    let along = ray.direction.dot(forward);
+    (depth > 1e-3 && along > 1e-3).then(|| ray.origin + ray.direction * (depth / along))
+}
+
 /// Vzdálenost k průsečíku s krychlí o hraně 1 transformovanou pózou.
 pub fn ray_cube(ray: Ray, pose: &Pose) -> Option<f32> {
     // Paprsek převedený do lokálních souřadnic krychle; parametr t se nemění.
