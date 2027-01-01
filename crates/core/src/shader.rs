@@ -77,7 +77,7 @@ fn error(line: impl Into<Option<usize>>, message: impl Into<String>) -> ShaderEr
 }
 
 /// Šablony pro „Nový ze šablony“: (název, zdroj).
-pub const TEMPLATES: [(&str, &str); 15] = [
+pub const TEMPLATES: [(&str, &str); 16] = [
     ("Pásy", include_str!("templates/pasy.wgsl")),
     ("Pruhy", include_str!("templates/pruhy.wgsl")),
     ("Bubliny", include_str!("templates/bubliny.wgsl")),
@@ -93,6 +93,7 @@ pub const TEMPLATES: [(&str, &str); 15] = [
     ("Matný", include_str!("templates/matny.wgsl")),
     ("Beton", include_str!("templates/beton.wgsl")),
     ("Kaleidoskop", include_str!("templates/kaleidoskop.wgsl")),
+    ("Zvuk", include_str!("templates/zvuk.wgsl")),
 ];
 
 /// Krok šipky: zhruba čtyřicetina rozsahu zaokrouhlená na 1, 2 nebo 5.
@@ -272,6 +273,8 @@ struct TmsData {
     rest: mat4x4<f32>,
     // Směr vzhůru v osách objektu.
     up: vec4<f32>,
+    // Hudba; rozbalená ve `Surface`, pro všechny stěny stejná.
+    audio: array<vec4<f32>, 3>,
 }
 @group(GROUP) @binding(0) var<uniform> tms_data: TmsData;
 
@@ -295,6 +298,24 @@ struct Surface {
     // které se řídí tíhou (sníh, oheň).
     world: vec3<f32>,
     up: vec3<f32>,
+    // Hudba: všechno 0 až 1 a nula, když nic nehraje. Podrobně v HUDBA.md.
+    // Celková hlasitost.
+    level: f32,
+    // Pásma: kick a sub, linka a perkuse, hihaty.
+    bass: f32,
+    mid: f32,
+    treb: f32,
+    // Náraz při kicku: skočí na 1 a rychle spadne.
+    kick: f32,
+    // Fáze beatu a celého taktu (čtyři beaty); běží plynule i mezi kicky.
+    beat: f32,
+    takt: f32,
+    // Jak moc se zvuk právě mění – na projíždějící filtr.
+    flux: f32,
+    // Pomalý průměr hlasitosti: pozná breakdown od dropu.
+    energie: f32,
+    // Odhadnuté tempo (není 0 až 1).
+    bpm: f32,
 }
 
 fn band(field: f32, width: f32) -> f32 {
@@ -405,6 +426,16 @@ fn fragment(in: TmsVertex) -> @location(0) vec4<f32> {{
         local,
         in.world_position.xyz,
         tms_data.up.xyz,
+        tms_data.audio[0].x,
+        tms_data.audio[0].y,
+        tms_data.audio[0].z,
+        tms_data.audio[0].w,
+        tms_data.audio[1].x,
+        tms_data.audio[1].y,
+        tms_data.audio[1].z,
+        tms_data.audio[1].w,
+        tms_data.audio[2].x,
+        tms_data.audio[2].y,
     );
     let color = shade(surface, Params({}));
     return vec4<f32>(color, 1.0);

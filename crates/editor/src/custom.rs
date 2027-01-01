@@ -15,6 +15,7 @@ use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::shader::{Shader, ShaderRef};
+use tms_core::audio::AudioState;
 use tms_core::math::quat_from_deg;
 use tms_core::shader::{self, Compiled};
 use tms_core::{Face, Mapping, Object, Session, Shape};
@@ -39,6 +40,19 @@ pub struct CustomUniform {
     faces: [CustomFace; 6],
     rest: Mat4,
     up: Vec4,
+    /// Hudba pro všechny stěny: hlasitost, pásma, kick, fáze, flux, energie
+    /// a tempo. Pořadí hlídá obal shaderu v jádře ([`audio_uniform`]).
+    audio: [Vec4; 3],
+}
+
+/// Rozbor hudby zabalený do uniformu. Sestava musí sedět na `Surface`
+/// v [`tms_core::shader`].
+fn audio_uniform(state: &AudioState) -> [Vec4; 3] {
+    [
+        Vec4::new(state.level, state.bass, state.mid, state.treb),
+        Vec4::new(state.kick, state.beat, state.bar, state.flux),
+        Vec4::new(state.energy, state.bpm, 0.0, 0.0),
+    ]
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -196,6 +210,7 @@ fn object_layers(
 ) -> Vec<(u128, CustomUniform)> {
     let session = &editor.session;
     let (rest, up) = placement(session, object);
+    let audio = audio_uniform(&editor.audio.state());
     let mut layers: Vec<(u128, CustomUniform)> = Vec::new();
     for face in Face::ALL {
         let Some(material) = object
@@ -241,6 +256,7 @@ fn object_layers(
                     CustomUniform {
                         rest,
                         up,
+                        audio,
                         ..default()
                     },
                 ));
@@ -275,6 +291,7 @@ fn preview_layer(
         faces: [face; 6],
         rest: transform.to_matrix(),
         up: (transform.rotation.inverse() * Vec3::Y).extend(0.0),
+        audio: audio_uniform(&editor.audio.state()),
     };
     Some((key, data, transform))
 }
@@ -355,6 +372,7 @@ fn dex_layers(
                 faces: [face; 6],
                 rest: transform.to_matrix(),
                 up: (rotation.inverse() * Vec3::Y).extend(0.0),
+                audio: audio_uniform(&editor.audio.state()),
             },
             transform,
         });

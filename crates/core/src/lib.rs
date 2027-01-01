@@ -2,6 +2,7 @@
 //! čtení a zápis souboru, kamery a výběr paprskem.
 
 pub mod align;
+pub mod audio;
 pub mod camera;
 pub mod draft;
 pub mod look;
@@ -16,6 +17,7 @@ pub mod target;
 pub mod timeline;
 
 pub use align::Alignment;
+pub use audio::{Analyzer, AudioState, Genre};
 pub use draft::Draft;
 pub use look::{Appearance, Look, Surface};
 pub use material::{Effect, Face, Mapping, Material, ParamDef, Preset};

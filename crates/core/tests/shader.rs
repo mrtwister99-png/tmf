@@ -360,3 +360,17 @@ fn more_shader_files_go_into_effects_at_once() {
     assert!(s.undo());
     assert_eq!(s.project.shaders.len(), before);
 }
+
+#[test]
+fn a_shader_sees_the_music() {
+    let source = "\
+//! param x \"X\" 0 1 0.5
+fn shade(s: Surface, p: Params) -> vec3<f32> {
+    let hudba = s.level + s.bass + s.mid + s.treb + s.kick
+        + s.beat + s.takt + s.flux + s.energie + s.bpm * 0.001;
+    return vec3<f32>(hudba * p.x);
+}
+";
+    let compiled = shader::compile(source).expect("shader, co sahá na hudbu, se má přeložit");
+    assert!(compiled.module.contains("tms_data.audio"));
+}

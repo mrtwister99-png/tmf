@@ -2,6 +2,8 @@
 
 mod actions;
 mod align_ui;
+mod audio;
+mod audio_ui;
 mod custom;
 mod dex_ui;
 mod effect;

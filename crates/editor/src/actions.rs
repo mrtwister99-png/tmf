@@ -10,6 +10,7 @@ use tms_core::camera::Orbit;
 use tms_core::shader::MAX_SOURCE_BYTES;
 use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape, Target};
 
+use crate::audio::Audio;
 use crate::dex_ui::Dex;
 use crate::looks_ui::{LookPanel, effect_choices};
 use crate::output::{Display, Output, Place as OutputPlace};
@@ -208,6 +209,8 @@ pub struct Editor {
     pub shaping: Option<Shaping>,
     /// Shaderdex: přehled efektů s živou ukázkou v pravém panelu.
     pub dex: Dex,
+    /// Poslech hudby a její rozbor pro shadery.
+    pub audio: Audio,
     /// Cíl hraní v Monster módu; nezávislý na výběru ve scéně.
     pub target: Option<Target>,
     pub materials: MaterialPanel,
@@ -995,6 +998,8 @@ pub fn playback(time: Res<Time>, mut editor: ResMut<Editor>) {
         workshop.tick(time.delta_secs_f64());
     }
     editor.dex.tick(time.delta_secs_f64());
+    // Rozbor hudby jednou za snímek; shadery si pak vezmou poslední stav.
+    editor.audio.step(time.delta_secs_f64());
 }
 
 #[cfg(test)]

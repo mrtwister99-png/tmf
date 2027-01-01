@@ -7,6 +7,7 @@ use bevy_egui::egui::{self, Color32, RichText, Slider, Ui, vec2};
 use tms_core::{Session, Target};
 
 use crate::actions::{Action, Editor, View};
+use crate::audio_ui;
 use crate::looks_ui::{effect_grid, looks_bar, preset_bar};
 use crate::ui::{stepped, wheel_value};
 
@@ -188,6 +189,11 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
         });
     });
     ui.separator();
+    // Měřáky hudby: při hraní má být na první pohled vidět, že se chytá beat.
+    if editor.audio.listening() {
+        audio_ui::meters(ui, editor, false);
+        ui.separator();
+    }
     let Some(target) = editor.target.clone() else {
         ui.label("V projektu není nic, na co hrát.");
         return;

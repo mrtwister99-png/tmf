@@ -17,6 +17,7 @@ use tms_core::{Mode, Object, Session, Shape};
 
 use crate::actions::{Action, Editor, Rename, RenameTarget, View, allowed};
 use crate::align_ui;
+use crate::audio_ui;
 use crate::dex_ui;
 use crate::material_ui::material_tab;
 use crate::monster_ui;
@@ -148,6 +149,8 @@ pub fn draw(
         .exact_size(300.0)
         .show(&mut root, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
+                audio_ui::panel(ui, editor);
+                ui.separator();
                 dex_ui::panel(ui, editor, preview_texture);
                 ui.separator();
                 ui.strong("Materiály a stěny");
