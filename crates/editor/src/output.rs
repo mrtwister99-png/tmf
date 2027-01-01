@@ -8,7 +8,8 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{
     CursorOptions, Monitor, MonitorSelection, OnMonitor, PresentMode, PrimaryMonitor,
-    PrimaryWindow, WindowCloseRequested, WindowLevel, WindowMode, WindowRef, WindowResolution,
+    PrimaryWindow, WindowCloseRequested, WindowLevel, WindowMode, WindowPosition, WindowRef,
+    WindowResolution,
 };
 use bevy::winit::WinitSettings;
 use bevy_egui::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, vec2};
@@ -75,7 +76,32 @@ pub struct Output {
     pub fit: bool,
 }
 
+/// Rada, když program projektor nevidí. Nejčastější důvod je režim
+/// zobrazení: v Duplikovat hlásí Windows jediný displej.
+pub const CONNECT_HINT: &str = "Projektor zapni, připoj kabelem a stiskni Win+P → Rozšířit. \
+     V režimu Duplikovat nebo Jen obrazovka počítače hlásí Windows jediný displej \
+     a program nemá kam svítit.";
+
 impl Output {
+    /// Co program o displejích ví; do hlášky, když projektor nevidí.
+    pub fn seen(&self) -> String {
+        if self.displays.is_empty() {
+            return "Nevidím zatím žádný displej.".to_owned();
+        }
+        let list: Vec<String> = self
+            .displays
+            .iter()
+            .map(|d| {
+                if d.editor {
+                    format!("{} (tento počítač)", d.label())
+                } else {
+                    d.label()
+                }
+            })
+            .collect();
+        format!("Vidím: {}", list.join(" · "))
+    }
+
     /// Displej, na který půjde obraz.
     pub fn target(&self) -> Option<&Display> {
         let mut free = self.displays.iter().filter(|d| !d.editor);
@@ -89,7 +115,7 @@ impl Output {
 
     pub fn start(&mut self) -> Result<String, &'static str> {
         let Some(display) = self.target() else {
-            return Err("Projektor není vidět. Připoj ho, zapni a stiskni Win+P a vyber Rozšířit.");
+            return Err(CONNECT_HINT);
         };
         let (name, label) = (display.name.clone(), display.label());
         self.wanted = Some(Place::Display(name));
@@ -100,6 +126,20 @@ impl Output {
 }
 
 type Monitors<'w, 's> = Query<'w, 's, (Entity, &'static Monitor, Has<PrimaryMonitor>)>;
+
+/// Displej, na kterém leží střed okna editoru.
+fn editor_display(window: &Window, monitors: &Monitors) -> Option<Entity> {
+    let WindowPosition::At(corner) = window.position else {
+        return None;
+    };
+    let middle = corner + (window.physical_size() / 2).as_ivec2();
+    monitors.iter().find_map(|(entity, monitor, _)| {
+        let min = monitor.physical_position;
+        let max = min + monitor.physical_size().as_ivec2();
+        let inside = (min.x..max.x).contains(&middle.x) && (min.y..max.y).contains(&middle.y);
+        inside.then_some(entity)
+    })
+}
 
 type OnlyOutput = (With<OutputWindow>, Without<PrimaryWindow>);
 
@@ -117,7 +157,12 @@ pub fn sync(
     mut started: Local<bool>,
 ) {
     let editor = &mut *editor;
-    let home = main.1.map(|m| m.0);
+    // Kde okno editoru stojí. Podle „hlavního“ displeje Windows to poznat
+    // nelze: hlavní může být i projektor.
+    let home = main
+        .1
+        .map(|m| m.0)
+        .or_else(|| editor_display(&main.0, &monitors));
     let mut displays: Vec<Display> = monitors
         .iter()
         .map(|(entity, monitor, primary)| Display {

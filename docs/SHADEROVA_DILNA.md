@@ -29,6 +29,8 @@ Když se text od náhledu liší, píše to náhled oranžově a **Použít na m
 
 **📂 Otevřít soubor** načte kód ze souboru `.wgsl` nebo `.txt` (UTF-8, do 32 kB) jako nový shader se jménem souboru. Nahradí text v editoru; scéna se změní až po **Použít na materiál**. Soubor musí být napsaný pro dílnu (funkce `shade`, viz níže), cizí shadery (například ze Shadertoy) se musí přepsat. Soubor s chybou se otevře také, chyba je vidět dole.
 
+**📂 Přidat soubory do efektů** vezme i víc souborů najednou (v dialogu je označte `Ctrl` nebo `Shift`) a každý přidá do seznamu efektů pod jménem souboru. Kód v editoru, dílna ani scéna se nemění a projdou jen soubory, které se přeloží; u ostatních zpráva říká, co jim je. Soubor se stejným kódem, jaký už v efektech je, se přeskočí, takže jde stejnou složku přidat znovu jen kvůli novým souborům. Celá dávka je jeden krok `Ctrl+Z`. Totéž tlačítko je ve fázi 1 v panelu **Materiály a stěny**, takže dílnu kvůli tomu otevírat nemusíte.
+
 **➕ Přidat efekt** uloží vyzkoušený shader do seznamu efektů (Monster mód i panel materiálu) a scénu nechá být. Vždy vznikne nová položka; se stejným jménem dostane číslo. Do seznamu jde kód, ne polohy posuvníků z dílny: po nasazení platí výchozí hodnoty z řádků `//! param` (nebo hodnoty, které materiál se stejnými jmény už má). Ukládá se s projektem.
 
 Odchod s nepoužitým návrhem se zeptá **Vrátit se do dílny / Zahodit změny**. Nepoužitý návrh se do projektu neukládá.
@@ -69,7 +71,7 @@ Parametr jménem `speed` je zvláštní: nasčítává se do `s.phase`, takže z
 
 ### Doplněné posuvníky
 
-Shader, který nemá žádný vlastní posuvník kromě rychlosti a žádnou barvu (typicky export odjinud), dostane automaticky **Velikost vzoru, Otočení, Posun do strany, Posun nahoru, Odstín barev, Sytost** a **Jas**. Děje se to při **Otevřít soubor**, **Přidat efekt** a při otevření projektu; ve výchozí poloze vypadá efekt stejně. Kód se doplní na konec (původní `shade` se přejmenuje na `shade_base`). Velikost, otočení a posun mění `s.uv`, `s.pos` a `s.local`. Vlastní konstanty uvnitř cizího kódu se za posuvníky nehledají – chcete-li je ovládat, přepište je na `//! param`.
+Shader, který nemá žádný vlastní posuvník kromě rychlosti a žádnou barvu (typicky export odjinud), dostane automaticky **Velikost vzoru, Otočení, Posun do strany, Posun nahoru, Odstín barev, Sytost** a **Jas**. Děje se to při **Otevřít soubor**, **Přidat soubory do efektů**, **Přidat efekt** a při otevření projektu; ve výchozí poloze vypadá efekt stejně. Kód se doplní na konec (původní `shade` se přejmenuje na `shade_base`). Velikost, otočení a posun mění `s.uv`, `s.pos` a `s.local`. Vlastní konstanty uvnitř cizího kódu se za posuvníky nehledají – chcete-li je ovládat, přepište je na `//! param`.
 
 ### Vstupy
 

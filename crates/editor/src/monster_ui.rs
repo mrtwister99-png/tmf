@@ -8,6 +8,7 @@ use tms_core::{Session, Target};
 
 use crate::actions::{Action, Editor, View};
 use crate::looks_ui::{effect_grid, looks_bar, preset_bar};
+use crate::ui::{stepped, wheel_value};
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 const TARGET: Color32 = Color32::from_rgb(90, 210, 130);
@@ -186,14 +187,6 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
             }
         });
     });
-    if let Some(status) = &editor.status {
-        let color = if status.is_error {
-            Color32::from_rgb(255, 110, 100)
-        } else {
-            ui.visuals().weak_text_color()
-        };
-        ui.colored_label(color, &status.text);
-    }
     ui.separator();
     let Some(target) = editor.target.clone() else {
         ui.label("V projektu není nic, na co hrát.");
@@ -263,7 +256,7 @@ fn material(ui: &mut Ui, editor: &mut Editor) {
 
     egui::CollapsingHeader::new("Vzhledy celé sestavy (Shift + 1–9)")
         .show(ui, |ui| looks_bar(ui, editor));
-    ui.weak("Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.");
+    ui.weak("Kolečko myši nad posuvníkem jde po krocích. Mezerník spustí nebo pozastaví animaci, Ctrl+S uloží projekt.");
 }
 
 fn colors(ui: &mut Ui, editor: &mut Editor, target: &Target, lead: &tms_core::Material) {
@@ -307,20 +300,23 @@ fn sliders(ui: &mut Ui, editor: &mut Editor, target: &Target, lead: &tms_core::M
         });
         ui.horizontal(|ui| {
             let arrow = |text: &str| egui::Button::new(RichText::new(text).size(18.0));
+            let limits = def.min..=def.max;
             if ui.add_sized(vec2(36.0, 34.0), arrow("◀")).clicked() {
-                value = (((value - def.step) * 1000.0).round() / 1000.0).max(def.min);
+                value = stepped(value, -def.step, &limits);
             }
             // Velký cíl pro rychlý zásah.
             ui.spacing_mut().slider_width = (ui.available_width() - 110.0).max(120.0);
             ui.spacing_mut().interact_size.y = 34.0;
             ui.spacing_mut().slider_rail_height = 12.0;
-            ui.add(
-                Slider::new(&mut value, def.min..=def.max)
+            let mut slider = ui.add(
+                Slider::new(&mut value, limits.clone())
                     .show_value(false)
                     .trailing_fill(true),
             );
+            // Kolečko myši dělá totéž co šipky, jen bez trefování se do nich.
+            wheel_value(ui, &mut slider, &mut value, &limits, def.step);
             if ui.add_sized(vec2(36.0, 34.0), arrow("▶")).clicked() {
-                value = (((value + def.step) * 1000.0).round() / 1000.0).min(def.max);
+                value = stepped(value, def.step, &limits);
             }
             ui.label(RichText::new(format!("{value:.2}")).size(17.0).monospace());
         });

@@ -99,7 +99,7 @@ pub fn tools(ui: &mut Ui, scan: &mut ScanShop) {
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(&mut scan.eraser, false, "Štětec");
         ui.selectable_value(&mut scan.eraser, true, "Guma");
-        ui.add(egui::Slider::new(&mut scan.brush, 2.0..=150.0).text("velikost"));
+        crate::ui::wheel_slider(ui, &mut scan.brush, 2.0..=150.0, 4.0, "velikost");
         ui.separator();
         let mut edit = None;
         for (label, action) in [("Vyplnit", 0), ("Obrátit", 1), ("Vymazat", 2)] {

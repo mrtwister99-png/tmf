@@ -276,11 +276,16 @@ fn shortcuts(ctx: &egui::Context, editor: &mut Editor) {
 
 fn toolbar(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(4.0);
-    // V Monster módu zůstávají jen záložky pohledů.
-    if editor.view != View::Monster {
+    // V Monster módu zůstávají jen záložky pohledů. Místo po liště souborů
+    // se ale drží prázdné, aby lišta byla ve všech fázích stejně vysoká
+    // a obraz projektoru při přepnutí fáze nepodskočil.
+    if editor.view == View::Monster {
+        // Řádek tlačítek i mezera před ním, aby lišta seděla na pixel.
+        ui.add_space(button_row(ui) + ui.spacing().item_spacing.y);
+    } else {
         file_bar(ui, editor);
-        ui.add_space(2.0);
     }
+    ui.add_space(2.0);
     ui.horizontal(|ui| {
         for (label, view, color) in [
             (
@@ -333,9 +338,6 @@ fn toolbar(ui: &mut Ui, editor: &mut Editor) {
         output_bar(ui, editor);
     });
     ui.add_space(8.0);
-    if editor.view == View::Monster {
-        return;
-    }
     let mut dismiss = false;
     ui.horizontal_wrapped(|ui| match &editor.status {
         Some(status) => {
@@ -398,7 +400,11 @@ fn output_bar(ui: &mut Ui, editor: &mut Editor) {
             editor.queue.push(Action::StartOutput);
         }
     } else {
-        ui.weak("Projektor nepřipojen");
+        ui.weak("Projektor nepřipojen").on_hover_text(format!(
+            "{}\n\n{}",
+            output.seen(),
+            output::CONNECT_HINT
+        ));
     }
 }
 
@@ -408,8 +414,9 @@ fn output_settings(ui: &mut Ui, editor: &mut Editor) {
     let output = &mut editor.output;
     let target = output.target().map(|d| d.name.clone());
     if target.is_none() {
-        ui.label("Není vidět žádný další displej. Připoj projektor, zapni ho a stiskni Win+P a vyber Rozšířit.");
-        ui.weak("Program ho pak najde sám.");
+        ui.label("Není vidět žádný další displej.");
+        ui.weak(output::CONNECT_HINT);
+        ui.weak("Jakmile ho Windows ukážou jako druhou plochu, program ho najde sám.");
     }
     for display in &output.displays {
         if display.editor {
@@ -424,6 +431,13 @@ fn output_settings(ui: &mut Ui, editor: &mut Editor) {
                 }
             }
         }
+    }
+    if ui
+        .button("Hledat znovu")
+        .on_hover_text("Projde displeje znovu a napíše, co vidí")
+        .clicked()
+    {
+        editor.queue.push(Action::FindDisplays);
     }
     ui.horizontal(|ui| {
         if output.wanted.is_some() {
@@ -831,8 +845,70 @@ impl SliderSpec {
 }
 
 /// Hodnota po kliknutí na šipku, zaokrouhlená na tisíciny a v mezích.
-fn stepped(value: f32, step: f32, limits: &std::ops::RangeInclusive<f32>) -> f32 {
+pub(crate) fn stepped(value: f32, step: f32, limits: &std::ops::RangeInclusive<f32>) -> f32 {
     (((value + step) * 1000.0).round() / 1000.0).clamp(*limits.start(), *limits.end())
+}
+
+/// Výška řádku s tlačítky podle stylu.
+fn button_row(ui: &Ui) -> f32 {
+    let text = ui.text_style_height(&egui::TextStyle::Button);
+    (text + 2.0 * ui.spacing().button_padding.y).max(ui.spacing().interact_size.y)
+}
+
+/// Bodů na jeden zub kolečka myši; stejná míra jako u přiblížení scény.
+const WHEEL_NOTCH: f32 = 50.0;
+
+/// Zuby kolečka otočené nad prvkem. Zbytek menší než celý zub (plynulé
+/// kolečko, touchpad) počká na příště, aby hodnoty zůstaly kulaté. Pohyb se
+/// spotřebuje, takže se pod kurzorem zároveň neposouvá panel.
+pub(crate) fn wheel_notches(ui: &Ui, response: &egui::Response) -> f32 {
+    if !response.hovered() {
+        return 0.0;
+    }
+    let scroll = ui.input_mut(|i| std::mem::replace(&mut i.smooth_scroll_delta.y, 0.0));
+    let id = response.id.with("wheel");
+    let carried = ui.data(|d| d.get_temp::<f32>(id).unwrap_or_default());
+    let total = carried + scroll / WHEEL_NOTCH;
+    // Tolerance: vyhlazený pohyb se sečte na zub až na zaokrouhlení.
+    let notches = (total.abs() + 1e-3).floor() * total.signum();
+    ui.data_mut(|d| d.insert_temp(id, total - notches));
+    notches
+}
+
+/// Posune hodnotu posuvníku podle kolečka myši; jeden zub = jeden krok.
+/// Odpověď se označí za změněnou, ať se změna nikde neztratí.
+pub(crate) fn wheel_value<N: egui::emath::Numeric>(
+    ui: &Ui,
+    response: &mut egui::Response,
+    value: &mut N,
+    limits: &std::ops::RangeInclusive<N>,
+    step: f32,
+) {
+    let notches = wheel_notches(ui, response);
+    if notches == 0.0 {
+        return;
+    }
+    let moved = value.to_f64() + f64::from(notches * step);
+    let clean = if N::INTEGRAL {
+        moved.round()
+    } else {
+        (moved * 1000.0).round() / 1000.0
+    };
+    *value = N::from_f64(clean.clamp(limits.start().to_f64(), limits.end().to_f64()));
+    response.mark_changed();
+}
+
+/// Posuvník s popiskem, který poslechne i kolečko myši.
+pub(crate) fn wheel_slider<N: egui::emath::Numeric>(
+    ui: &mut Ui,
+    value: &mut N,
+    limits: std::ops::RangeInclusive<N>,
+    step: f32,
+    text: &str,
+) -> egui::Response {
+    let mut response = ui.add(Slider::new(value, limits.clone()).text(text));
+    wheel_value(ui, &mut response, value, &limits, step);
+    response
 }
 
 /// Řádek: šipka, posuvník, šipka a přesné číslo. Posuvník má užší rozsah než
@@ -845,11 +921,13 @@ pub(crate) fn slider_row(ui: &mut Ui, label: &str, value: &mut f32, spec: &Slide
             *value = stepped(*value, -spec.step, &spec.limits);
         }
         ui.spacing_mut().slider_width = spec.width;
-        ui.add(
+        let mut slider = ui.add(
             Slider::new(value, spec.slider.clone())
                 .clamping(SliderClamping::Never)
                 .show_value(false),
         );
+        // Kolečko myši šlape po stejných krocích jako šipky vedle.
+        wheel_value(ui, &mut slider, value, &spec.limits, spec.step);
         if ui.small_button("▶").clicked() {
             *value = stepped(*value, spec.step, &spec.limits);
         }
@@ -1397,6 +1475,18 @@ fn work_view(ui: &mut Ui, editor: &mut Editor, views: &mut Views, texture: Textu
         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
+    // Tlačítko leží v rohu obrazu, u pohledu, kterého se týká.
+    let corner = Rect::from_min_size(rect.right_top() + vec2(-168.0, 8.0), vec2(160.0, 24.0));
+    if ui
+        .put(corner, egui::Button::new("Pohled projektoru"))
+        .on_hover_text(
+            "Pracovní kamera se postaví na místo projektoru a dívá se stejným směrem. \
+             Projektorem to nehýbe a záběr má kamera vlastní – přesný obraz ukazuje fáze 2.",
+        )
+        .clicked()
+    {
+        editor.queue.push(Action::ViewFromProjector);
+    }
 
     let delta = bevy::math::Vec2::new(response.drag_delta().x, response.drag_delta().y);
     if response.dragged_by(egui::PointerButton::Primary) {
@@ -1459,9 +1549,10 @@ pub(crate) fn hit_object(session: &Session, ray: Ray) -> Option<(f32, String)> {
 
 /// Čistý obraz projektoru se zachovaným poměrem stran.
 ///
-/// Vodorovně dostane obraz stejné místo ve fázi Projektor, v kameře projektoru
-/// i v Monster módu: rezervují se nejširší boční panely všech tří. Jinak by
-/// obraz při přepnutí poskočil do strany, přestože ukazuje přesně totéž.
+/// Obraz dostane stejné místo ve fázi Projektor, v kameře projektoru i
+/// v Monster módu: rezervují se nejširší boční panely všech tří, pruh na
+/// nadpis nad obrazem a pruh na lištu přehrávání pod ním. Jinak by obraz
+/// při přepnutí fáze poskočil, přestože ukazuje přesně totéž.
 fn projector_image(
     ui: &mut Ui,
     texture: TextureId,
@@ -1469,13 +1560,19 @@ fn projector_image(
     sense: Sense,
 ) -> egui::Response {
     let available = ui.available_size().max(vec2(32.0, 32.0));
-    let (area, _) = ui.allocate_exact_size(available, Sense::hover());
+    ui.allocate_exact_size(available, Sense::hover());
     // Do okraje rámečku se kreslit smí, za ořez panelu ne.
     let clip = ui.clip_rect();
     let viewport = ui.ctx().viewport_rect();
+    // Lišta fází je všude stejně vysoká, takže `clip.top()` sedí v obou
+    // fázích; pruh nad obrazem drží místo nadpisu a nápovědě a pruh dole
+    // liště přehrávání, kterou má jen fáze Projektor.
+    let row = button_row(ui);
     let left = (viewport.left() + STAGE_LEFT).max(clip.left());
     let right = (viewport.right() - STAGE_RIGHT).min(clip.right());
-    let stage = Rect::from_x_y_ranges(left..=right.max(left + 32.0), area.y_range());
+    let top = clip.top() + 2.0 * row + 20.0;
+    let bottom = (viewport.bottom() - row - 12.0).min(clip.bottom());
+    let stage = Rect::from_x_y_ranges(left..=right.max(left + 32.0), top..=bottom.max(top + 32.0));
     // Zbytek plochy jsou okraje mimo výstup.
     let aspect = resolution.x as f32 / resolution.y.max(1) as f32;
     let width = stage.width().min(stage.height() * aspect);
@@ -1502,8 +1599,8 @@ fn projector_image(
 fn fly_view(ui: &mut Ui, editor: &mut Editor, texture: TextureId, resolution: UVec2) {
     ui.colored_label(ACCENT, "JSI V KAMEŘE PROJEKTORU – Esc pro návrat");
     ui.weak(
-        "Létáš, kam se díváš: tažením myší zamiř (i nahoru nebo dolů) a drž obě tlačítka nebo W / šipku nahoru. \
-         Kolečko výš a níž · S / šipka dolů vzad · A, D a šipky do stran otáčení · Q, E úkrok · PageUp, PageDown výška · Shift rychleji",
+        "Létáš, kam se díváš: zamiř myší a drž obě tlačítka nebo W. \
+         S vzad · A, D otáčení · Q, E úkrok · kolečko a PageUp, PageDown výška · Shift rychleji",
     );
     let response = projector_image(ui, texture, resolution, Sense::click_and_drag());
     let ctx = ui.ctx().clone();

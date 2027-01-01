@@ -1540,3 +1540,24 @@ fn solids_take_materials_on_their_own_faces() {
     last.face_materials.insert(Face::Top, red);
     assert!(s.project.validate().is_err());
 }
+
+#[test]
+fn work_camera_stands_where_the_projector_does() {
+    let mut p = Project::default().projector;
+    p.position = [1.5, 2.0, -3.0];
+    // I s náklonem: ten pracovní kamera nepřebírá, směr pohledu je stejný.
+    p.rotation_deg = [-20.0, 35.0, 10.0];
+    let focus = Vec3::new(0.0, 1.0, 0.0);
+    let orbit = Orbit::from_projector(&p, focus);
+    assert!(close(orbit.position(), Vec3::from_array(p.position)));
+    let view = quat_from_deg(p.rotation_deg) * Vec3::NEG_Z;
+    assert!(close(orbit.rotation() * Vec3::NEG_Z, view));
+    // Střed obletu leží na ose pohledu, co nejblíž scéně.
+    let middle = orbit.position() + view * orbit.distance;
+    assert!(close(orbit.target, middle));
+    assert!(orbit.distance > 0.0);
+    // Projektor mířící od scény pryč střed nehledá za zády.
+    p.rotation_deg = [0.0, 180.0, 0.0];
+    p.position = [0.0, 1.0, -5.0];
+    assert!(Orbit::from_projector(&p, focus).distance > 0.0);
+}

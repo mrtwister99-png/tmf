@@ -125,6 +125,15 @@ fn header(
             actions.push(Action::OpenShaderFile);
         }
         if ui
+            .button("📂 Přidat soubory do efektů")
+            .on_hover_text(
+                "Vybere i víc souborů najednou a každý přidá do efektů projektu.                  Kód v editoru ani scéna se nemění.",
+            )
+            .clicked()
+        {
+            actions.push(Action::ImportShaders);
+        }
+        if ui
             .button("Duplikovat")
             .on_hover_text("Další úpravy půjdou do nového shaderu")
             .clicked()
@@ -199,11 +208,13 @@ fn preview_column(ui: &mut Ui, workshop: &mut Workshop, preview: TextureId) {
     ui.spacing_mut().slider_width = 260.0;
     for spec in &draft.compiled.numbers {
         let value = draft.values.entry(spec.key.clone()).or_insert(spec.default);
-        ui.add(
-            Slider::new(value, spec.min..=spec.max)
+        let limits = spec.min..=spec.max;
+        let mut slider = ui.add(
+            Slider::new(value, limits.clone())
                 .text(&spec.label)
                 .max_decimals(3),
         );
+        crate::ui::wheel_value(ui, &mut slider, value, &limits, spec.step);
     }
     for spec in &draft.compiled.colors {
         let value = draft.colors.entry(spec.key.clone()).or_insert(spec.default);

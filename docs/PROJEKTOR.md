@@ -11,6 +11,8 @@
 1. **Postav krabice** a projektor tak, aby na ně svítil mírně ze strany. Pak už s ničím nehýbej.
 2. **Nastav projektor:** vypni v něm korekci lichoběžníku (keystone) i automatické úpravy obrazu, nastav zoom a zaostři. Po srovnání už zoom neměň.
 3. **Připoj ho** k počítači a stiskni `Win+P` → **Rozšířit**. Program ho najde sám a nahoře se objeví **Pustit na projektor**.
+   - V režimu **Duplikovat** nebo **Jen obrazovka počítače** hlásí Windows jediný displej a program nemá kam svítit. Musí to být **Rozšířit**.
+   - Nestane-li se nic, dej ve fázi **2 · Projektor** tlačítko **Hledat znovu**: napíše, které displeje vidí. Nezáleží na tom, který z nich mají Windows jako hlavní – program pozná ten, na kterém stojí okno editoru, a svítí na ten druhý.
 4. Klikni na **Pustit na projektor**. Rozlišení se převezme z projektoru.
 5. Ve fázi **2 · Projektor** zapni **Testovací obrazec**: oranžový rámeček má být vidět celý a čtverce mají být čtverce.
 6. Klikni na **Srovnat podle rohů** (viz níže). Pak `Ctrl+S`.

@@ -3,7 +3,7 @@
 
 use bevy::prelude::Local;
 use bevy_egui::egui::{
-    self, Color32, DragValue, Key, Modifiers, Panel, RichText, Sense, Slider, TextureId, Ui, vec2,
+    self, Color32, DragValue, Key, Modifiers, Panel, RichText, Sense, TextureId, Ui, vec2,
 };
 use tms_core::scan::{
     Anchor, ColorMode, MAX_SMOOTHING, MinAgree, Quality, RESOLUTIONS, ScanPreset,
@@ -12,6 +12,7 @@ use tms_core::scan::{
 use crate::actions::{Action, Editor, View};
 use crate::scan::{ExportKind, ScanShop, Surface, Tab};
 use crate::scan_mask_editor::{self, Textures};
+use crate::ui::wheel_slider;
 
 const ACCENT: Color32 = Color32::from_rgb(255, 150, 30);
 const ERROR: Color32 = Color32::from_rgb(255, 110, 100);
@@ -279,27 +280,30 @@ fn photo_settings(ui: &mut Ui, scan: &mut ScanShop) {
         photo.set_preset(preset);
     }
     ui.weak(photo.preset.hint());
-    let mut turned = ui
-        .add(Slider::new(&mut photo.azimuth_deg, -180.0..=360.0).text("azimut °"))
-        .changed();
-    turned |= ui
-        .add(Slider::new(&mut photo.elevation_deg, -90.0..=90.0).text("elevace °"))
-        .changed();
+    let mut turned =
+        wheel_slider(ui, &mut photo.azimuth_deg, -180.0..=360.0, 5.0, "azimut °").changed();
+    turned |= wheel_slider(ui, &mut photo.elevation_deg, -90.0..=90.0, 5.0, "elevace °").changed();
     if turned {
         photo.preset = ScanPreset::Custom;
     }
     ui.label("Srovnání siluety");
     let align = &mut photo.align;
-    ui.add(Slider::new(&mut align.offset_x, -0.5..=0.5).text("posun X"));
-    ui.add(Slider::new(&mut align.offset_y, -0.5..=0.5).text("posun Y"));
-    ui.add(Slider::new(&mut align.scale, 0.5..=2.0).text("měřítko"));
-    ui.add(Slider::new(&mut align.rotation_deg, -180.0..=180.0).text("otočení °"));
+    wheel_slider(ui, &mut align.offset_x, -0.5..=0.5, 0.01, "posun X");
+    wheel_slider(ui, &mut align.offset_y, -0.5..=0.5, 0.01, "posun Y");
+    wheel_slider(ui, &mut align.scale, 0.5..=2.0, 0.01, "měřítko");
+    wheel_slider(
+        ui,
+        &mut align.rotation_deg,
+        -180.0..=180.0,
+        1.0,
+        "otočení °",
+    );
     let mut shared = photo.tolerance.is_none();
     if ui.checkbox(&mut shared, "Společná tolerance").changed() {
         photo.tolerance = (!shared).then_some(global);
     }
     if let Some(tolerance) = &mut photo.tolerance {
-        ui.add(Slider::new(tolerance, 5.0..=200.0).text("tolerance"));
+        wheel_slider(ui, tolerance, 5.0..=200.0, 5.0, "tolerance");
     }
     let label = if scan.picking {
         "Klikni do pozadí na fotce…"
@@ -366,9 +370,9 @@ fn global_settings(ui: &mut Ui, scan: &mut ScanShop) {
             ui.selectable_value(&mut s.resolution, resolution, resolution.to_string());
         }
     });
-    ui.add(Slider::new(&mut s.tolerance, 5.0..=200.0).text("tolerance pozadí"));
-    ui.add(Slider::new(&mut s.dilate_radius, 0..=10).text("rozšířit masku"));
-    ui.add(Slider::new(&mut s.erode_radius, 0..=10).text("zúžit masku"));
+    wheel_slider(ui, &mut s.tolerance, 5.0..=200.0, 5.0, "tolerance pozadí");
+    wheel_slider(ui, &mut s.dilate_radius, 0..=10, 1.0, "rozšířit masku");
+    wheel_slider(ui, &mut s.erode_radius, 0..=10, 1.0, "zúžit masku");
     ui.checkbox(&mut s.keep_largest, "Jen největší část");
     ui.checkbox(&mut s.fill_holes, "Zaplnit díry");
     ui.horizontal(|ui| {
@@ -381,8 +385,20 @@ fn global_settings(ui: &mut Ui, scan: &mut ScanShop) {
             ui.selectable_value(&mut s.min_agree, value, label);
         }
     });
-    ui.add(Slider::new(&mut s.smoothing_iters, 0..=MAX_SMOOTHING).text("vyhlazení (průchody)"));
-    ui.add(Slider::new(&mut s.smoothing_strength, 0.0..=1.0).text("síla vyhlazení"));
+    wheel_slider(
+        ui,
+        &mut s.smoothing_iters,
+        0..=MAX_SMOOTHING,
+        1.0,
+        "vyhlazení (průchody)",
+    );
+    wheel_slider(
+        ui,
+        &mut s.smoothing_strength,
+        0.0..=1.0,
+        0.05,
+        "síla vyhlazení",
+    );
     ui.checkbox(&mut s.inflation_enabled, "Dopočítat hloubku z obrysu")
         .on_hover_text("Když fotky o hloubce nic neříkají");
     ui.horizontal(|ui| {
@@ -423,7 +439,7 @@ fn center(ui: &mut Ui, scan: &mut ScanShop, textures: &mut Textures, preview: Te
         Tab::Photo => {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut scan.overlay, "Ukázat masku");
-                ui.add(Slider::new(&mut scan.opacity, 0.1..=1.0).text("krytí"));
+                wheel_slider(ui, &mut scan.opacity, 0.1..=1.0, 0.05, "krytí");
             });
             scan_mask_editor::canvas(ui, scan, textures, &settings);
         }

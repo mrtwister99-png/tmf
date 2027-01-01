@@ -329,3 +329,34 @@ fn custom_phase_follows_the_speed_parameter_without_jumps() {
     s.tick_effects(0.5);
     assert_eq!(s.phase(SIDE), phase);
 }
+
+#[test]
+fn more_shader_files_go_into_effects_at_once() {
+    let mut s = workshop();
+    let materials = s.project.materials.clone();
+    let before = s.project.shaders.len();
+    let (first, second) = (TEMPLATES[1].1, TEMPLATES[2].1);
+    // Soubor z Windows (BOM a CRLF) i vadný kód v jedné dávce.
+    let windows = format!("\u{feff}{}", second.replace('\n', "\r\n"));
+    let broken = first.replace("fn shade(", "fn neni(");
+    let files = [
+        ("Jedna".to_owned(), first.to_owned()),
+        ("Dva".to_owned(), windows),
+        ("Vadný".to_owned(), broken),
+        // Stejný kód podruhé už nepřibude, i pod jiným názvem.
+        ("Jedna jinak".to_owned(), first.to_owned()),
+    ];
+    let (added, skipped) = s.import_shaders(&files);
+    assert_eq!(added, ["Jedna", "Dva"]);
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    assert!(skipped[0].starts_with("Vadný – "), "{skipped:?}");
+    assert!(
+        skipped[1].contains("už je v efektech „Jedna“"),
+        "{skipped:?}"
+    );
+    assert_eq!(s.project.shaders.len(), before + 2);
+    // Efekty přibyly, scéna se nezměnila a vrátí je jedno Zpět.
+    assert_eq!(s.project.materials, materials);
+    assert!(s.undo());
+    assert_eq!(s.project.shaders.len(), before);
+}

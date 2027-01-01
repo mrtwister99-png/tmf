@@ -35,6 +35,15 @@ pub fn material_tab(ui: &mut Ui, editor: &mut Editor) {
     ui.separator();
     keep_active_valid(editor);
     material_list(ui, editor);
+    let import = egui::Button::new("📂 Přidat shadery ze souborů")
+        .min_size(vec2(ui.available_width(), 26.0));
+    if ui
+        .add(import)
+        .on_hover_text("Vybere i víc souborů .wgsl najednou a přidá je mezi efekty")
+        .clicked()
+    {
+        editor.queue.push(Action::ImportShaders);
+    }
     let Some(id) = editor.materials.active.clone() else {
         ui.add_space(6.0);
         ui.label("Zatím tu není žádný materiál. Vytvoř první tlačítkem „+ Nový materiál“.");

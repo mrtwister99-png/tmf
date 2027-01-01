@@ -30,6 +30,8 @@ Ve fázích 2 a 3 `Delete`, `K`, `Ctrl+D` ani `Ctrl+G` nic neudělají. Výběr 
 
 Vlastnosti i fáze Projektor mají u každé osy šipky **◀ ▶**, posuvník a číselné pole. Kliknutí na šipku posune hodnotu o kousek (poloha 0,05 m, rotace 5°, měřítko 0,05, velikost skupiny 5 %; u projektoru 0,1 m, 2° a 1° zorného úhlu). Posuvník má omezený rozsah (posun ±5 m, rotace ±180°, měřítko 0,1–4); přesnější nebo větší hodnotu napište do pole. Řádek **Vše** u měřítka nastaví všechny tři osy najednou.
 
+**Kolečko myši** nad posuvníkem mění hodnotu: jeden zub = jeden krok šipky. Panel se přitom neposouvá. Platí to i pro posuvníky v Monster módu, v Shaderové dílně a ve Scan dílně.
+
 Číselná pole: klikněte, napište hodnotu a potvrďte Enterem (nebo klikněte jinam), případně hodnotu měňte tažením myší do stran. Desetinný oddělovač je tečka nebo čárka.
 
 ## Více objektů a skupiny
@@ -120,6 +122,8 @@ Rozhoduje poloha klávesy, ne napsaný znak (česky `+ ě š č ř ž ý á í`)
 
 Tlačítko **Shaderová dílna** vedle fází, nebo **Otevřít v Shaderové dílně** u ovládaného materiálu. Otevřena z Monsteru ze skupiny či objektu nabízí **Použít na „…“** – shader dostane jen ten cíl. Po zavření se vrátíte do stejné fáze se stejným cílem. Podrobně v [SHADEROVA_DILNA.md](SHADEROVA_DILNA.md).
 
+**Víc shaderů najednou:** tlačítko **📂 Přidat shadery ze souborů** v panelu **Materiály a stěny** (fáze 1) nebo **📂 Přidat soubory do efektů** v dílně vybere i několik souborů `.wgsl` naráz (v dialogu je označte `Ctrl` nebo `Shift`) a přidá je mezi efekty. Scéna ani materiály se nemění; u souborů, které neprošly, zpráva říká proč, a celá dávka je jeden krok `Ctrl+Z`.
+
 ## Scan dílna
 
 Tlačítko **Scan dílna** vedle Shaderové dílny udělá z fotek předmětu 3D objekt.
@@ -185,6 +189,9 @@ Pracovní pohled:
 | Posun | tažení pravým nebo středním |
 | Přiblížení | kolečko |
 | Výchozí pohled | `F` nebo tlačítko vlevo |
+| Postavit se k projektoru | tlačítko **Pohled projektoru** v pravém horním rohu pohledu |
+
+**Pohled projektoru** postaví pracovní kameru na místo projektoru a natočí ji stejným směrem, takže je z fáze 1 vidět, co projektor zabírá. Projektorem to nehýbe. Pracovní kamera má vlastní zorný úhel a nepřebírá náklon ani posun objektivu, takže jde o přiblížení – přesný obraz ukazuje fáze 2. Pak se dá normálně obíhat: střed otáčení zůstane před kamerou u scény.
 
 ## Fáze Projektor
 

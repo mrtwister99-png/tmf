@@ -73,6 +73,12 @@ pub fn look(projector: &mut Projector, delta: Vec2) {
 /// Svislý zorný úhel pracovní kamery.
 pub const WORK_FOV_Y_DEG: f32 = 45.0;
 
+/// Meze obletu: jak strmě smí pracovní kamera koukat a jak daleko smí být od
+/// středu otáčení.
+const MAX_PITCH: f32 = 1.5;
+const MIN_DISTANCE: f32 = 1.0;
+const MAX_DISTANCE: f32 = 60.0;
+
 /// Pracovní kamera editoru. Není součástí projektového souboru.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orbit {
@@ -105,7 +111,7 @@ impl Orbit {
     /// Oblet; `delta` je tažení myší v bodech.
     pub fn orbit(&mut self, delta: Vec2) {
         self.yaw -= delta.x * 0.008;
-        self.pitch = (self.pitch - delta.y * 0.008).clamp(-1.5, 1.5);
+        self.pitch = (self.pitch - delta.y * 0.008).clamp(-MAX_PITCH, MAX_PITCH);
     }
 
     /// Posun pohledu; scéna se „drží“ pod kurzorem.
@@ -118,7 +124,29 @@ impl Orbit {
 
     /// Přiblížení; kladné `steps` přibližuje.
     pub fn zoom(&mut self, steps: f32) {
-        self.distance = (self.distance * 0.9_f32.powf(steps)).clamp(1.0, 60.0);
+        self.distance = (self.distance * 0.9_f32.powf(steps)).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    }
+
+    /// Kamera postavená na místo projektoru a dívající se stejným směrem.
+    /// Střed otáčení sedne na osu pohledu co nejblíž k `focus`, aby šlo scénu
+    /// rovnou dál obíhat. Náklon (Z) ani zorný úhel projektoru se nepřebírají:
+    /// pracovní kamera je má vlastní, takže záběr je jen přibližný.
+    pub fn from_projector(projector: &Projector, focus: Vec3) -> Self {
+        let position = Vec3::from_array(projector.position);
+        let [pitch, yaw, _] = projector.rotation_deg;
+        let mut orbit = Self {
+            target: position,
+            yaw: yaw.to_radians(),
+            pitch: pitch.to_radians().clamp(-MAX_PITCH, MAX_PITCH),
+            distance: MIN_DISTANCE,
+        };
+        // Střed leží přesně před kamerou, takže kamera vyjde na místo projektoru.
+        let forward = orbit.rotation() * Vec3::NEG_Z;
+        orbit.distance = (focus - position)
+            .dot(forward)
+            .clamp(MIN_DISTANCE, MAX_DISTANCE);
+        orbit.target = position + forward * orbit.distance;
+        orbit
     }
 }
 

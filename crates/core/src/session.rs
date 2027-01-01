@@ -16,7 +16,7 @@ use crate::project::{
     ProjectError, Shape,
 };
 use crate::scan::{Anchor, ScanDraft, ScanMeshAsset, ScannedMesh, export};
-use crate::shader::{ParamSpec, ShaderAsset, with_controls};
+use crate::shader::{self, ParamSpec, ShaderAsset, with_controls};
 use crate::timeline::{self, quantize, same_time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1258,6 +1258,61 @@ impl Session {
             .map(|n| format!("{wanted} {n}"))
             .find(|name| !taken(name))
             .unwrap_or_default()
+    }
+
+    /// Přidá shadery ze souborů rovnou do efektů projektu, bez dílny.
+    /// Scéna, materiály ani dílna se nemění. Celá dávka je jeden krok
+    /// historie. Vrací přidaná jména a důvody u těch, které neprošly.
+    pub fn import_shaders(&mut self, files: &[(String, String)]) -> (Vec<String>, Vec<String>) {
+        let (mut added, mut skipped) = (Vec::new(), Vec::new());
+        self.commit_history();
+        for (name, source) in files {
+            match self.import_shader(name, source) {
+                Ok(name) => added.push(name),
+                Err(message) => skipped.push(message),
+            }
+        }
+        self.commit_history();
+        (added, skipped)
+    }
+
+    /// Jeden soubor; chyba popisuje, proč se do efektů nedostal.
+    fn import_shader(&mut self, name: &str, source: &str) -> Result<String, String> {
+        let wanted = match name.trim() {
+            "" => "Shader",
+            name => name,
+        };
+        // Stejná úprava textu jako při otevření souboru v dílně.
+        let text = source.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        let text = with_controls(&text).unwrap_or(text);
+        let compiled = shader::compile(&text).map_err(|e| format!("{wanted} – {e}"))?;
+        if let Some(same) = self
+            .project
+            .shaders
+            .iter()
+            .find(|s| s.source == compiled.source)
+        {
+            return Err(format!(
+                "{wanted} – stejný kód už je v efektech „{}“.",
+                same.name
+            ));
+        }
+        if self.project.shaders.len() >= MAX_SHADERS {
+            return Err(format!(
+                "{wanted} – shaderů může být nejvýše {MAX_SHADERS}."
+            ));
+        }
+        let asset = ShaderAsset {
+            id: (1..)
+                .map(|n| format!("shader-{n}"))
+                .find(|id| self.project.shader(id).is_none())
+                .unwrap_or_default(),
+            name: self.free_shader_name(wanted),
+            source: compiled.source,
+        };
+        let name = asset.name.clone();
+        self.project.shaders.push(asset);
+        Ok(name)
     }
 
     /// „Přidat efekt“: ověřená verze návrhu přibude do seznamu efektů jako

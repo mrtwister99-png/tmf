@@ -11,7 +11,7 @@ use tms_core::shader::MAX_SOURCE_BYTES;
 use tms_core::{Alignment, Draft, Mode, Place, Project, Projector, Session, Shape, Target};
 
 use crate::looks_ui::{LookPanel, effect_choices};
-use crate::output::{Output, Place as OutputPlace};
+use crate::output::{Display, Output, Place as OutputPlace};
 use crate::scan::{ExportKind, ScanShop};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub enum Action {
     PreviousKey,
     NextKey,
     ResetWorkView,
+    /// Pracovní kamera se postaví na místo projektoru.
+    ViewFromProjector,
     ToggleProjectorControl,
     CreateGroup,
     ResetProjector,
@@ -36,6 +38,10 @@ pub enum Action {
     StartOutput,
     /// Totéž do zkušebního okna na tomto počítači.
     TryOutput,
+    /// Projde displeje znovu a napíše, co program vidí.
+    FindDisplays,
+    /// Přidá do efektů shadery z vybraných souborů (i víc najednou).
+    ImportShaders,
     StopOutput,
     /// Projektor zhasne, vše ostatní běží dál.
     ToggleBlackout,
@@ -341,6 +347,57 @@ impl Editor {
         };
     }
 
+    /// „Přidat shadery ze souborů“: vybrané soubory přibudou do efektů
+    /// projektu. Kód v dílně ani scéna se nemění.
+    fn import_shader_files(&mut self) {
+        let dialog = rfd::FileDialog::new()
+            .set_title("Přidat shadery do efektů – lze vybrat víc souborů")
+            .add_filter("Shader (*.wgsl, *.txt)", &["wgsl", "txt"])
+            .add_filter("Všechny soubory", &["*"]);
+        let Some(paths) = attached(dialog, self.window.as_ref()).pick_files() else {
+            return;
+        };
+        let (mut files, mut problems) = (Vec::new(), Vec::new());
+        for path in paths {
+            let name = path
+                .file_stem()
+                .map_or_else(|| "Shader".to_owned(), |n| n.to_string_lossy().into_owned());
+            // Velikost se ověří předem, ať omylem vybraný obří soubor nezasekne okno.
+            let oversize =
+                std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_SOURCE_BYTES as u64);
+            if oversize {
+                problems.push(format!("{name} – je větší než 32 kB."));
+                continue;
+            }
+            match std::fs::read_to_string(&path) {
+                Ok(source) => files.push((name, source)),
+                Err(e) => problems.push(format!("{name} – {e}")),
+            }
+        }
+        let (added, skipped) = self.session.import_shaders(&files);
+        problems.extend(skipped);
+        let list = added.join(", ");
+        let rest = problems.join(" ");
+        let message = match (added.len(), problems.is_empty()) {
+            (0, true) => return,
+            (0, false) => format!("Nepřidalo se nic. {rest}"),
+            (n, true) => {
+                format!(
+                    "Přidáno do efektů ({n}): {list}. Vybereš je v Monster módu nebo u materiálu."
+                )
+            }
+            (n, false) => format!("Přidáno do efektů ({n}): {list}. Zbytek ne: {rest}"),
+        };
+        // V dílně se zprávy píšou do jejího okna, jinde do horní lišty.
+        if let Some(workshop) = &mut self.workshop {
+            workshop.note = message;
+        } else if problems.is_empty() {
+            self.info(message);
+        } else {
+            self.error(message);
+        }
+    }
+
     fn suggested_name(&self) -> String {
         self.session
             .path()
@@ -367,6 +424,19 @@ impl Editor {
             _ => {}
         }
         false
+    }
+
+    /// Těžiště scény: kolem něj se obíhá, když kamera skočí k projektoru.
+    fn scene_focus(&self) -> Vec3 {
+        let objects = &self.session.project.objects;
+        if objects.is_empty() {
+            return Vec3::ZERO;
+        }
+        let total: Vec3 = objects
+            .iter()
+            .map(|o| self.session.displayed_pose(o).position)
+            .sum();
+        total / objects.len() as f32
     }
 
     /// Cíl hraní musí existovat; jinak se vezme první skupina nebo objekt.
@@ -518,6 +588,11 @@ impl Editor {
             Action::PreviousKey => self.jump_to_key(false),
             Action::NextKey => self.jump_to_key(true),
             Action::ResetWorkView => self.orbit = Orbit::default(),
+            Action::ViewFromProjector => {
+                let projector = &self.session.project.projector;
+                self.orbit = Orbit::from_projector(projector, self.scene_focus());
+                self.info("Pracovní kamera stojí u projektoru. Záběr má ale vlastní – co projektor opravdu nasvítí, ukazuje fáze 2.");
+            }
             Action::ToggleProjectorControl => {
                 self.end_align();
                 self.flying = !self.flying;
@@ -526,6 +601,16 @@ impl Editor {
                 Ok(label) => self.info(format!("Obraz svítí: {label}.")),
                 Err(message) => self.error(message),
             },
+            Action::FindDisplays => {
+                let found = self.output.target().map(Display::label);
+                let seen = self.output.seen();
+                match found {
+                    Some(label) => self.info(format!(
+                        "{seen}. Obraz pustíš na „{label}“ tlačítkem Pustit na projektor."
+                    )),
+                    None => self.error(format!("{seen}. {}", crate::output::CONNECT_HINT)),
+                }
+            }
             Action::TryOutput => {
                 self.output.blackout = false;
                 self.output.wanted = Some(OutputPlace::Window);
@@ -633,6 +718,7 @@ impl Editor {
                 }
             }
             Action::OpenShaderFile => self.open_shader_file(),
+            Action::ImportShaders => self.import_shader_files(),
             Action::OpenScan => self.open_scan(),
             Action::CloseScan => self.close_scan(),
             Action::ScanAddPhotos => self.pick_photos(false),
@@ -789,6 +875,7 @@ pub fn allowed(view: View, action: Action) -> bool {
         | Action::PreviousKey
         | Action::NextKey
         | Action::ResetWorkView
+        | Action::ViewFromProjector
         | Action::CreateGroup
         | Action::AddObject(_)
         | Action::Duplicate
